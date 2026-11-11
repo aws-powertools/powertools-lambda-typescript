@@ -11,6 +11,7 @@ Event handler for Amazon API Gateway REST and HTTP APIs, Application Loader Bala
 * Built-in middleware engine for request/response transformation and validation.
 * OpenAPI document generation from your routes and validation schemas.
 * Works with micro function (one or a few routes) and monolithic functions (see [Considerations](#considerations)).
+* Runs as an HTTP server on [Lambda Web Functions](#lambda-web-functions), with no event conversion.
 
 ## Getting started
 

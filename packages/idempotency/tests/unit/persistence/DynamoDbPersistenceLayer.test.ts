@@ -478,6 +478,51 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       }
     );
 
+    it('includes staticPkValue and the record key in IdempotencyItemAlreadyExistsError when sortKeyAttr is set without record.sortKey', async () => {
+      // Prepare
+      const testPersistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+        expiryTimestamp: 0,
+      });
+      const expiration = Date.now();
+      client.on(PutItemCommand).rejects(
+        new ConditionalCheckFailedException({
+          $metadata: {
+            httpStatusCode: 400,
+            requestId: 'someRequestId',
+          },
+          message: 'Conditional check failed',
+          Item: {
+            id: { S: 'idempotency#my-lambda-function' },
+            sortKey: { S: dummyKey },
+            status: { S: 'INPROGRESS' },
+            expiration: { N: expiration.toString() },
+          },
+        })
+      );
+
+      // Act & Assess
+      await expect(
+        testPersistenceLayer._putRecord(record)
+      ).rejects.toThrowError(
+        new IdempotencyItemAlreadyExistsError(
+          `Failed to put record for already existing idempotency key: idempotency#my-lambda-function and sort key: ${dummyKey}`,
+          new IdempotencyRecord({
+            idempotencyKey: 'idempotency#my-lambda-function',
+            sortKey: dummyKey,
+            status: IdempotencyRecordStatus.INPROGRESS,
+            expiryTimestamp: expiration,
+          })
+        )
+      );
+    });
+
     it('throws when encountering an unknown error', async () => {
       // Prepare
       const record = new IdempotencyRecord({
@@ -728,6 +773,35 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
       persistenceLayerSpy.mockRestore();
     });
+
+    it('uses record.sortKey when updating a record retrieved from a composite-key table', async () => {
+      // Prepare
+      const testPersistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      const expiryTimestamp = Date.now();
+      const record = new IdempotencyRecord({
+        idempotencyKey: 'idempotency#my-lambda-function',
+        sortKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp,
+        responseData: { ok: true },
+      });
+
+      // Act
+      await testPersistenceLayer._updateRecord(record);
+
+      // Assess
+      expect(client).toReceiveCommandWith(UpdateItemCommand, {
+        TableName: dummyTableName,
+        Key: marshall({
+          id: 'idempotency#my-lambda-function',
+          sortKey: dummyKey,
+        }),
+      });
+    });
   });
 
   describe('Method: _deleteRecord', () => {
@@ -746,6 +820,33 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       expect(client).toReceiveCommandWith(DeleteItemCommand, {
         TableName: dummyTableName,
         Key: marshall({ id: dummyKey }),
+      });
+    });
+
+    it('uses record.sortKey when deleting a record retrieved from a composite-key table', async () => {
+      // Prepare
+      const testPersistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      const record = new IdempotencyRecord({
+        idempotencyKey: 'idempotency#my-lambda-function',
+        sortKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+        expiryTimestamp: Date.now(),
+      });
+
+      // Act
+      await testPersistenceLayer._deleteRecord(record);
+
+      // Assess
+      expect(client).toReceiveCommandWith(DeleteItemCommand, {
+        TableName: dummyTableName,
+        Key: marshall({
+          id: 'idempotency#my-lambda-function',
+          sortKey: dummyKey,
+        }),
       });
     });
   });

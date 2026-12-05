@@ -2,8 +2,16 @@ import type { DurableContext } from '@aws/durable-execution-sdk-js';
 import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import { FunctionEvaluationError } from '@aws-lambda-powertools/jmespath';
 import context from '@aws-lambda-powertools/testing-utils/context';
+import {
+  ConditionalCheckFailedException,
+  DynamoDBClient,
+  GetItemCommand,
+  PutItemCommand,
+} from '@aws-sdk/client-dynamodb';
+import { marshall } from '@aws-sdk/util-dynamodb';
 import middy from '@middy/core';
 import type { Context } from 'aws-lambda';
+import { mockClient } from 'aws-sdk-client-mock';
 import {
   afterAll,
   beforeEach,
@@ -27,6 +35,7 @@ import {
 } from '../../src/index.js';
 import { makeHandlerIdempotent } from '../../src/middleware/makeHandlerIdempotent.js';
 import { CachePersistenceLayer } from '../../src/persistence/CachePersistenceLayer.js';
+import { DynamoDBPersistenceLayer } from '../../src/persistence/DynamoDBPersistenceLayer.js';
 import { IdempotencyRecord } from '../../src/persistence/index.js';
 import type { PersistenceOperationOptions } from '../../src/types/index.js';
 import { PersistenceLayerTestClass } from '../helpers/idempotencyUtils.js';
@@ -1973,4 +1982,77 @@ describe('Function: makeIdempotent', () => {
     const [updateRecord] = persistenceStore._updateRecord.mock.calls[0];
     expect(updateRecord.idempotencyKey).toBe(putRecord.idempotencyKey);
   });
+
+  it.each([
+    { type: 'wrapper', includeItemOnConflict: true },
+    { type: 'wrapper', includeItemOnConflict: false },
+    { type: 'middleware', includeItemOnConflict: true },
+    { type: 'middleware', includeItemOnConflict: false },
+  ])(
+    'caches completed composite-key records by sort key when replaying from DynamoDB ($type, item=$includeItemOnConflict)',
+    async ({ type, includeItemOnConflict }) => {
+      // Prepare
+      const ddbClient = new DynamoDBClient({});
+      const client = mockClient(ddbClient);
+      const tableName = 'idempotency-table';
+      const persistenceStore = new DynamoDBPersistenceLayer({
+        tableName,
+        sortKeyAttr: 'sortKey',
+        staticPkValue: 'idempotency#my-lambda-function',
+        awsSdkV3Client: ddbClient,
+      });
+      const config = new IdempotencyConfig({
+        eventKeyJmesPath: 'orderId',
+        useLocalCache: true,
+      });
+      const fn = vi.fn(
+        async (_request: { orderId: string }, _context: Context) => ({
+          paid: false,
+        })
+      );
+      const handler =
+        type === 'wrapper'
+          ? makeIdempotent(fn, { persistenceStore, config })
+          : middy(fn).use(makeHandlerIdempotent({ persistenceStore, config }));
+
+      let storedSortKey = '';
+      const createStoredItem = (sortKey: string) =>
+        marshall({
+          id: 'idempotency#my-lambda-function',
+          sortKey,
+          status: IdempotencyRecordStatus.COMPLETED,
+          expiration: Math.floor(Date.now() / 1000) + 3600,
+          data: { paid: true },
+        });
+
+      client.on(PutItemCommand).callsFakeOnce((input) => {
+        storedSortKey = input.Item.sortKey.S as string;
+        throw new ConditionalCheckFailedException({
+          $metadata: { httpStatusCode: 400, requestId: 'req-1' },
+          message: 'Conditional check failed',
+          ...(includeItemOnConflict
+            ? { Item: createStoredItem(storedSortKey) }
+            : {}),
+        });
+      });
+      if (!includeItemOnConflict) {
+        client
+          .on(GetItemCommand)
+          .callsFakeOnce(() => ({ Item: createStoredItem(storedSortKey) }));
+      }
+
+      // Act
+      const firstResult = await handler({ orderId: 'order-1' }, context);
+      const secondResult = await handler({ orderId: 'order-1' }, context);
+
+      // Assess
+      expect(firstResult).toEqual({ paid: true });
+      expect(secondResult).toEqual({ paid: true });
+      expect(fn).not.toHaveBeenCalled();
+      expect(client.commandCalls(PutItemCommand)).toHaveLength(1);
+      expect(client.commandCalls(GetItemCommand)).toHaveLength(
+        includeItemOnConflict ? 0 : 1
+      );
+    }
+  );
 });

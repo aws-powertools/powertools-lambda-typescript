@@ -910,6 +910,32 @@ describe('Class: BasePersistenceLayer', () => {
       persistenceLayer.processExistingRecord(existingRecord, payload);
       expect(createHash).toHaveBeenCalledTimes(0);
     });
+
+    it('caches an existing composite-key record under its sortKey when useLocalCache is enabled', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      persistenceLayer.configure({
+        config: new IdempotencyConfig({
+          useLocalCache: true,
+        }),
+      });
+      const existingRecord = new IdempotencyRecord({
+        idempotencyKey: 'idempotency#my-lambda-function',
+        sortKey: 'my-lambda-function#mocked-hash',
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: Math.floor(Date.now() / 1000) + 3600,
+        responseData: { cached: true },
+      });
+      const getRecordSpy = vi.spyOn(persistenceLayer, '_getRecord');
+
+      // Act
+      persistenceLayer.processExistingRecord(existingRecord, { foo: 'bar' });
+      const cachedRecord = await persistenceLayer.getRecord({ foo: 'bar' });
+
+      // Assess
+      expect(cachedRecord).toBe(existingRecord);
+      expect(getRecordSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('Method: getExpiresAfterSeconds', () => {

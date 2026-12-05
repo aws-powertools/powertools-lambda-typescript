@@ -312,6 +312,60 @@ describe('Converters', () => {
       expect(request.headers.get('Accept')).toBe('application/json, text/html');
     });
 
+    it('preserves substring header values and multiValueHeaders order when headers carries the last value', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        headers: {
+          'Accept-Language': 'en',
+          'x-tag': 'second',
+          'X-Proto': 'https',
+          'Cache-Control': 'max-age=600',
+          Host: 'example.com',
+        },
+        multiValueHeaders: {
+          'Accept-Language': ['en-US', 'en'],
+          'X-Tag': ['first', 'second'],
+          'X-Proto': ['http', 'https'],
+          'Cache-Control': ['max-age=60', 'max-age=600'],
+          Host: undefined,
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(request.headers.get('Accept-Language')).toBe('en-US, en');
+      expect(request.headers.get('X-Tag')).toBe('first, second');
+      expect(request.headers.get('X-Proto')).toBe('http, https');
+      expect(request.headers.get('Cache-Control')).toBe(
+        'max-age=60, max-age=600'
+      );
+      expect(request.headers.get('Host')).toBe('example.com');
+    });
+
+    it('preserves repeated values in multiValueHeaders and falls back to headers for empty arrays', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        headers: {
+          'X-Fallback': 'from-headers',
+        },
+        multiValueHeaders: {
+          'X-Dup': ['dup', 'dup'],
+          'X-Fallback': [],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(request.headers.get('X-Dup')).toBe('dup, dup');
+      expect(request.headers.get('X-Fallback')).toBe('from-headers');
+    });
+
     it('handles queryStringParameters', () => {
       // Prepare
       const event = {
@@ -616,6 +670,24 @@ describe('Converters', () => {
       expect(request).toBeInstanceOf(Request);
       expect(request.headers.get('Accept')).toBe('application/json, text/html');
       expect(request.headers.get('Custom-Header')).toBe('value1, value2');
+    });
+
+    it('preserves substring header values in ALB multiValueHeaders', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        multiValueHeaders: {
+          'Accept-Language': ['en-US', 'en'],
+          'X-Permission': ['read-only', 'read'],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(request.headers.get('Accept-Language')).toBe('en-US, en');
+      expect(request.headers.get('X-Permission')).toBe('read-only, read');
     });
 
     it('handles queryStringParameters', () => {

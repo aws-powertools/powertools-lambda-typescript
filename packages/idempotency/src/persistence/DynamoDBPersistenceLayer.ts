@@ -109,7 +109,7 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
     await this.client.send(
       new DeleteItemCommand({
         TableName: this.tableName,
-        Key: this.getKey(record.idempotencyKey),
+        Key: this.#getKeyForRecord(record),
       })
     );
   }
@@ -144,7 +144,7 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
 
   protected async _putRecord(record: IdempotencyRecord): Promise<void> {
     const item = {
-      ...this.getKey(record.idempotencyKey),
+      ...this.#getKeyForRecord(record),
       ...marshall({
         [this.expiryAttr]: record.expiryTimestamp,
         [this.statusAttr]: record.getStatus(),
@@ -237,10 +237,15 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
             payloadHash: item[this.validationKeyAttr],
             owner: item[this.ownerAttr],
           });
+        const partitionKey =
+          this.sortKeyAttr && !record.sortKey
+            ? this.staticPkValue
+            : record.idempotencyKey;
+        const sortKeySuffix = this.sortKeyAttr
+          ? ` and sort key: ${record.sortKey ?? record.idempotencyKey}`
+          : '';
         throw new IdempotencyItemAlreadyExistsError(
-          `Failed to put record for already existing idempotency key: ${record.idempotencyKey}${
-            this.sortKeyAttr ? ` and sort key: ${record.sortKey}` : ''
-          }`,
+          `Failed to put record for already existing idempotency key: ${partitionKey}${sortKeySuffix}`,
           idempotencyRecord
         );
       }
@@ -278,12 +283,25 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
     await this.client.send(
       new UpdateItemCommand({
         TableName: this.tableName,
-        Key: this.getKey(record.idempotencyKey),
+        Key: this.#getKeyForRecord(record),
         UpdateExpression: `SET ${updateExpressionFields.join(', ')}`,
         ExpressionAttributeNames: expressionAttributeNames,
         ExpressionAttributeValues: marshall(expressionAttributeValues),
       })
     );
+  }
+
+  /**
+   * Resolve the DynamoDB primary key attributes for a record.
+   *
+   * Records loaded from a composite-key table carry the partition key in
+   * `idempotencyKey` and the operation key in `sortKey`, whereas outgoing
+   * records carry only the operation key in `idempotencyKey`.
+   *
+   * @param record - The idempotency record to key
+   */
+  #getKeyForRecord(record: IdempotencyRecord): Record<string, AttributeValue> {
+    return this.getKey(record.sortKey ?? record.idempotencyKey);
   }
 
   /**

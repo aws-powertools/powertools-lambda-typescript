@@ -452,7 +452,7 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
     if (!this.useLocalCache) return;
     if (record.getStatus() === IdempotencyRecordStatus.INPROGRESS) return;
     record.responseData = copyResponse(record.responseData);
-    this.cache?.add(record.idempotencyKey, record);
+    this.cache?.add(record.sortKey ?? record.idempotencyKey, record);
   }
 
   /**

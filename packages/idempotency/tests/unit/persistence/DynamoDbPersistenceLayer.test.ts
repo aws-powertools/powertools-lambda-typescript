@@ -37,8 +37,14 @@ vi.mock('@aws-lambda-powertools/commons', async (importOriginal) => ({
 
 const dummyTableName = 'someTable';
 const dummyKey = 'someKey';
+const staticPk = 'idempotency#my-lambda-function';
 const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
   tableName: dummyTableName,
+});
+const compositePersistenceLayer = new DynamoDBPersistenceLayerTestClass({
+  tableName: dummyTableName,
+  staticPkValue: staticPk,
+  sortKeyAttr: 'sortKey',
 });
 
 describe('Class: DynamoDBPersistenceLayer', () => {
@@ -478,6 +484,41 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       }
     );
 
+    it('includes staticPkValue and the record key in IdempotencyItemAlreadyExistsError when sortKeyAttr is set without record.sortKey', async () => {
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+        expiryTimestamp: 0,
+      });
+      const expiration = Date.now();
+      client.on(PutItemCommand).rejects(
+        new ConditionalCheckFailedException({
+          $metadata: { httpStatusCode: 400, requestId: 'someRequestId' },
+          message: 'Conditional check failed',
+          Item: marshall({
+            id: staticPk,
+            sortKey: dummyKey,
+            status: 'INPROGRESS',
+            expiration,
+          }),
+        })
+      );
+
+      await expect(
+        compositePersistenceLayer._putRecord(record)
+      ).rejects.toThrowError(
+        new IdempotencyItemAlreadyExistsError(
+          `Failed to put record for already existing idempotency key: ${staticPk} and sort key: ${dummyKey}`,
+          new IdempotencyRecord({
+            idempotencyKey: staticPk,
+            sortKey: dummyKey,
+            status: IdempotencyRecordStatus.INPROGRESS,
+            expiryTimestamp: expiration,
+          })
+        )
+      );
+    });
+
     it('throws when encountering an unknown error', async () => {
       // Prepare
       const record = new IdempotencyRecord({
@@ -728,6 +769,23 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
       persistenceLayerSpy.mockRestore();
     });
+
+    it('uses record.sortKey when updating a record retrieved from a composite-key table', async () => {
+      await compositePersistenceLayer._updateRecord(
+        new IdempotencyRecord({
+          idempotencyKey: staticPk,
+          sortKey: dummyKey,
+          status: IdempotencyRecordStatus.COMPLETED,
+          expiryTimestamp: Date.now(),
+          responseData: { ok: true },
+        })
+      );
+
+      expect(client).toReceiveCommandWith(UpdateItemCommand, {
+        TableName: dummyTableName,
+        Key: marshall({ id: staticPk, sortKey: dummyKey }),
+      });
+    });
   });
 
   describe('Method: _deleteRecord', () => {
@@ -746,6 +804,22 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       expect(client).toReceiveCommandWith(DeleteItemCommand, {
         TableName: dummyTableName,
         Key: marshall({ id: dummyKey }),
+      });
+    });
+
+    it('uses record.sortKey when deleting a record retrieved from a composite-key table', async () => {
+      await compositePersistenceLayer._deleteRecord(
+        new IdempotencyRecord({
+          idempotencyKey: staticPk,
+          sortKey: dummyKey,
+          status: IdempotencyRecordStatus.EXPIRED,
+          expiryTimestamp: Date.now(),
+        })
+      );
+
+      expect(client).toReceiveCommandWith(DeleteItemCommand, {
+        TableName: dummyTableName,
+        Key: marshall({ id: staticPk, sortKey: dummyKey }),
       });
     });
   });

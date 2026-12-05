@@ -281,6 +281,51 @@ describe('Schema: Kinesis', () => {
     );
   });
 
+  it('parses a kinesis dynamodb stream event with tumbling window fields', () => {
+    // Prepare
+    const baseEvent = getTestEvent<KinesisDynamoDBStreamEvent>({
+      eventsPath,
+      filename: 'dynamodb-stream',
+    });
+    const testEvent = {
+      ...baseEvent,
+      window: {
+        start: '2020-07-30T17:00:00Z',
+        end: '2020-07-30T17:05:00Z',
+      },
+      state: {
+        '1': 'state1',
+      },
+      shardId: 'shard123456789',
+      eventSourceARN: 'stream-ARN',
+      isFinalInvokeForWindow: false,
+      isWindowTerminatedEarly: false,
+    };
+
+    // Act
+    const parsed = KinesisDynamoDBStreamSchema.parse(testEvent);
+
+    // Assess
+    expect(parsed.window).toEqual(testEvent.window);
+    expect(parsed.state).toEqual(testEvent.state);
+    expect(parsed.shardId).toEqual(testEvent.shardId);
+    expect(parsed.eventSourceARN).toEqual(testEvent.eventSourceARN);
+    expect(parsed.isFinalInvokeForWindow).toEqual(
+      testEvent.isFinalInvokeForWindow
+    );
+    expect(parsed.isWindowTerminatedEarly).toEqual(
+      testEvent.isWindowTerminatedEarly
+    );
+  });
+
+  it('fails to parse a kinesis dynamodb stream event with empty Records', () => {
+    // Prepare & Act
+    const parsed = KinesisDynamoDBStreamSchema.safeParse({ Records: [] });
+
+    // Assess
+    expect(parsed.success).toBe(false);
+  });
+
   it('parses a kinesis firehose record from a kinesis firehose event', () => {
     // Prepare
     const testEvent = structuredClone(kinesisFirehoseEvent);

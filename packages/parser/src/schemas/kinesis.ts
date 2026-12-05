@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { Base64Encoded } from '../helpers/index.js';
-import type { KinesisDataStreamEvent } from '../types/schema.js';
+import type {
+  KinesisDataStreamEvent,
+  KinesisDynamoDBStreamEvent,
+} from '../types/schema.js';
 import { DynamoDBStreamToKinesisRecord } from './dynamodb.js';
 
 const KinesisDataStreamRecordPayload = z.object({
@@ -20,16 +23,6 @@ const KinesisDataStreamRecord = z.object({
   invokeIdentityArn: z.string(),
   eventSourceARN: z.string(),
   kinesis: KinesisDataStreamRecordPayload,
-});
-
-const KinesisDynamoDBStreamSchema = z.object({
-  Records: z.array(
-    KinesisDataStreamRecord.extend({
-      kinesis: KinesisDataStreamRecordPayload.extend({
-        data: Base64Encoded(z.any()).pipe(DynamoDBStreamToKinesisRecord),
-      }),
-    })
-  ),
 });
 
 /**
@@ -87,6 +80,23 @@ const KinesisDataStreamSchema = z.object({
   eventSourceARN: z.string().optional(),
   isFinalInvokeForWindow: z.boolean().optional(),
   isWindowTerminatedEarly: z.boolean().optional(),
+});
+
+/**
+ * Zod schema for a Kinesis Data Stream event carrying DynamoDB Stream records.
+ *
+ * @see {@link KinesisDynamoDBStreamEvent | `KinesisDynamoDBStreamEvent`}
+ */
+const KinesisDynamoDBStreamSchema = KinesisDataStreamSchema.extend({
+  Records: z
+    .array(
+      KinesisDataStreamRecord.extend({
+        kinesis: KinesisDataStreamRecordPayload.extend({
+          data: Base64Encoded(z.any()).pipe(DynamoDBStreamToKinesisRecord),
+        }),
+      })
+    )
+    .min(1),
 });
 
 export {

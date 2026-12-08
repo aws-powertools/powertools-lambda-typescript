@@ -275,7 +275,7 @@ class Lexer {
    */
   #consumeLiteral(): Token {
     const start = this.#position;
-    const lexeme = this.#consumeUntil('`').replace('\\`', '`');
+    const lexeme = this.#consumeUntil('`').replaceAll('\\`', '`');
     try {
       const parsedJson = JSON.parse(lexeme);
 
@@ -315,7 +315,7 @@ class Lexer {
    */
   #consumeRawStringLiteral(): Token {
     const start = this.#position;
-    const lexeme = this.#consumeUntil(`'`).replace(`\\'`, `'`);
+    const lexeme = this.#consumeUntil(`'`).replaceAll(`\\'`, `'`);
     const tokenLen = this.#position - start;
 
     return {

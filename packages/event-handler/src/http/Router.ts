@@ -52,7 +52,12 @@ import type {
   ValidationConfig,
 } from '../types/http.js';
 import type { HandlerResponse, ResolveOptions } from '../types/index.js';
-import { HttpStatusCodes, HttpVerbs } from './constants.js';
+import type {
+  OpenAPIConfig,
+  OpenAPIRouteOptions,
+  SwaggerOptions,
+} from '../types/openapi.js';
+import { HttpStatusCodes, HttpVerbs, OPENAPI_DEFAULTS } from './constants.js';
 import {
   classifiedEventToWebRequest,
   classifyEvent,
@@ -67,6 +72,11 @@ import {
   NotFoundError,
 } from './errors.js';
 import { validate } from './middleware/validation.js';
+import {
+  generateSwaggerHtml,
+  getBasePath,
+  OpenAPISchemaGenerator,
+} from './openapi.js';
 import { Route } from './Route.js';
 import { RouteHandlerRegistry } from './RouteHandlerRegistry.js';
 import {
@@ -541,7 +551,7 @@ class Router<TEnv extends Env = Env> {
     handler: RouteHandler<TEnv> | TypedRouteHandler<TEnv, TReq, TResBody, TRes>,
     options: HttpRouteOptions
   ): void {
-    const { method, path, middleware = [], validation } = options;
+    const { method, path, middleware = [], validation, openapi } = options;
     const methods = Array.isArray(method) ? method : [method];
     const resolvedPath = resolvePrefixedPath(path, this.prefix);
 
@@ -557,9 +567,99 @@ class Router<TEnv extends Env = Env> {
 
     for (const method of methods) {
       this.routeRegistry.register(
-        new Route(method, resolvedPath, handler, allMiddleware)
+        new Route(method, resolvedPath, handler, allMiddleware, {
+          validation,
+          openapi,
+        })
       );
     }
+  }
+
+  /**
+   * Generates an OpenAPI document describing the routes registered on this router.
+   *
+   * Request and response schemas come from the route `validation` options and must implement
+   * [Standard JSON Schema](https://standardschema.dev/json-schema), as Zod 4.2+, Valibot, and ArkType schemas do.
+   * Plain JSON Schema objects are accepted in custom `responses`. Route metadata, such as summary and tags,
+   * comes from the route `openapi` option.
+   *
+   * @example
+   * ```typescript
+   * import { Router } from '@aws-lambda-powertools/event-handler/http';
+   * import { z } from 'zod';
+   *
+   * const app = new Router();
+   *
+   * app.get('/todos/:todoId', ({ valid }) => ({ id: valid.req.path.todoId }), {
+   *   validation: { req: { path: z.object({ todoId: z.coerce.number() }) } },
+   *   openapi: { summary: 'Get a todo', tags: ['todos'] },
+   * });
+   *
+   * const schema = app.getOpenAPISchema({ title: 'Todos API', version: '1.0.0' });
+   * ```
+   *
+   * @param config - Document-level configuration, such as title, version, and servers
+   */
+  public getOpenAPISchema(config: OpenAPIConfig = {}): Record<string, unknown> {
+    return new OpenAPISchemaGenerator(config, this.logger).generate(
+      this.routeRegistry.getRoutes()
+    );
+  }
+
+  /**
+   * Registers a `GET` route that serves the OpenAPI schema of this router with Swagger UI.
+   *
+   * The route returns the Swagger UI page, or the OpenAPI schema as JSON when called with `?format=json`.
+   * Swagger UI assets load from `swaggerBaseUrl`, a public CDN by default, so self-host them in environments
+   * without internet access. Call this method on the router you resolve events with, so the schema
+   * describes the routes of every included router. The Swagger UI route itself is not part of the schema.
+   *
+   * When no `servers` are configured, the server URL includes the API Gateway stage, if the request path does.
+   *
+   * @example
+   * ```typescript
+   * import { Router } from '@aws-lambda-powertools/event-handler/http';
+   *
+   * const app = new Router();
+   *
+   * app.enableSwagger({ path: '/docs', title: 'Todos API' });
+   * ```
+   *
+   * @param options - Swagger UI options and document-level OpenAPI configuration
+   */
+  public enableSwagger(options: SwaggerOptions = {}): void {
+    const {
+      path = OPENAPI_DEFAULTS.SWAGGER_PATH,
+      swaggerBaseUrl = OPENAPI_DEFAULTS.SWAGGER_BASE_URL,
+      persistAuthorization = false,
+      middleware = [],
+      ...config
+    } = options;
+
+    this.#registerRoute(
+      (reqCtx: RequestContext<TEnv>) => {
+        const document = this.getOpenAPISchema({
+          ...config,
+          servers: config.servers ?? [{ url: getBasePath(reqCtx) || '/' }],
+        });
+        if (new URL(reqCtx.req.url).searchParams.get('format') === 'json') {
+          return Response.json(document);
+        }
+        return new Response(
+          generateSwaggerHtml(document, {
+            swaggerBaseUrl,
+            persistAuthorization,
+          }),
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        );
+      },
+      {
+        method: HttpVerbs.GET,
+        path,
+        middleware,
+        openapi: { includeInSchema: false },
+      }
+    );
   }
 
   /**
@@ -686,7 +786,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     // Case 1: method(path, [middleware], handler, { validation })
     if (Array.isArray(middlewareOrHandler)) {
@@ -753,7 +856,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public get<V extends ValidationConfig>(
     path: Path,
@@ -764,7 +867,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public get(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public get(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public get<
     TReq extends ReqSchema = ReqSchema,
@@ -774,7 +888,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.GET,
@@ -801,7 +918,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public post<V extends ValidationConfig>(
     path: Path,
@@ -812,7 +929,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public post(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public post(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public post<
     TReq extends ReqSchema = ReqSchema,
@@ -822,7 +950,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.POST,
@@ -849,7 +980,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public put<V extends ValidationConfig>(
     path: Path,
@@ -860,7 +991,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public put(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public put(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public put<
     TReq extends ReqSchema = ReqSchema,
@@ -870,7 +1012,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.PUT,
@@ -897,7 +1042,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public patch<V extends ValidationConfig>(
     path: Path,
@@ -908,7 +1053,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public patch(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public patch(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public patch<
     TReq extends ReqSchema = ReqSchema,
@@ -918,7 +1074,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.PATCH,
@@ -945,7 +1104,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public delete<V extends ValidationConfig>(
     path: Path,
@@ -956,7 +1115,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public delete(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public delete(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public delete<
     TReq extends ReqSchema = ReqSchema,
@@ -966,7 +1136,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.DELETE,
@@ -993,7 +1166,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public head<V extends ValidationConfig>(
     path: Path,
@@ -1004,7 +1177,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public head(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public head(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public head<
     TReq extends ReqSchema = ReqSchema,
@@ -1014,7 +1198,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.HEAD,
@@ -1041,7 +1228,7 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
   ): void;
   public options<V extends ValidationConfig>(
     path: Path,
@@ -1052,7 +1239,18 @@ class Router<TEnv extends Env = Env> {
       InferResBody<V>,
       InferResSchema<V>
     >,
-    options: { validation: V }
+    options: { validation: V; openapi?: OpenAPIRouteOptions }
+  ): void;
+  public options(
+    path: Path,
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
+  ): void;
+  public options(
+    path: Path,
+    middleware: Middleware[],
+    handler: RouteHandler<TEnv>,
+    options: { validation?: never; openapi: OpenAPIRouteOptions }
   ): void;
   public options<
     TReq extends ReqSchema = ReqSchema,
@@ -1062,7 +1260,10 @@ class Router<TEnv extends Env = Env> {
     path: Path,
     middlewareOrHandler?: MiddlewareOrHandler<TEnv, TReq, TResBody, TRes>,
     handlerOrOptions?: HandlerOrOptions<TEnv, TReq, TResBody, TRes>,
-    options?: { validation: ValidationConfig<TReq, TResBody> }
+    options?: {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    }
   ): MethodDecorator | undefined {
     return this.#handleHttpMethod(
       HttpVerbs.OPTIONS,

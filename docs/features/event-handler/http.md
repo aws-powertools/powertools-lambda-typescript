@@ -9,6 +9,7 @@ Event handler for Amazon API Gateway REST and HTTP APIs, Application Loader Bala
 
 * Lightweight routing to reduce boilerplate for API Gateway REST/HTTP API, ALB and Lambda Function URLs.
 * Built-in middleware engine for request/response transformation and validation.
+* OpenAPI document generation and Swagger UI from your routes and validation schemas.
 * Works with micro function (one or a few routes) and monolithic functions (see [Considerations](#considerations)).
 
 ## Getting started
@@ -897,13 +898,51 @@ When an unhandled error occurs in your route handler or middleware, Event Handle
 
 ### OpenAPI
 
-!!! note "Coming soon"
+Event Handler can generate an [OpenAPI](https://www.openapis.org/){target="_blank"} document from your routes, similar to [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
 
-Currently, Event Handler does not support automatic generation of OpenAPI documentation from your route definitions.
+Parameters, request bodies, and responses come from the schemas you already pass to the [`validation` option](#data-validation). Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4.2+, Valibot (via `@valibot/to-json-schema`), and ArkType. Schemas from other libraries are left out of the document with a warning.
 
-We plan to add this feature in a future release with an experience similar to what described in the [utility's RFC](https://github.com/aws-powertools/powertools-lambda-typescript/discussions/3500){target="_blank"} and to what available in [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
+!!! info "What is generated"
+    * Path, query, and header schemas become one parameter per property; path parameters without a schema are documented as strings.
+    * The request body schema becomes the `application/json` request body.
+    * The response body schema becomes the `200` response, unless you provide your own `responses`.
+    * Routes with request validation document a `422` response with the validation error.
+    * Schemas with an id, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`.
+    * Routes registered with a regular expression path are not included.
 
-Please [check this issue](https://github.com/aws-powertools/powertools-lambda-typescript/issues/4515) for more details, and add 👍 if you would like us to prioritize it.
+Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, and `extensions`, or to exclude a route with `includeInSchema: false`. Then, call `getOpenAPISchema()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
+
+=== "index.ts"
+
+    ```ts hl_lines="13 27-34 39 43-47"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_schema.ts"
+    ```
+
+    1. Schemas with an id become reusable components, referenced with `$ref`
+    2. Route metadata goes in the `openapi` option
+    3. Exclude a route from the OpenAPI document
+
+#### Swagger UI
+
+Call `enableSwagger()` to serve the OpenAPI document with [Swagger UI](https://swagger.io/tools/swagger-ui/){target="_blank"}. It registers a `GET` route, `/swagger` by default, which returns the Swagger UI page, or the OpenAPI document as JSON when called with `?format=json`.
+
+`enableSwagger()` accepts the same document-level configuration as `getOpenAPISchema()`, plus `path`, `swaggerBaseUrl`, `persistAuthorization`, and `middleware` for the Swagger UI route. When you don't configure `servers`, the server URL includes the API Gateway stage if the request path does.
+
+=== "index.ts"
+
+    ```ts hl_lines="12-20"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_swagger.ts"
+    ```
+
+    1. The Swagger UI route is not included in the OpenAPI document
+
+!!! tip "Swagger UI assets"
+    To keep the package small, Swagger UI assets are loaded from the [jsDelivr CDN](https://www.jsdelivr.com/package/npm/swagger-ui-dist){target="_blank"}. If your users can't reach it, host the `swagger-ui-bundle.js` and `swagger-ui.css` files from the `swagger-ui-dist` package yourself and set `swaggerBaseUrl` to their location.
+
+!!! warning "Protect the Swagger UI route"
+    The Swagger UI route exposes the description of every route in the router. Use the `middleware` option to require authentication when your API is not public.
+
+Call `enableSwagger()` on the router you resolve events with, so the document describes the routes of every included router.
 
 ### Split routers
 

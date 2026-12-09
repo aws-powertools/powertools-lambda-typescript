@@ -17,6 +17,7 @@ import type { HttpStatusCodes, HttpVerbs } from '../http/constants.js';
 import type { Route } from '../http/Route.js';
 import type { IStore } from '../store/Store.js';
 import type { ResolveOptions } from './common.js';
+import type { OpenAPIRouteOptions } from './openapi.js';
 
 type ResponseType = 'ApiGatewayV1' | 'ApiGatewayV2' | 'ALB';
 
@@ -297,6 +298,10 @@ type HttpRouteOptions = {
   path: Path;
   middleware?: Middleware[];
   validation?: ValidationConfig;
+  /**
+   * OpenAPI metadata used to describe the route in the generated OpenAPI schema.
+   */
+  openapi?: OpenAPIRouteOptions;
 };
 
 // biome-ignore lint/suspicious/noConfusingVoidType: To ensure next function is awaited
@@ -633,7 +638,10 @@ type HandlerOrOptions<
 > =
   | RouteHandler<TEnv>
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>
-  | { validation: ValidationConfig<TReq, TResBody> };
+  | {
+      validation?: ValidationConfig<TReq, TResBody>;
+      openapi?: OpenAPIRouteOptions;
+    };
 
 export type {
   BinaryResult,

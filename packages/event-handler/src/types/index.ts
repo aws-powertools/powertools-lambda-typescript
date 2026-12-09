@@ -64,5 +64,6 @@ export type {
   OpenAPISecurityScheme,
   OpenAPIServer,
   OpenAPITag,
+  SwaggerOAuth2Config,
   SwaggerOptions,
 } from './openapi.js';

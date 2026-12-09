@@ -1,9 +1,20 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from '@standard-schema/spec';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { z } from 'zod';
 import { Router } from '../../../../src/http/index.js';
 import type { Middleware } from '../../../../src/types/http.js';
@@ -711,8 +722,34 @@ describe('Class: Router - OpenAPI', () => {
   });
 
   describe('enableSwagger', () => {
-    it('serves the Swagger UI page', async () => {
+    const swaggerUiDist = 'swagger-ui-dist/absolute-path.js';
+    let assetsDirectory: string;
+
+    beforeAll(async () => {
+      assetsDirectory = await mkdtemp(join(tmpdir(), 'swagger-ui-'));
+      await writeFile(
+        join(assetsDirectory, 'swagger-ui-bundle.js'),
+        'var SwaggerUIBundle = "</script>";'
+      );
+      await writeFile(
+        join(assetsDirectory, 'swagger-ui.css'),
+        'body { content: "</style>"; }'
+      );
+    });
+
+    afterAll(async () => {
+      await rm(assetsDirectory, { recursive: true, force: true });
+    });
+
+    afterEach(() => {
+      vi.doUnmock(swaggerUiDist);
+      vi.unstubAllEnvs();
+    });
+
+    it('serves the Swagger UI page with the swagger-ui-dist assets inline', async () => {
       // Prepare
+      const getAbsoluteFSPath = vi.fn(() => assetsDirectory);
+      vi.doMock(swaggerUiDist, () => ({ default: getAbsoluteFSPath }));
       const app = new Router();
       app.get('/todos', () => ({}), { openapi: { summary: '</script>' } });
       app.enableSwagger({ title: 'Todos API' });
@@ -722,20 +759,141 @@ describe('Class: Router - OpenAPI', () => {
         createTestEvent('/swagger', 'GET'),
         context
       );
+      await app.resolve(createTestEvent('/swagger', 'GET'), context);
 
       // Assess
       expect(result.statusCode).toBe(200);
       expect(result.headers?.['content-type']).toBe('text/html; charset=utf-8');
+      expect(result.body).toContain(
+        '<style>body { content: "<\\/style>"; }</style>'
+      );
+      expect(result.body).toContain(
+        '<script>var SwaggerUIBundle = "<\\/script>";</script>'
+      );
+      expect(result.body).not.toContain('cdn.jsdelivr.net');
+      expect(result.body).toContain('persistAuthorization: false');
+      expect(result.body).toContain(
+        "oauth2RedirectUrl: baseUrl + '?format=oauth2-redirect'"
+      );
+      expect(result.body).not.toContain('ui.initOAuth');
+      expect(result.body).toContain('"title":"Todos API"');
+      expect(result.body).toContain('"summary":"\\u003c/script>"');
+      expect(getAbsoluteFSPath).toHaveBeenCalledOnce();
+    });
+
+    it('loads the assets from the CDN when swagger-ui-dist is not available', async () => {
+      // Prepare
+      vi.doMock(swaggerUiDist, () => {
+        throw new Error('Cannot find module');
+      });
+      const logger = {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+      };
+      const app = new Router({ logger });
+      app.enableSwagger();
+
+      // Act
+      const result = await app.resolve(
+        createTestEvent('/swagger', 'GET'),
+        context
+      );
+
+      // Assess
       expect(result.body).toContain(
         'href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"'
       );
       expect(result.body).toContain(
         'src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"'
       );
-      expect(result.body).toContain('persistAuthorization: false');
-      expect(result.body).toContain('"title":"Todos API"');
-      expect(result.body).not.toContain('</script>"');
-      expect(result.body).toContain('"summary":"\\u003c/script>"');
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Could not load the Swagger UI assets from swagger-ui-dist'
+        )
+      );
+    });
+
+    it('initializes OAuth2 in Swagger UI', async () => {
+      // Prepare
+      const app = new Router();
+      app.enableSwagger({
+        swaggerBaseUrl: 'https://assets.example.com',
+        oauth2Config: { appName: 'todos</script>', clientId: 'client' },
+      });
+
+      // Act
+      const result = await app.resolve(
+        createTestEvent('/swagger', 'GET'),
+        context
+      );
+
+      // Assess
+      expect(result.body).toContain(
+        'ui.initOAuth({"appName":"todos\\u003c/script>","clientId":"client"});'
+      );
+    });
+
+    it('serves the OAuth2 redirect page with the oauth2-redirect format', async () => {
+      // Prepare
+      const app = new Router();
+      app.enableSwagger();
+      const event = createTestEvent('/swagger', 'GET');
+      event.queryStringParameters = { format: 'oauth2-redirect' };
+
+      // Act
+      const result = await app.resolve(event, context);
+
+      // Assess
+      expect(result.statusCode).toBe(200);
+      expect(result.headers?.['content-type']).toBe('text/html; charset=utf-8');
+      expect(result.body).toContain(
+        '<title>Swagger UI: OAuth2 Redirect</title>'
+      );
+      expect(result.body).toContain('window.opener.swaggerUIRedirectOauth2');
+    });
+
+    it('rejects an OAuth2 client secret outside development mode', () => {
+      // Prepare
+      const app = new Router();
+
+      // Act & Assess
+      expect(() =>
+        app.enableSwagger({
+          oauth2Config: { appName: 'todos', clientSecret: 'secret' },
+        })
+      ).toThrow(
+        'The Swagger UI OAuth2 client secret is sent to every browser and is only allowed when POWERTOOLS_DEV is enabled'
+      );
+    });
+
+    it('warns when an OAuth2 client secret is used in development mode', async () => {
+      // Prepare
+      vi.stubEnv('POWERTOOLS_DEV', 'true');
+      const logger = {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+      };
+      const app = new Router({ logger });
+
+      // Act
+      app.enableSwagger({
+        swaggerBaseUrl: 'https://assets.example.com',
+        oauth2Config: { appName: 'todos', clientSecret: 'secret' },
+      });
+      const result = await app.resolve(
+        createTestEvent('/swagger', 'GET'),
+        context
+      );
+
+      // Assess
+      expect(logger.warn).toHaveBeenCalledWith(
+        'The Swagger UI OAuth2 configuration exposes the client secret, do not use it outside local development'
+      );
+      expect(result.body).toContain('"clientSecret":"secret"');
     });
 
     it('serves the OpenAPI schema as JSON with the json format', async () => {

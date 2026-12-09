@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { GenericLogger } from '@aws-lambda-powertools/commons/types';
 import { isRecord, isRegExp } from '@aws-lambda-powertools/commons/typeutils';
 import type { StandardJSONSchemaV1 } from '@standard-schema/spec';
@@ -7,6 +9,8 @@ import type {
   OpenAPIConfig,
   OpenAPIResponse,
   OpenAPISchemaInput,
+  SwaggerAssets,
+  SwaggerOAuth2Config,
 } from '../types/openapi.js';
 import {
   HttpStatusCodes,
@@ -379,20 +383,77 @@ const getBasePath = (reqCtx: RequestContext): string => {
 };
 
 /**
+ * Serializes a value to JSON that can be embedded in a script tag.
+ *
+ * Escaping `<` keeps the JSON valid and prevents it from closing the script tag.
+ *
+ * @param value - The value to serialize
+ */
+const toScriptJson = (value: unknown): string =>
+  JSON.stringify(value).replaceAll('<', '\\u003c');
+
+/**
+ * Reads the Swagger UI assets from the `swagger-ui-dist` package, when it's installed.
+ *
+ * The package is an optional peer dependency resolved through a non-literal specifier, so bundlers
+ * don't try to include it, and its assets are served inline as Powertools for AWS Lambda (Python) does.
+ * Returns `undefined` when the package or its files can't be found, for example when it's not installed.
+ *
+ * @param logger - The logger used to report why the assets couldn't be loaded
+ */
+const loadSwaggerAssets = async (
+  logger: Logger
+): Promise<SwaggerAssets | undefined> => {
+  try {
+    const moduleName = 'swagger-ui-dist/absolute-path.js';
+    const { default: getAbsoluteFSPath }: { default: () => string } =
+      await import(moduleName);
+    const directory = getAbsoluteFSPath();
+    const [js, css] = await Promise.all([
+      readFile(join(directory, 'swagger-ui-bundle.js'), 'utf8'),
+      readFile(join(directory, 'swagger-ui.css'), 'utf8'),
+    ]);
+    return { js, css };
+  } catch (error) {
+    logger.debug(
+      `Could not load the Swagger UI assets from swagger-ui-dist, loading them from ${OPENAPI_DEFAULTS.SWAGGER_BASE_URL}: ${error}`
+    );
+    return undefined;
+  }
+};
+
+/**
  * Generates the Swagger UI page for an OpenAPI document.
  *
  * @param document - The OpenAPI document
  * @param options - The Swagger UI options
- * @param options.swaggerBaseUrl - The base URL of the Swagger UI assets
+ * @param options.assets - The Swagger UI assets to inline, or the base URL to load them from
  * @param options.persistAuthorization - Whether to keep authorization data across browser sessions
+ * @param options.oauth2Config - The OAuth2 configuration passed to Swagger UI
  */
 const generateSwaggerHtml = (
   document: Record<string, unknown>,
-  options: { swaggerBaseUrl: string; persistAuthorization: boolean }
+  options: {
+    assets: SwaggerAssets | string;
+    persistAuthorization: boolean;
+    oauth2Config?: SwaggerOAuth2Config;
+  }
 ): string => {
-  // escaping `<` keeps the JSON valid and prevents it from closing the script tag
-  const spec = JSON.stringify(document).replaceAll('<', '\\u003c');
-  const baseUrl = options.swaggerBaseUrl.replace(/\/+$/, '');
+  const { assets } = options;
+  let styles: string;
+  let script: string;
+  if (typeof assets === 'string') {
+    const baseUrl = assets.replace(/\/+$/, '');
+    styles = `<link rel="stylesheet" type="text/css" href="${baseUrl}/swagger-ui.css">`;
+    script = `<script src="${baseUrl}/swagger-ui-bundle.js"></script>`;
+  } else {
+    // a closing tag in the assets would end the inline element early
+    styles = `<style>${assets.css.replaceAll(/<\/style/gi, '<\\/style')}</style>`;
+    script = `<script>${assets.js.replaceAll(/<\/script/gi, '<\\/script')}</script>`;
+  }
+  const initOAuth = options.oauth2Config
+    ? `ui.initOAuth(${toScriptJson(options.oauth2Config)});`
+    : '';
 
   return `<!DOCTYPE html>
 <html>
@@ -400,13 +461,14 @@ const generateSwaggerHtml = (
   <meta charset="UTF-8">
   <title>Swagger UI</title>
   <meta http-equiv="Cache-control" content="no-cache, no-store, must-revalidate" />
-  <link rel="stylesheet" type="text/css" href="${baseUrl}/swagger-ui.css">
+  ${styles}
 </head>
 <body>
   <div id="swagger-ui">Loading...</div>
-  <script src="${baseUrl}/swagger-ui-bundle.js"></script>
+  ${script}
   <script>
     var currentUrl = new URL(window.location.href);
+    var baseUrl = currentUrl.protocol + '//' + currentUrl.host + currentUrl.pathname;
     var ui = SwaggerUIBundle({
       dom_id: '#swagger-ui',
       docExpansion: 'list',
@@ -415,16 +477,109 @@ const generateSwaggerHtml = (
       layout: 'BaseLayout',
       showExtensions: true,
       showCommonExtensions: true,
-      spec: ${spec},
+      spec: ${toScriptJson(document)},
       presets: [SwaggerUIBundle.presets.apis],
       plugins: [SwaggerUIBundle.plugins.DownloadUrl],
       withCredentials: true,
       persistAuthorization: ${options.persistAuthorization},
+      oauth2RedirectUrl: baseUrl + '?format=oauth2-redirect',
     });
     ui.specActions.updateUrl(currentUrl.pathname + '?format=json');
+    ${initOAuth}
   </script>
 </body>
 </html>`;
 };
 
-export { generateSwaggerHtml, getBasePath, OpenAPISchemaGenerator };
+/**
+ * The page Swagger UI redirects to after an OAuth2 authorization, which hands the result back to Swagger UI.
+ *
+ * Source: https://github.com/swagger-api/swagger-ui/blob/master/dist/oauth2-redirect.html (Apache-2.0)
+ */
+const SWAGGER_OAUTH2_REDIRECT_HTML = `<!doctype html>
+<html lang="en-US">
+<head>
+  <title>Swagger UI: OAuth2 Redirect</title>
+</head>
+<body>
+<script>
+  'use strict';
+  function run () {
+    var oauth2 = window.opener.swaggerUIRedirectOauth2;
+    var sentState = oauth2.state;
+    var redirectUrl = oauth2.redirectUrl;
+    var isValid, qp, arr;
+
+    if (/code|token|error/.test(window.location.hash)) {
+      qp = window.location.hash.substring(1).replace('?', '&');
+    } else {
+      qp = location.search.substring(1);
+    }
+
+    arr = qp.split('&');
+    arr.forEach(function (v, i, _arr) { _arr[i] = '"' + v.replace('=', '":"') + '"'; });
+    qp = qp ? JSON.parse('{' + arr.join() + '}',
+      function (key, value) {
+        return key === '' ? value : decodeURIComponent(value);
+      }
+    ) : {};
+
+    isValid = qp.state === sentState;
+
+    if ((
+      oauth2.auth.schema.get('flow') === 'accessCode' ||
+      oauth2.auth.schema.get('flow') === 'authorizationCode' ||
+      oauth2.auth.schema.get('flow') === 'authorization_code'
+    ) && !oauth2.auth.code) {
+      if (!isValid) {
+        oauth2.errCb({
+          authId: oauth2.auth.name,
+          source: 'auth',
+          level: 'warning',
+          message: "Authorization may be unsafe, passed state was changed in server. The passed state wasn't returned from auth server."
+        });
+      }
+
+      if (qp.code) {
+        delete oauth2.state;
+        oauth2.auth.code = qp.code;
+        oauth2.callback({ auth: oauth2.auth, redirectUrl: redirectUrl });
+      } else {
+        let oauthErrorMsg;
+        if (qp.error) {
+          oauthErrorMsg = '[' + qp.error + ']: ' +
+            (qp.error_description ? qp.error_description + '. ' : 'no accessCode received from the server. ') +
+            (qp.error_uri ? 'More info: ' + qp.error_uri : '');
+        }
+
+        oauth2.errCb({
+          authId: oauth2.auth.name,
+          source: 'auth',
+          level: 'error',
+          message: oauthErrorMsg || '[Authorization failed]: no accessCode received from the server.'
+        });
+      }
+    } else {
+      oauth2.callback({ auth: oauth2.auth, token: qp, isValid: isValid, redirectUrl: redirectUrl });
+    }
+    window.close();
+  }
+
+  if (document.readyState !== 'loading') {
+    run();
+  } else {
+    document.addEventListener('DOMContentLoaded', function () {
+      run();
+    });
+  }
+</script>
+</body>
+</html>`;
+
+export {
+  generateSwaggerHtml,
+  getBasePath,
+  loadSwaggerAssets,
+  OpenAPISchemaGenerator,
+  SWAGGER_OAUTH2_REDIRECT_HTML,
+};

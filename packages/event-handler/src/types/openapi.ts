@@ -213,6 +213,61 @@ type OpenAPIRouteOptions = {
 };
 
 /**
+ * OAuth2 configuration passed to Swagger UI `initOAuth`.
+ *
+ * @see https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/
+ */
+type SwaggerOAuth2Config = {
+  /**
+   * The name of the OAuth2 application.
+   */
+  appName: string;
+  /**
+   * The client ID of the OAuth2 application.
+   */
+  clientId?: string;
+  /**
+   * The client secret of the OAuth2 application.
+   *
+   * The secret is sent to every browser that opens Swagger UI, so it's only accepted when
+   * `POWERTOOLS_DEV` is enabled. Never use it outside local development.
+   */
+  clientSecret?: string;
+  /**
+   * The realm in which the OAuth2 application is registered.
+   */
+  realm?: string;
+  /**
+   * The scopes the OAuth2 application requests.
+   */
+  scopes?: string[];
+  /**
+   * Additional query string parameters added to the authorization request.
+   */
+  additionalQueryStringParams?: Record<string, string>;
+  /**
+   * Whether to use basic authentication with the access code grant type.
+   * @default false
+   */
+  useBasicAuthenticationWithAccessCodeGrant?: boolean;
+  /**
+   * Whether to use PKCE with the authorization code grant type.
+   * @default false
+   */
+  usePkceWithAuthorizationCodeGrant?: boolean;
+};
+
+/**
+ * The Swagger UI assets served inline in the Swagger UI page.
+ *
+ * @internal
+ */
+type SwaggerAssets = {
+  js: string;
+  css: string;
+};
+
+/**
  * Options to serve the OpenAPI schema with Swagger UI.
  */
 type SwaggerOptions = OpenAPIConfig & {
@@ -223,7 +278,9 @@ type SwaggerOptions = OpenAPIConfig & {
   path?: `/${string}`;
   /**
    * The base URL from which the Swagger UI `swagger-ui-bundle.js` and `swagger-ui.css` assets are loaded.
-   * @default 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5'
+   *
+   * When omitted, the assets of the `swagger-ui-dist` package are served inline if the package is installed,
+   * otherwise they're loaded from `https://cdn.jsdelivr.net/npm/swagger-ui-dist@5`.
    */
   swaggerBaseUrl?: string;
   /**
@@ -231,6 +288,10 @@ type SwaggerOptions = OpenAPIConfig & {
    * @default false
    */
   persistAuthorization?: boolean;
+  /**
+   * The OAuth2 configuration of Swagger UI, used to authorize requests with an OAuth2 security scheme.
+   */
+  oauth2Config?: SwaggerOAuth2Config;
   /**
    * Middleware applied to the Swagger UI route, for example to require authentication.
    */
@@ -257,5 +318,7 @@ export type {
   OpenAPISecurityScheme,
   OpenAPIServer,
   OpenAPITag,
+  SwaggerAssets,
+  SwaggerOAuth2Config,
   SwaggerOptions,
 };

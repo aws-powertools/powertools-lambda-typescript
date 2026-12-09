@@ -926,7 +926,7 @@ Use the `openapi` route option to add metadata, such as `summary`, `description`
 
 Call `enableSwagger()` to serve the OpenAPI document with [Swagger UI](https://swagger.io/tools/swagger-ui/){target="_blank"}. It registers a `GET` route, `/swagger` by default, which returns the Swagger UI page, or the OpenAPI document as JSON when called with `?format=json`.
 
-`enableSwagger()` accepts the same document-level configuration as `getOpenAPISchema()`, plus `path`, `swaggerBaseUrl`, `persistAuthorization`, and `middleware` for the Swagger UI route. When you don't configure `servers`, the server URL includes the API Gateway stage if the request path does.
+`enableSwagger()` accepts the same document-level configuration as `getOpenAPISchema()`, plus `path`, `swaggerBaseUrl`, `persistAuthorization`, `oauth2Config`, and `middleware` for the Swagger UI route. When you don't configure `servers`, the server URL includes the API Gateway stage if the request path does.
 
 === "index.ts"
 
@@ -936,8 +936,25 @@ Call `enableSwagger()` to serve the OpenAPI document with [Swagger UI](https://s
 
     1. The Swagger UI route is not included in the OpenAPI document
 
-!!! tip "Swagger UI assets"
-    To keep the package small, Swagger UI assets are loaded from the [jsDelivr CDN](https://www.jsdelivr.com/package/npm/swagger-ui-dist){target="_blank"}. If your users can't reach it, host the `swagger-ui-bundle.js` and `swagger-ui.css` files from the `swagger-ui-dist` package yourself and set `swaggerBaseUrl` to their location.
+To keep Event Handler small, the Swagger UI assets (about 1.7 MB) aren't part of the package. They come from, in order:
+
+1. `swaggerBaseUrl`, when set: the page loads `swagger-ui-bundle.js` and `swagger-ui.css` from that URL.
+2. The [`swagger-ui-dist`](https://www.npmjs.com/package/swagger-ui-dist){target="_blank"} package, when installed: the assets are included in the page, so it works without internet access.
+3. The [jsDelivr CDN](https://www.jsdelivr.com/package/npm/swagger-ui-dist){target="_blank"} otherwise.
+
+```bash
+npm install swagger-ui-dist
+```
+
+!!! note "Bundling with swagger-ui-dist"
+    Event Handler reads the asset files from the `swagger-ui-dist` package directory at runtime. When you bundle your function, for example with esbuild, keep `swagger-ui-dist` as an external module and deploy it in `node_modules`, e.g. with `nodeModules: ['swagger-ui-dist']` in the AWS CDK `NodejsFunction` bundling options. When the package can't be found, Swagger UI falls back to the CDN.
+
+#### OAuth2 with Swagger UI
+
+To try routes protected by an OAuth2 security scheme from Swagger UI, pass `oauth2Config` with the options of the Swagger UI [`initOAuth` method](https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/){target="_blank"}, like `appName`, `clientId`, `scopes`, and `usePkceWithAuthorizationCodeGrant`. Register `<your swagger path>?format=oauth2-redirect`, e.g. `https://api.example.com/swagger?format=oauth2-redirect`, as a redirect URL in your identity provider: Event Handler serves the page that completes the authorization there.
+
+!!! danger "Client secrets"
+    Swagger UI sends `clientSecret` to every browser that opens the page, so `enableSwagger()` throws an error when you set it, unless [`POWERTOOLS_DEV`](#debug-mode) is enabled. Use PKCE (`usePkceWithAuthorizationCodeGrant: true`) without a client secret instead.
 
 !!! warning "Protect the Swagger UI route"
     The Swagger UI route exposes the description of every route in the router. Use the `middleware` option to require authentication when your API is not public.

@@ -55,6 +55,7 @@ import type { HandlerResponse, ResolveOptions } from '../types/index.js';
 import type {
   OpenAPIConfig,
   OpenAPIRouteOptions,
+  SwaggerAssets,
   SwaggerOptions,
 } from '../types/openapi.js';
 import { HttpStatusCodes, HttpVerbs, OPENAPI_DEFAULTS } from './constants.js';
@@ -75,7 +76,9 @@ import { validate } from './middleware/validation.js';
 import {
   generateSwaggerHtml,
   getBasePath,
+  loadSwaggerAssets,
   OpenAPISchemaGenerator,
+  SWAGGER_OAUTH2_REDIRECT_HTML,
 } from './openapi.js';
 import { Route } from './Route.js';
 import { RouteHandlerRegistry } from './RouteHandlerRegistry.js';
@@ -609,10 +612,15 @@ class Router<TEnv extends Env = Env> {
   /**
    * Registers a `GET` route that serves the OpenAPI schema of this router with Swagger UI.
    *
-   * The route returns the Swagger UI page, or the OpenAPI schema as JSON when called with `?format=json`.
-   * Swagger UI assets load from `swaggerBaseUrl`, a public CDN by default, so self-host them in environments
-   * without internet access. Call this method on the router you resolve events with, so the schema
-   * describes the routes of every included router. The Swagger UI route itself is not part of the schema.
+   * The route returns the Swagger UI page, the OpenAPI schema as JSON when called with `?format=json`, or the
+   * OAuth2 redirect page when called with `?format=oauth2-redirect`. Call this method on the router you resolve
+   * events with, so the schema describes the routes of every included router. The Swagger UI route itself is
+   * not part of the schema.
+   *
+   * Swagger UI assets come from, in order:
+   * - `swaggerBaseUrl`, when set
+   * - the optional `swagger-ui-dist` package, served inline so the page works without internet access
+   * - a public CDN
    *
    * When no `servers` are configured, the server URL includes the API Gateway stage, if the request path does.
    *
@@ -630,25 +638,55 @@ class Router<TEnv extends Env = Env> {
   public enableSwagger(options: SwaggerOptions = {}): void {
     const {
       path = OPENAPI_DEFAULTS.SWAGGER_PATH,
-      swaggerBaseUrl = OPENAPI_DEFAULTS.SWAGGER_BASE_URL,
+      swaggerBaseUrl,
       persistAuthorization = false,
+      oauth2Config,
       middleware = [],
       ...config
     } = options;
 
+    if (oauth2Config?.clientSecret) {
+      if (!isDevMode()) {
+        throw new Error(
+          'The Swagger UI OAuth2 client secret is sent to every browser and is only allowed when POWERTOOLS_DEV is enabled'
+        );
+      }
+      this.logger.warn(
+        'The Swagger UI OAuth2 configuration exposes the client secret, do not use it outside local development'
+      );
+    }
+
+    let assets: Promise<SwaggerAssets | string> | undefined;
+
     this.#registerRoute(
-      (reqCtx: RequestContext<TEnv>) => {
+      async (reqCtx: RequestContext<TEnv>) => {
+        const format = new URL(reqCtx.req.url).searchParams.get('format');
+        if (format === 'oauth2-redirect') {
+          return new Response(SWAGGER_OAUTH2_REDIRECT_HTML, {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          });
+        }
+
         const document = this.getOpenAPISchema({
           ...config,
           servers: config.servers ?? [{ url: getBasePath(reqCtx) || '/' }],
         });
-        if (new URL(reqCtx.req.url).searchParams.get('format') === 'json') {
+        if (format === 'json') {
           return Response.json(document);
         }
+
+        assets ??=
+          swaggerBaseUrl === undefined
+            ? loadSwaggerAssets(this.logger).then(
+                (loaded) => loaded ?? OPENAPI_DEFAULTS.SWAGGER_BASE_URL
+              )
+            : Promise.resolve(swaggerBaseUrl);
+
         return new Response(
           generateSwaggerHtml(document, {
-            swaggerBaseUrl,
+            assets: await assets,
             persistAuthorization,
+            oauth2Config,
           }),
           { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         );

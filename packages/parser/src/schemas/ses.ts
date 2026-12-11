@@ -20,6 +20,8 @@ const SesReceipt = z.object({
     type: z.enum(['Lambda']),
     invocationType: z.enum(['Event', 'RequestResponse']).optional(),
     functionArn: z.string(),
+    // Present only when the Lambda action has an SNS topic configured for notifications
+    topicArn: z.string().optional(),
   }),
 });
 

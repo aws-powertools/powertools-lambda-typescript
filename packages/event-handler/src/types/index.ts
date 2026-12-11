@@ -50,3 +50,20 @@ export type {
   TracerOptions,
   TypedRequestContext,
 } from './http.js';
+
+export type {
+  OpenAPIConfig,
+  OpenAPIContact,
+  OpenAPIExtensions,
+  OpenAPIExternalDocumentation,
+  OpenAPILicense,
+  OpenAPIMediaType,
+  OpenAPIResponse,
+  OpenAPIRouteOptions,
+  OpenAPISecurityRequirement,
+  OpenAPISecurityScheme,
+  OpenAPIServer,
+  OpenAPITag,
+  SwaggerOAuth2Config,
+  SwaggerOptions,
+} from './openapi.js';

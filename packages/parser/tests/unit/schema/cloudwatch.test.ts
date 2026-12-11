@@ -88,6 +88,40 @@ describe('Schema: CloudWatchLogs', () => {
     expect(result).toStrictEqual({ awslogs: { data: payload } });
   });
 
+  it('preserves extractedFields on CloudWatch log events when present', () => {
+    // Prepare
+    const payload = {
+      messageType: 'DATA_MESSAGE',
+      owner: '123456789012',
+      logGroup: 'Example1',
+      logStream: 'logStream1',
+      subscriptionFilters: ['ExampleFilter'],
+      logEvents: [
+        {
+          id: '31953106606966983378809025079804211143289615424298221568',
+          timestamp: 1432826855000,
+          message:
+            '127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] "GET /apache_pb.gif HTTP/1.0" 200 2326',
+          extractedFields: {
+            ip: '127.0.0.1',
+            status_code: '200',
+          },
+        },
+      ],
+    };
+    const event = {
+      awslogs: {
+        data: gzipSync(JSON.stringify(payload)).toString('base64'),
+      },
+    };
+
+    // Act
+    const result = CloudWatchLogsSchema.parse(event);
+
+    // Assess
+    expect(result).toStrictEqual({ awslogs: { data: payload } });
+  });
+
   it('throws if the event is not a CloudWatch Logs event', () => {
     // Prepare
     const event = {

@@ -684,10 +684,12 @@ describe('Formatters', () => {
     const formatter = new PowertoolsLogFormatter();
 
     // Act
-    const timestamp = formatter.formatTimestamp(new Date());
+    const first = formatter.formatTimestamp(new Date());
+    const fromCache = formatter.formatTimestamp(new Date());
 
     // Assess
-    expect(timestamp).toEqual('2016-06-20T12:08:10.000+00:00');
+    expect(first).toEqual('2016-06-20T12:08:10.000+00:00');
+    expect(fromCache).toEqual('2016-06-20T12:08:10.000+00:00');
   });
 
   it('emits a warning only once when falling back to UTC for an unresolvable timezone', () => {
@@ -699,6 +701,9 @@ describe('Formatters', () => {
 
     // Act
     formatter.formatTimestamp(new Date());
+    vi.stubEnv('TZ', 'America/New_York');
+    formatter.formatTimestamp(new Date());
+    vi.stubEnv('TZ', ':/etc/localtime');
     formatter.formatTimestamp(new Date());
 
     // Assess
@@ -706,6 +711,53 @@ describe('Formatters', () => {
     expect(warnSpy).toHaveBeenCalledWith(
       'Invalid or unresolvable time zone: ":/etc/localtime" - falling back to UTC.'
     );
+  });
+
+  it('reuses the date formatter across calls while the timezone does not change', () => {
+    // Prepare
+    vi.stubEnv('TZ', 'America/New_York');
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(240);
+    const formatter = new PowertoolsLogFormatter();
+    const dateTimeFormatSpy = vi.spyOn(Intl, 'DateTimeFormat');
+
+    // Act
+    const first = formatter.formatTimestamp(new Date());
+    vi.setSystemTime(new Date('2016-06-21T03:08:10.123Z'));
+    const second = formatter.formatTimestamp(new Date());
+
+    // Assess
+    expect(first).toEqual('2016-06-20T08:08:10.000-04:00');
+    expect(second).toEqual('2016-06-20T23:08:10.123-04:00');
+    expect(dateTimeFormatSpy).toHaveBeenCalledTimes(1);
+    dateTimeFormatSpy.mockRestore();
+  });
+
+  it('honours changes to the TZ env variable between calls on the same formatter', () => {
+    // Prepare
+    const offsetSpy = vi.spyOn(Date.prototype, 'getTimezoneOffset');
+    const formatter = new PowertoolsLogFormatter();
+
+    // Act
+    vi.stubEnv('TZ', 'America/New_York');
+    offsetSpy.mockReturnValue(240);
+    const newYork = formatter.formatTimestamp(new Date());
+    vi.stubEnv('TZ', 'Asia/Dhaka');
+    offsetSpy.mockReturnValue(-360);
+    const dhaka = formatter.formatTimestamp(new Date());
+    vi.stubEnv('TZ', ':/etc/localtime');
+    const invalid = formatter.formatTimestamp(new Date());
+    vi.stubEnv('TZ', 'UTC');
+    const utc = formatter.formatTimestamp(new Date());
+    vi.stubEnv('TZ', 'America/New_York');
+    offsetSpy.mockReturnValue(240);
+    const newYorkAgain = formatter.formatTimestamp(new Date());
+
+    // Assess
+    expect(newYork).toEqual('2016-06-20T08:08:10.000-04:00');
+    expect(dhaka).toEqual('2016-06-20T18:08:10.000+06:00');
+    expect(invalid).toEqual('2016-06-20T12:08:10.000+00:00');
+    expect(utc).toEqual('2016-06-20T12:08:10.000Z');
+    expect(newYorkAgain).toEqual('2016-06-20T08:08:10.000-04:00');
   });
 
   // #region format stack traces

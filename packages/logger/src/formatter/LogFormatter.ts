@@ -22,6 +22,19 @@ abstract class LogFormatter {
   #timezoneWarningEmitted = false;
 
   /**
+   * Caches the date formatter for the last non-UTC `TZ` value.
+   *
+   * Constructing an `Intl.DateTimeFormat` is expensive, so we reuse it until `TZ` changes.
+   * {@link formatTimestamp | `formatTimestamp()`} reads `TZ` on every call, so runtime
+   * changes still take effect.
+   */
+  #dateFormatterCache?: {
+    timezone: string;
+    formatter: Intl.DateTimeFormat;
+    isUtcFallback: boolean;
+  };
+
+  /**
    * Format key-value pairs of log attributes.
    *
    * You should implement this method in a subclass to define the structure of the log item
@@ -182,7 +195,7 @@ abstract class LogFormatter {
   }
 
   /**
-   * Resolve the time zone to use for formatting timestamps.
+   * Create the date formatter for a time zone, and flag whether it fell back to UTC.
    *
    * Validation is delegated to `Intl.DateTimeFormat` itself, so both canonical
    * identifiers (e.g. `Asia/Calcutta`) and their aliases (e.g. `Asia/Kolkata`)
@@ -194,10 +207,13 @@ abstract class LogFormatter {
    *
    * @param timezone - IANA time zone identifier (e.g., "Asia/Dhaka").
    */
-  readonly #resolveTimezone = (timezone: string): string => {
+  readonly #resolveDateFormatter = (timezone: string) => {
     try {
-      new Intl.DateTimeFormat('en', { timeZone: timezone });
-      return timezone;
+      return {
+        timezone,
+        formatter: this.#getDateFormatter(timezone),
+        isUtcFallback: false,
+      };
     } catch {
       if (!this.#timezoneWarningEmitted) {
         this.#timezoneWarningEmitted = true;
@@ -205,7 +221,11 @@ abstract class LogFormatter {
           `Invalid or unresolvable time zone: "${timezone}" - falling back to UTC.`
         );
       }
-      return 'UTC';
+      return {
+        timezone,
+        formatter: this.#getDateFormatter('UTC'),
+        isUtcFallback: true,
+      };
     }
   };
 
@@ -242,10 +262,11 @@ abstract class LogFormatter {
    * @param timezone - IANA time zone identifier (e.g., "Asia/Dhaka").
    */
   #generateISOTimestampWithOffset(date: Date, timezone: string): string {
-    const resolvedTimezone = this.#resolveTimezone(timezone);
-    const { year, month, day, hour, minute, second } = this.#getDateFormatter(
-      resolvedTimezone
-    )
+    if (this.#dateFormatterCache?.timezone !== timezone) {
+      this.#dateFormatterCache = this.#resolveDateFormatter(timezone);
+    }
+    const { formatter, isUtcFallback } = this.#dateFormatterCache;
+    const { year, month, day, hour, minute, second } = formatter
       .formatToParts(date)
       .reduce(
         (acc, item) => {
@@ -256,8 +277,7 @@ abstract class LogFormatter {
         {} as Record<Intl.DateTimeFormatPartTypes, string>
       );
     const datePart = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
-    const offset =
-      resolvedTimezone === timezone ? -date.getTimezoneOffset() : 0;
+    const offset = isUtcFallback ? 0 : -date.getTimezoneOffset();
     const offsetSign = offset >= 0 ? '+' : '-';
     const offsetHours = Math.abs(Math.floor(offset / 60))
       .toString()

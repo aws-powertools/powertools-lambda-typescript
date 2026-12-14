@@ -375,6 +375,51 @@ The same applies to the `makeHandlerIdempotent` Middy middleware: the record is 
 
     As this happens outside the scope of your decorated function, you are not able to catch it when making your Lambda handler idempotent.
 
+### Common use cases
+
+#### Retrying a job after a side effect
+
+If a worker stops after it calls a downstream API but before it records success, the queue delivers the job again. Wrap the API call with [makeIdempotent](#makeidempotent-function-wrapper), so the retry returns the saved result.
+
+* **Key**. Use the job ID, not the whole job, so a changed field does not create a new key.
+* **Downstream key**. If the API accepts an idempotency key, pass the job ID too. It covers a stop before Powertools saves the result.
+* **Table**. The table in [Table configuration](#table-configuration): partition key `id`, time-to-live attribute `expiration`.
+
+=== "Retrying a job after a side effect"
+
+    ```typescript hl_lines="26-27 30 43 45"
+    --8<-- "examples/snippets/idempotency/workingWithJobRetryAfterSideEffect.ts"
+    ```
+
+#### Two workers receive the same SQS message
+
+If a function runs longer than the queue's visibility timeout, Amazon SQS delivers the message to a second worker. That worker gets `IdempotencyAlreadyInProgressError`. Let the [Batch](batch.md) utility report it as a failure, so SQS delivers the message again after the first worker finishes.
+
+* **Key**. Use the job ID from the body, not the SQS `messageId`, so Powertools also catches duplicate sends.
+* **Batch of one**. Set `throwOnFullBatchFailure` to `false`, so the utility reports one failed record instead of throwing.
+* **Visibility timeout**. Set it to at least six times the function timeout, per the [Lambda documentation](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html){target="_blank"}.
+* **Expiry**. Set it to at least the queue's retention period, 4 days by default.
+
+=== "Two workers, one message"
+
+    ```typescript hl_lines="25-27 46 50"
+    --8<-- "examples/snippets/idempotency/workingWithSqsVisibilityTimeout.ts"
+    ```
+
+#### A client retry creates a resource twice
+
+Clients send a request again when your endpoint answers late or fails. Use the request ID as the key and [validate the payload](#payload-validation), so the same ID with different data throws `IdempotencyValidationError`.
+
+* **Expiry**. Set it longer than the client's retry window.
+* **Signature**. For webhooks, verify the signature before the idempotent function runs.
+* **Table**. The table in [Table configuration](#table-configuration): partition key `id`, time-to-live attribute `expiration`.
+
+=== "A client retry"
+
+    ```typescript hl_lines="28-31 34"
+    --8<-- "examples/snippets/idempotency/workingWithClientRetry.ts"
+    ```
+
 ### Idempotency request flow
 
 The following sequence diagrams explain how the Idempotency feature behaves under different scenarios.

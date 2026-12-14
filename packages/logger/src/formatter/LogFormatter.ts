@@ -259,7 +259,7 @@ abstract class LogFormatter {
     const offset =
       resolvedTimezone === timezone ? -date.getTimezoneOffset() : 0;
     const offsetSign = offset >= 0 ? '+' : '-';
-    const offsetHours = Math.abs(Math.floor(offset / 60))
+    const offsetHours = Math.floor(Math.abs(offset) / 60)
       .toString()
       .padStart(2, '0');
     const offsetMinutes = Math.abs(offset % 60)

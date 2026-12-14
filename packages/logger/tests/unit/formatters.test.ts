@@ -557,6 +557,23 @@ describe('Formatters', () => {
     expect(timestamp).toEqual('2016-06-20T08:08:10.000-04:00');
   });
 
+  it('formats the timestamp to ISO 8601, accounting for the `America/St_Johns` timezone offset', () => {
+    // Prepare
+    vi.stubEnv('TZ', 'America/St_Johns');
+    /*
+      Difference between UTC and `America/St_Johns`(GMT -02.30) is 150 minutes.
+      The positive value indicates that `America/St_Johns` is behind UTC.
+    */
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(150);
+    const formatter = new PowertoolsLogFormatter();
+
+    // Act
+    const timestamp = formatter.formatTimestamp(new Date());
+
+    // Assess
+    expect(timestamp).toEqual('2016-06-20T09:38:10.000-02:30');
+  });
+
   it('formats the timestamp to ISO 8601 with correct milliseconds for `America/New_York` timezone', () => {
     // Prepare
     vi.stubEnv('TZ', 'America/New_York');

@@ -36,7 +36,11 @@ type GlideSetOptions = {
   /**
    * The condition for setting the key, `onlyIfDoesNotExist` is `NX` in the `SET` command.
    */
-  conditionalSet?: 'onlyIfExists' | 'onlyIfDoesNotExist' | 'onlyIfEqual';
+  conditionalSet?:
+    | 'onlyIfExists'
+    | 'onlyIfDoesNotExist'
+    | 'onlyIfEqual'
+    | 'onlyIfNotEqual';
   /**
    * The expiry of the key, `{ type: 'EX', count: seconds }` is `EX` and
    * `{ type: 'PX', count: milliseconds }` is `PX` in the `SET` command.

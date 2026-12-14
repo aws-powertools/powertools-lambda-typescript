@@ -55,15 +55,16 @@ const createDeserializer = async (): Promise<ProtobufDeserializer> => {
    *
    * @param data - The base64-encoded string representing the Protobuf binary data.
    * @param messageType - The Protobuf message type definition - see the `Message` type from {@link https://www.npmjs.com/package/protobufjs | `protobufjs`}.
+   * @param schemaMetadata - Optional metadata about the schema used for the field.
    */
   deserializer = <T>(
     data: string,
     messageType: ProtobufMessage<T>,
-    schemaMetadata: SchemaMetadata
+    schemaMetadata?: SchemaMetadata
   ): T => {
     const buffer = Buffer.from(data, 'base64');
     try {
-      if (schemaMetadata.schemaId === undefined) {
+      if (schemaMetadata?.schemaId === undefined) {
         return messageType.decode(buffer, buffer.length);
       }
       /**

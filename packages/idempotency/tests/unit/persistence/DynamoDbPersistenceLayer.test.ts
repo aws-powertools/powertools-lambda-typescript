@@ -1,4 +1,5 @@
 import { addUserAgentMiddleware } from '@aws-lambda-powertools/commons';
+import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import {
   ConditionalCheckFailedException,
   DeleteItemCommand,
@@ -684,6 +685,77 @@ describe('Class: DynamoDBPersistenceLayer', () => {
         ExpressionAttributeValues: marshall({
           ':status': status,
           ':expiry': expiryTimestamp,
+        }),
+      });
+    });
+
+    it('drops undefined values nested in the response data', async () => {
+      // Prepare
+      const status = IdempotencyRecordStatus.EXPIRED;
+      const expiryTimestamp = Date.now();
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status,
+        expiryTimestamp,
+        responseData: { id: '1', note: undefined },
+      });
+
+      // Act
+      await persistenceLayer._updateRecord(record);
+
+      // Assess
+      expect(client).toReceiveCommandWith(UpdateItemCommand, {
+        TableName: dummyTableName,
+        Key: marshall({
+          id: dummyKey,
+        }),
+        UpdateExpression:
+          'SET #expiry = :expiry, #status = :status, #response_data = :response_data',
+        ExpressionAttributeNames: {
+          '#status': 'status',
+          '#expiry': 'expiration',
+          '#response_data': 'data',
+        },
+        ExpressionAttributeValues: marshall({
+          ':status': status,
+          ':expiry': expiryTimestamp,
+          ':response_data': { id: '1' },
+        }),
+      });
+    });
+
+    it('serializes Date values nested in the response data', async () => {
+      // Prepare
+      const status = IdempotencyRecordStatus.EXPIRED;
+      const expiryTimestamp = Date.now();
+      const createdAt = new Date('2024-01-01T00:00:00.000Z');
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status,
+        expiryTimestamp,
+        responseData: { createdAt } as unknown as JSONValue,
+      });
+
+      // Act
+      await persistenceLayer._updateRecord(record);
+
+      // Assess
+      expect(client).toReceiveCommandWith(UpdateItemCommand, {
+        TableName: dummyTableName,
+        Key: marshall({
+          id: dummyKey,
+        }),
+        UpdateExpression:
+          'SET #expiry = :expiry, #status = :status, #response_data = :response_data',
+        ExpressionAttributeNames: {
+          '#status': 'status',
+          '#expiry': 'expiration',
+          '#response_data': 'data',
+        },
+        ExpressionAttributeValues: marshall({
+          ':status': status,
+          ':expiry': expiryTimestamp,
+          ':response_data': { createdAt: createdAt.toISOString() },
         }),
       });
     });

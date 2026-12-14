@@ -54,7 +54,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
     "@types/aws-lambda": "^8.10.164",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "5.1.1",
     "esbuild": "^0.28.2",
     "husky": "^9.1.7",

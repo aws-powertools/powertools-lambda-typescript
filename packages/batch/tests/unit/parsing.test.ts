@@ -18,7 +18,7 @@ import type {
   SQSRecord,
 } from 'aws-lambda';
 import { object, string } from 'valibot';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import {
   BatchProcessor,
@@ -293,6 +293,7 @@ describe('Batch processing with Parser Integration', () => {
   it('reuses the extended schema across records and processors', async () => {
     // Prepare
     const extendSpy = vi.spyOn(SqsRecordSchema, 'extend');
+    onTestFinished(() => extendSpy.mockRestore());
     const innerSchema = z.object({ Message: z.string() });
     const firstProcessor = new BatchProcessor(EventType.SQS, {
       parser,
@@ -317,7 +318,6 @@ describe('Batch processing with Parser Integration', () => {
       ['success', successPayload1, sqsRecords[0]],
       ['success', successPayload2, sqsRecords[1]],
     ]);
-    extendSpy.mockRestore();
   });
 
   it('keeps a separate extended schema per event type and transformer', async () => {
@@ -383,6 +383,7 @@ describe('Batch processing with Parser Integration', () => {
       .mockImplementationOnce(() => {
         throw new Error('build failed');
       });
+    onTestFinished(() => extendSpy.mockRestore());
     const innerSchema = z.object({ Message: z.string() });
     const processor = new BatchProcessor(EventType.SQS, {
       parser,
@@ -401,6 +402,5 @@ describe('Batch processing with Parser Integration', () => {
     // Assess
     expect(extendSpy).toHaveBeenCalledTimes(2);
     expect(result).toEqual([['success', successPayload1, records[0]]]);
-    extendSpy.mockRestore();
   });
 });

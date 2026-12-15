@@ -75,6 +75,18 @@ describe('Protobuf deserialiser: ', () => {
     expect(result).toEqual(expected);
   });
 
+  it('returns protobuf deserialised value when schemaMetadata is undefined', () => {
+    // Prepare
+    const data = 'COkHEgZMYXB0b3AZUrgehes/j0A=';
+    const expected = { id: 1001, name: 'Laptop', price: 999.99 };
+
+    // Act
+    const result = deserialize(data, Product, undefined);
+
+    // Assess
+    expect(result).toEqual(expected);
+  });
+
   it.each([
     { indexes: '[0]', data: 'AAjpBxIGTGFwdG9wGVK4HoXrP49A' },
     { indexes: '[1]', data: 'AgII6QcSBkxhcHRvcBlSuB6F6z+PQA==' },

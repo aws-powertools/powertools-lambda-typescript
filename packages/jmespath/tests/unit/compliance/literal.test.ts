@@ -249,3 +249,24 @@ describe('Literal expressions tests', () => {
     }
   );
 });
+
+describe('Escaped delimiters in literals', () => {
+  it.each([
+    {
+      comment: 'Every escaped backtick in a JSON literal is unescaped.',
+      expression: '`"a\\`b\\`c"`',
+      expected: 'a`b`c',
+    },
+    {
+      comment: 'Every escaped quote in a raw string literal is unescaped.',
+      expression: "'a\\'b\\'c'",
+      expected: "a'b'c",
+    },
+  ])('$comment', ({ expression, expected }) => {
+    // Act
+    const result = search(expression, {});
+
+    // Assess
+    expect(result).toStrictEqual(expected);
+  });
+});

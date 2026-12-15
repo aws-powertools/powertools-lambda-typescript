@@ -1,6 +1,6 @@
 {
   "name": "@aws-lambda-powertools/parser",
-  "version": "2.36.0",
+  "version": "2.37.0",
   "description": "The parser package for the Powertools for AWS Lambda (TypeScript) library.",
   "author": {
     "name": "Amazon Web Services",
@@ -17,6 +17,7 @@
     "test:unit:watch": "vitest tests/unit",
     "test:e2e:nodejs22x": "echo 'Not Implemented'",
     "test:e2e:nodejs24x": "echo 'Not Implemented'",
+    "test:e2e:nodejs26x": "echo 'Not Implemented'",
     "test:e2e": "echo 'Not Implemented'",
     "build:cjs": "tsc --build tsconfig.cjs.json && echo '{ \"type\": \"commonjs\" }' > lib/cjs/package.json",
     "build:esm": "tsc --build tsconfig.json && echo '{ \"type\": \"module\" }' > lib/esm/package.json",
@@ -201,7 +202,7 @@
     "nodejs"
   ],
   "dependencies": {
-    "@aws-lambda-powertools/commons": "2.36.0",
+    "@aws-lambda-powertools/commons": "2.37.0",
     "@standard-schema/spec": "^1.1.0"
   },
   "peerDependencies": {

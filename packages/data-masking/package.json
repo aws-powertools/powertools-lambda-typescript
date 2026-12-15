@@ -1,6 +1,6 @@
 {
   "name": "@aws-lambda-powertools/data-masking",
-  "version": "2.36.0",
+  "version": "2.37.0",
   "description": "A utility for masking and encrypting sensitive data in AWS Lambda functions",
   "author": {
     "name": "Amazon Web Services",
@@ -17,6 +17,7 @@
     "test:e2e:nodejs20x": "RUNTIME=nodejs20x vitest --run tests/e2e",
     "test:e2e:nodejs22x": "RUNTIME=nodejs22x vitest --run tests/e2e",
     "test:e2e:nodejs24x": "RUNTIME=nodejs24x vitest --run tests/e2e",
+    "test:e2e:nodejs26x": "RUNTIME=nodejs26x vitest --run tests/e2e",
     "test:e2e": "vitest --run tests/e2e",
     "build:cjs": "tsc --build tsconfig.cjs.json && echo '{ \"type\": \"commonjs\" }' > lib/cjs/package.json",
     "build:esm": "tsc --build tsconfig.json && echo '{ \"type\": \"module\" }' > lib/esm/package.json",
@@ -115,7 +116,7 @@
     "url": "https://github.com/aws-powertools/powertools-lambda-typescript/issues"
   },
   "dependencies": {
-    "@aws-lambda-powertools/commons": "2.36.0"
+    "@aws-lambda-powertools/commons": "2.37.0"
   },
   "peerDependencies": {
     "@aws-crypto/client-node": ">=4.x"
@@ -138,6 +139,6 @@
   ],
   "devDependencies": {
     "@aws-crypto/client-node": "^5.0.2",
-    "fast-check": "^4.10.2"
+    "fast-check": "^4.11.0"
   }
 }

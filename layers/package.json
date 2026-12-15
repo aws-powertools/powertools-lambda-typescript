@@ -1,6 +1,6 @@
 {
   "name": "layers",
-  "version": "2.36.0",
+  "version": "2.37.0",
   "bin": {
     "layer": "bin/layers.js"
   },
@@ -14,6 +14,7 @@
     "test:unit:types": "echo 'Not Implemented'",
     "test:e2e:nodejs22x": "echo 'Not Implemented'",
     "test:e2e:nodejs24x": "echo 'Not Implemented'",
+    "test:e2e:nodejs26x": "echo 'Not Implemented'",
     "test:e2e": "vitest --run tests/e2e",
     "build": "echo 'Not applicable, run `npx cdk synth` instead to build the stack'",
     "cdk": "cdk",
@@ -40,11 +41,11 @@
     "@aws-lambda-powertools/testing-utils": "file:../packages/testing",
     "@types/semver": "^7.8.0",
     "esbuild": "^0.28.2",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "source-map-support": "^0.5.21"
   },
   "dependencies": {
-    "aws-cdk": "^2.1148.0",
-    "aws-cdk-lib": "^2.275.0"
+    "aws-cdk": "^2.1150.0",
+    "aws-cdk-lib": "^2.279.0"
   }
 }

@@ -6,6 +6,7 @@ const CloudWatchLogEventSchema = z.object({
   id: z.string(),
   timestamp: z.number(),
   message: z.string(),
+  extractedFields: z.record(z.string(), z.string()).optional(),
 });
 
 const CloudWatchLogsDecodeSchema = z.object({
@@ -15,6 +16,7 @@ const CloudWatchLogsDecodeSchema = z.object({
   logStream: z.string(),
   subscriptionFilters: z.array(z.string()),
   logEvents: z.array(CloudWatchLogEventSchema).nonempty(),
+  policyLevel: z.string().optional(),
 });
 
 /**

@@ -17,6 +17,12 @@ name: Run unit tests
 # versions of Node.js. The list of packages is derived from the root `package.json` workspaces by
 # `.github/scripts/list_workspaces.js`, so adding a workspace there is all it takes to get it tested here.
 #
+# Jobs run on the `e2e-test-runners` AWS CodeBuild project in the E2E account (eu-west-1). To move them
+# back to GitHub-hosted runners without a commit, add the `ci-github-runners` topic to the repository
+# (`gh repo edit --add-topic ci-github-runners`), and remove it to switch back. The switch reads the
+# topic from the event payload because repository variables are not passed to runs from fork PRs.
+# Fork PR runs still need a maintainer's approval before they reach either runner.
+#
 # USAGE
 #
 # NOTE: meant to be called by ./.github/workflows/pr-run-linting-check-and-unit-tests.yml when a PR is opened or updated,
@@ -33,7 +39,7 @@ jobs:
   resolve-workspaces:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: &runner "${{ contains(github.event.repository.topics, 'ci-github-runners') && 'ubuntu-latest' || format('codebuild-e2e-test-runners-{0}-{1}', github.run_id, github.run_attempt) }}"
     outputs:
       workspaces: ${{ steps.list.outputs.workspaces }}
     steps:
@@ -49,7 +55,7 @@ jobs:
     needs: resolve-workspaces
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: *runner
     env:
       NODE_ENV: dev
     strategy:
@@ -80,7 +86,7 @@ jobs:
   check-layer-publisher:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: *runner
     env:
       NODE_ENV: dev
     steps:
@@ -101,7 +107,7 @@ jobs:
   check-docs-snippets:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: *runner
     env:
       NODE_ENV: dev
     steps:
@@ -115,7 +121,7 @@ jobs:
   check-docs:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: *runner
     env:
       NODE_ENV: dev
     steps:
@@ -138,7 +144,7 @@ jobs:
     # means something upstream went wrong.
     needs: [resolve-workspaces, code-quality, check-layer-publisher, check-docs-snippets, check-docs]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: *runner
     steps:
       - name: Verify all unit test jobs succeeded
         env:

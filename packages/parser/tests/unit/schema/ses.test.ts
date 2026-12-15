@@ -62,6 +62,19 @@ describe('Schema: SES', () => {
     expect(result).toStrictEqual(event);
   });
 
+  it('keeps the SNS topic when the Lambda action publishes a notification', () => {
+    // Prepare
+    const event = structuredClone(baseEvent);
+    event.Records[0].ses.receipt.action.topicArn =
+      'arn:aws:sns:us-west-2:012345678912:example-topic';
+
+    // Act
+    const result = SesSchema.parse(event);
+
+    // Assess
+    expect(result).toStrictEqual(event);
+  });
+
   it('parses an email without any of the common headers', () => {
     // Prepare
     const event = structuredClone(baseEvent);

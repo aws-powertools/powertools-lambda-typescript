@@ -55,7 +55,7 @@
     "@biomejs/biome": "^2.6.8",
     "@types/aws-lambda": "^8.10.164",
     "@types/node": "^26.6.12",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.2",
@@ -67,7 +67,7 @@
     "typedoc-plugin-missing-exports": "^4.1.4",
     "typescript": "^6.0.3",
     "undici-types": "^8.14.1",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "lint-staged": {
     "*.{js,ts,json}": "biome check --write --no-errors-on-unmatched",
@@ -79,6 +79,6 @@
   "allowScripts": {
     "esbuild": true,
     "fsevents": true,
-    "protobufjs@7.6.5": true
+    "protobufjs@7.6.6": true
   }
 }

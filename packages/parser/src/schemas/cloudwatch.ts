@@ -6,6 +6,7 @@ const CloudWatchLogEventSchema = z.object({
   id: z.string(),
   timestamp: z.number(),
   message: z.string(),
+  extractedFields: z.record(z.string(), z.string()).optional(),
 });
 
 const CloudWatchLogsDecodeSchema = z.object({

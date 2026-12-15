@@ -124,7 +124,7 @@
     "@aws-sdk/lib-dynamodb": ">=3.x",
     "@middy/core": "4.x || 5.x || 6.x || 7.x",
     "@redis/client": "^6.3.1",
-    "@valkey/valkey-glide": "^2.5.3"
+    "@valkey/valkey-glide": "^2.6.0"
   },
   "peerDependenciesMeta": {
     "@aws-sdk/client-dynamodb": {
@@ -153,11 +153,11 @@
   ],
   "devDependencies": {
     "@aws-lambda-powertools/testing-utils": "file:../testing",
-    "@aws-sdk/client-dynamodb": "^3.1175.0",
-    "@aws-sdk/lib-dynamodb": "^3.1175.0",
-    "@aws-sdk/util-dynamodb": "^3.996.9",
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/lib-dynamodb": "^3.1189.0",
+    "@aws-sdk/util-dynamodb": "^3.996.10",
     "@aws/durable-execution-sdk-js": "^3.1.0",
     "aws-sdk-client-mock": "^4.1.0",
-    "fast-check": "^4.10.2"
+    "fast-check": "^4.11.0"
   }
 }

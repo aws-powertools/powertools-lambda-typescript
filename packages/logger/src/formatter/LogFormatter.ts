@@ -22,7 +22,7 @@ abstract class LogFormatter {
   #timezoneWarningEmitted = false;
 
   /**
-   * Caches the date formatter for the last non-UTC `TZ` value.
+   * Caches the date formatter for the last `TZ` value that isn't UTC. When that value is invalid, it caches the UTC fallback instead.
    *
    * Constructing an `Intl.DateTimeFormat` is expensive, so we reuse it until `TZ` changes.
    * {@link formatTimestamp | `formatTimestamp()`} reads `TZ` on every call, so runtime

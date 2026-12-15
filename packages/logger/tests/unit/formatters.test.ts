@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest';
 import { PowertoolsLogFormatter } from '../../src/formatter/PowertoolsLogFormatter.js';
@@ -736,6 +737,7 @@ describe('Formatters', () => {
     vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(240);
     const formatter = new PowertoolsLogFormatter();
     const dateTimeFormatSpy = vi.spyOn(Intl, 'DateTimeFormat');
+    onTestFinished(() => dateTimeFormatSpy.mockRestore());
 
     // Act
     const first = formatter.formatTimestamp(new Date());
@@ -746,7 +748,6 @@ describe('Formatters', () => {
     expect(first).toEqual('2016-06-20T08:08:10.000-04:00');
     expect(second).toEqual('2016-06-20T23:08:10.123-04:00');
     expect(dateTimeFormatSpy).toHaveBeenCalledTimes(1);
-    dateTimeFormatSpy.mockRestore();
   });
 
   it('honours changes to the TZ env variable between calls on the same formatter', () => {

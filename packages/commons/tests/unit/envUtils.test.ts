@@ -103,6 +103,23 @@ describe('Functions: envUtils', () => {
         'Environment variable TEST_ENV must be a number'
       );
     });
+
+    it('throws an error if the environment variable is not set and no default is provided', () => {
+      // Act & Assess
+      expect(() => getNumberFromEnv({ key: 'TEST_ENV' })).toThrowError(
+        'Environment variable TEST_ENV is required'
+      );
+    });
+
+    it('throws the custom error message if the environment variable is not set', () => {
+      // Act & Assess
+      expect(() =>
+        getNumberFromEnv({
+          key: 'TEST_ENV',
+          errorMessage: 'TEST_ENV is required for this function',
+        })
+      ).toThrowError('TEST_ENV is required for this function');
+    });
   });
 
   describe('Function: getBooleanFromEnv', () => {
@@ -147,6 +164,23 @@ describe('Functions: envUtils', () => {
       expect(() => getBooleanFromEnv({ key: 'TEST_ENV' })).toThrowError(
         'Environment variable TEST_ENV must be a boolean'
       );
+    });
+
+    it('throws an error if the environment variable is not set and no default is provided', () => {
+      // Act & Assess
+      expect(() => getBooleanFromEnv({ key: 'TEST_ENV' })).toThrowError(
+        'Environment variable TEST_ENV is required'
+      );
+    });
+
+    it('throws the custom error message if the environment variable is not set', () => {
+      // Act & Assess
+      expect(() =>
+        getBooleanFromEnv({
+          key: 'TEST_ENV',
+          errorMessage: 'TEST_ENV is required for this function',
+        })
+      ).toThrowError('TEST_ENV is required for this function');
     });
 
     it.each([

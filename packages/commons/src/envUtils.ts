@@ -106,7 +106,7 @@ const getNumberFromEnv = ({
 }: GetNumberFromEnvOptions): number => {
   const value = getStringFromEnv({
     key,
-    defaultValue: String(defaultValue),
+    defaultValue: defaultValue === undefined ? undefined : String(defaultValue),
     errorMessage,
   });
 
@@ -190,7 +190,7 @@ const getBooleanFromEnv = ({
 }: GetBooleanFromEnvOptions): boolean => {
   const value = getStringFromEnv({
     key,
-    defaultValue: String(defaultValue),
+    defaultValue: defaultValue === undefined ? undefined : String(defaultValue),
     errorMessage,
   });
 

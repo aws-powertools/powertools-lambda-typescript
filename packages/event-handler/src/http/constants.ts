@@ -212,6 +212,19 @@ const HttpStatusText: Record<number, string> = {
   511: 'Network Authentication Required',
 };
 
+/**
+ * Default values used to generate the OpenAPI schema and serve Swagger UI
+ */
+const OPENAPI_DEFAULTS = {
+  TITLE: 'Powertools for AWS Lambda (TypeScript) API',
+  VERSION: '1.0.0',
+  OPENAPI_VERSION: '3.1.0',
+  CONTENT_TYPE: 'application/json',
+  RESPONSE_DESCRIPTION: 'Successful Response',
+  SWAGGER_PATH: '/swagger',
+  SWAGGER_BASE_URL: 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5',
+} as const;
+
 export {
   CACHE_CONTROL_NO_TRANSFORM_REGEX,
   COMPRESSION_ENCODING_TYPES,
@@ -222,6 +235,7 @@ export {
   HttpStatusText,
   HttpVerbs,
   MULTI_VALUE_HEADERS_ALLOWLIST,
+  OPENAPI_DEFAULTS,
   PARAM_PATTERN,
   SAFE_CHARS,
   SET_COOKIE_SEPARATOR_REGEX,

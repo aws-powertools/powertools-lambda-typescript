@@ -279,14 +279,14 @@ type AvroDeserializer = (
 type ProtobufDeserializer = <T>(
   data: string,
   messageType: ProtobufMessage<T>,
-  schemaMetadata: SchemaMetadata
+  schemaMetadata?: SchemaMetadata
 ) => T;
 
 type DeserializeOptions = {
   value: string | null;
   deserializer: Deserializer;
   config?: SchemaConfigValue;
-  schemaMetadata: SchemaMetadata;
+  schemaMetadata?: SchemaMetadata;
 };
 
 export type {

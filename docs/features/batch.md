@@ -367,6 +367,9 @@ Available transformers by event type:
 !!! note
     If `innerSchema` is used with DynamoDB streams, the schema will be applied to both the `NewImage` and the `OldImage` by default. If you want to have dedicated schemas, see the section below.
 
+!!! tip
+    Define your `innerSchema` outside the handler, as in the example above. The extended schema is built once per `innerSchema` object and reused across invocations, so creating a new schema on every invocation rebuilds it each time.
+
 #### Using full event schema
 
 For complete control over validation, extend the built-in schemas with your custom payload schema. This approach gives you full control over the entire event structure.

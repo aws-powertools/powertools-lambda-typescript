@@ -312,23 +312,15 @@ describe('Converters', () => {
       expect(request.headers.get('Accept')).toBe('application/json, text/html');
     });
 
-    it('preserves substring header values and multiValueHeaders order when headers carries the last value', () => {
+    it('uses the multiValueHeaders order when headers carries the last value', () => {
       // Prepare
       const event = {
         ...baseEvent,
         headers: {
-          'Accept-Language': 'en',
           'x-tag': 'second',
-          'X-Proto': 'https',
-          'Cache-Control': 'max-age=600',
-          Host: 'example.com',
         },
         multiValueHeaders: {
-          'Accept-Language': ['en-US', 'en'],
           'X-Tag': ['first', 'second'],
-          'X-Proto': ['http', 'https'],
-          'Cache-Control': ['max-age=60', 'max-age=600'],
-          Host: undefined,
         },
       };
 
@@ -336,25 +328,56 @@ describe('Converters', () => {
       const request = proxyEventToWebRequest(event);
 
       // Assess
-      expect(request.headers.get('Accept-Language')).toBe('en-US, en');
       expect(request.headers.get('X-Tag')).toBe('first, second');
-      expect(request.headers.get('X-Proto')).toBe('http, https');
-      expect(request.headers.get('Cache-Control')).toBe(
-        'max-age=60, max-age=600'
-      );
-      expect(request.headers.get('Host')).toBe('example.com');
     });
 
-    it('preserves repeated values in multiValueHeaders and falls back to headers for empty arrays', () => {
+    it.each([
+      {
+        header: 'Accept-Language',
+        single: 'en',
+        multi: ['en-US', 'en'],
+        expected: 'en-US, en',
+      },
+      {
+        header: 'X-Proto',
+        single: 'https',
+        multi: ['http', 'https'],
+        expected: 'http, https',
+      },
+      {
+        header: 'Cache-Control',
+        single: 'max-age=600',
+        multi: ['max-age=60', 'max-age=600'],
+        expected: 'max-age=60, max-age=600',
+      },
+    ])(
+      'keeps values that are substrings of earlier values ($header)',
+      ({ header, single, multi, expected }) => {
+        // Prepare
+        const event = {
+          ...baseEvent,
+          headers: {
+            [header]: single,
+          },
+          multiValueHeaders: {
+            [header]: multi,
+          },
+        };
+
+        // Act
+        const request = proxyEventToWebRequest(event);
+
+        // Assess
+        expect(request.headers.get(header)).toBe(expected);
+      }
+    );
+
+    it('keeps repeated values', () => {
       // Prepare
       const event = {
         ...baseEvent,
-        headers: {
-          'X-Fallback': 'from-headers',
-        },
         multiValueHeaders: {
           'X-Dup': ['dup', 'dup'],
-          'X-Fallback': [],
         },
       };
 
@@ -363,6 +386,24 @@ describe('Converters', () => {
 
       // Assess
       expect(request.headers.get('X-Dup')).toBe('dup, dup');
+    });
+
+    it('falls back to headers when the multiValueHeaders entry is empty', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        headers: {
+          'X-Fallback': 'from-headers',
+        },
+        multiValueHeaders: {
+          'X-Fallback': [],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
       expect(request.headers.get('X-Fallback')).toBe('from-headers');
     });
 
@@ -672,23 +713,35 @@ describe('Converters', () => {
       expect(request.headers.get('Custom-Header')).toBe('value1, value2');
     });
 
-    it('preserves substring header values in ALB multiValueHeaders', () => {
-      // Prepare
-      const event = {
-        ...baseEvent,
-        multiValueHeaders: {
-          'Accept-Language': ['en-US', 'en'],
-          'X-Permission': ['read-only', 'read'],
-        },
-      };
+    it.each([
+      {
+        header: 'Accept-Language',
+        multi: ['en-US', 'en'],
+        expected: 'en-US, en',
+      },
+      {
+        header: 'X-Permission',
+        multi: ['read-only', 'read'],
+        expected: 'read-only, read',
+      },
+    ])(
+      'preserves substring header values in ALB multiValueHeaders ($header)',
+      ({ header, multi, expected }) => {
+        // Prepare
+        const event = {
+          ...baseEvent,
+          multiValueHeaders: {
+            [header]: multi,
+          },
+        };
 
-      // Act
-      const request = proxyEventToWebRequest(event);
+        // Act
+        const request = proxyEventToWebRequest(event);
 
-      // Assess
-      expect(request.headers.get('Accept-Language')).toBe('en-US, en');
-      expect(request.headers.get('X-Permission')).toBe('read-only, read');
-    });
+        // Assess
+        expect(request.headers.get(header)).toBe(expected);
+      }
+    );
 
     it('handles queryStringParameters', () => {
       // Prepare

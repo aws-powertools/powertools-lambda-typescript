@@ -13,7 +13,11 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExpirableValue } from '../../src/base/ExpirableValue.js';
 import { CacheKeyKind } from '../../src/constants.js';
-import { GetParameterError, ParameterNotFoundError } from '../../src/index.js';
+import {
+  GetParameterError,
+  ParameterNotFoundError,
+  TransformParameterError,
+} from '../../src/index.js';
 import { SSMProvider } from '../../src/ssm/index.js';
 import type {
   SSMGetParametersByNameFromCacheOutputType,
@@ -401,6 +405,87 @@ describe('Class: SSMProvider', () => {
     });
   });
 
+  describe('Method: getParametersByName (batch transform)', () => {
+    it.each([
+      { value: 'false', expected: false },
+      { value: '0', expected: 0 },
+      { value: 'null', expected: null },
+      { value: '""', expected: '' },
+    ])('caches the transformed value $value', async ({ value, expected }) => {
+      // Prepare
+      const client = mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({ Parameters: [{ Name: '/foo', Value: value }] });
+      const provider = new SSMProvider();
+      const parameters = { '/foo': { transform: 'json' as const } };
+
+      // Act
+      await provider.getParametersByName(parameters);
+      const result = await provider.getParametersByName(parameters);
+
+      // Assess
+      expect(result).toStrictEqual({ '/foo': expected });
+      expect(client.commandCalls(GetParametersCommand)).toHaveLength(1);
+    });
+
+    it('lists the parameter in _errors when its value cannot be transformed and throwOnError is false', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [
+            { Name: '/config', Value: '{oops' },
+            { Name: '/other', Value: '{"a":1}' },
+          ],
+        });
+      const provider = new SSMProvider();
+
+      // Act
+      const result = await provider.getParametersByName(
+        {
+          '/config': { transform: 'json' },
+          '/other': { transform: 'json' },
+        },
+        { throwOnError: false }
+      );
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/other': { a: 1 },
+        _errors: ['/config'],
+      });
+    });
+
+    it('does not cache a value that cannot be transformed', async () => {
+      // Prepare
+      const client = mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({ Parameters: [{ Name: '/config', Value: '{oops' }] });
+      const provider = new SSMProvider();
+      const parameters = { '/config': { transform: 'json' as const } };
+
+      // Act
+      await provider.getParametersByName(parameters, { throwOnError: false });
+      await provider.getParametersByName(parameters, { throwOnError: false });
+
+      // Assess
+      expect(client.commandCalls(GetParametersCommand)).toHaveLength(2);
+    });
+
+    it('throws a TransformParameterError when a value cannot be transformed and throwOnError is true', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({ Parameters: [{ Name: '/config', Value: '{oops' }] });
+      const provider = new SSMProvider();
+
+      // Act & Assess
+      await expect(
+        provider.getParametersByName({ '/config': { transform: 'json' } })
+      ).rejects.toThrow(TransformParameterError);
+    });
+  });
+
   describe('Method: _get', () => {
     it('decrypts the parameter when configured via env variable', async () => {
       // Prepare
@@ -772,7 +857,8 @@ describe('Class: SSMProvider', () => {
           InvalidParameters: [],
         },
         parameters,
-        true
+        true,
+        []
       );
     });
   });
@@ -1378,12 +1464,14 @@ describe('Class: SSMProvider', () => {
       public transformAndCacheGetParametersResponse(
         response: Partial<GetParametersCommandOutput>,
         parameters: Record<string, SSMGetParametersByNameOptions>,
-        throwOnError: boolean
+        throwOnError: boolean,
+        errors: string[]
       ): Record<string, unknown> {
         return super.transformAndCacheGetParametersResponse(
           response,
           parameters,
-          throwOnError
+          throwOnError,
+          errors
         );
       }
     }
@@ -1397,7 +1485,8 @@ describe('Class: SSMProvider', () => {
       const parameters = provider.transformAndCacheGetParametersResponse(
         response,
         {},
-        false
+        false,
+        []
       );
 
       // Assess
@@ -1415,7 +1504,8 @@ describe('Class: SSMProvider', () => {
       const parameters = provider.transformAndCacheGetParametersResponse(
         response,
         {},
-        false
+        false,
+        []
       );
 
       // Assess
@@ -1447,7 +1537,8 @@ describe('Class: SSMProvider', () => {
           },
           '/foo/baz': {},
         },
-        false
+        false,
+        []
       );
 
       // Assess
@@ -1455,6 +1546,51 @@ describe('Class: SSMProvider', () => {
         '/foo/bar': 'bar',
         '/foo/baz': 'baz',
       });
+    });
+
+    it('throws a TransformParameterError when a value cannot be transformed and throwOnError is true', () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [{ Name: '/foo/bar', Value: '{oops' }],
+      };
+
+      // Act & Assess
+      expect(() =>
+        provider.transformAndCacheGetParametersResponse(
+          response,
+          { '/foo/bar': { transform: 'json' } },
+          true,
+          []
+        )
+      ).toThrow(TransformParameterError);
+    });
+
+    it('adds the name to the errors and leaves the parameter out when a value cannot be transformed and throwOnError is false', () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [
+          { Name: '/foo/bar', Value: '{oops' },
+          { Name: '/foo/baz', Value: '{"a":1}' },
+        ],
+      };
+      const errors: string[] = [];
+
+      // Act
+      const parameters = provider.transformAndCacheGetParametersResponse(
+        response,
+        {
+          '/foo/bar': { transform: 'json' },
+          '/foo/baz': { transform: 'json' },
+        },
+        false,
+        errors
+      );
+
+      // Assess
+      expect(parameters).toStrictEqual({ '/foo/baz': { a: 1 } });
+      expect(errors).toStrictEqual(['/foo/bar']);
     });
   });
 

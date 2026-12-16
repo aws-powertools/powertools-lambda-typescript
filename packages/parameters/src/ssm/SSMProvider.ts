@@ -667,7 +667,8 @@ class SSMProvider extends BaseProvider {
     const response = this.transformAndCacheGetParametersResponse(
       result,
       parameters,
-      throwOnError
+      throwOnError,
+      errors
     );
 
     return {
@@ -939,14 +940,20 @@ class SSMProvider extends BaseProvider {
   /**
    * Transform and cache the response from GetParameters API call
    *
+   * Every value is cached, falsy ones such as `false` or `0` included. When a value cannot be transformed and
+   * `throwOnError` is `false`, the parameter name is added to `errors`, and the parameter is left out of the
+   * returned object and is not cached.
+   *
    * @param response - The response from the GetParameters API call
    * @param parameters - An object of parameter names and their options
    * @param throwOnError - Whether to throw an error if any of the parameters' retrieval throws an error or handle them gracefully
+   * @param errors - The list of failed parameter names, to which the names of parameters that fail to transform are added
    */
   protected transformAndCacheGetParametersResponse(
     response: Partial<GetParametersCommandOutput>,
     parameters: Record<string, SSMGetParametersByNameOptions>,
-    throwOnError: boolean
+    throwOnError: boolean,
+    errors: string[]
   ): Record<string, unknown> {
     const processedParameters: Record<string, unknown> = {};
 
@@ -960,18 +967,24 @@ class SSMProvider extends BaseProvider {
       // NOTE: if transform is set, we do it before caching to reduce number of operations
       /* v8 ignore else -- @preserve */
       if (parameterValue && parameterOptions.transform) {
-        value = transformValue(
-          parameterValue,
-          parameterOptions.transform,
-          throwOnError,
-          parameterName
-        );
+        try {
+          value = transformValue(
+            parameterValue,
+            parameterOptions.transform,
+            true,
+            parameterName
+          );
+        } catch (error) {
+          if (throwOnError) throw error;
+          errors.push(parameterName);
+          continue;
+        }
       } else if (parameterValue) {
         value = parameterValue;
       }
 
       /* v8 ignore else -- @preserve */
-      if (value) {
+      if (value !== undefined) {
         const cacheKey = this.buildCacheKey(
           CacheKeyKind.GET,
           parameterName,

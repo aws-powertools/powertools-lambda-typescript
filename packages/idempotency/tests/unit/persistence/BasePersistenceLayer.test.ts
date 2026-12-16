@@ -912,6 +912,7 @@ describe('Class: BasePersistenceLayer', () => {
     });
 
     it('caches an existing composite-key record under its sortKey when useLocalCache is enabled', async () => {
+      // Prepare
       const layer = new PersistenceLayerTestClass();
       layer.configure({
         config: new IdempotencyConfig({ useLocalCache: true }),
@@ -925,8 +926,12 @@ describe('Class: BasePersistenceLayer', () => {
       });
       const getRecordSpy = vi.spyOn(layer, '_getRecord');
 
+      // Act
       layer.processExistingRecord(existingRecord, { foo: 'bar' });
-      expect(await layer.getRecord({ foo: 'bar' })).toBe(existingRecord);
+      const cachedRecord = await layer.getRecord({ foo: 'bar' });
+
+      // Assess
+      expect(cachedRecord).toBe(existingRecord);
       expect(getRecordSpy).not.toHaveBeenCalled();
     });
   });

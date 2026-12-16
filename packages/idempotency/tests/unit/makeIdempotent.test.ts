@@ -1991,6 +1991,7 @@ describe('Function: makeIdempotent', () => {
   ])(
     'caches completed composite-key records by sort key when replaying from DynamoDB ($type, item=$includeItemOnConflict)',
     async ({ type, includeItemOnConflict }) => {
+      // Prepare
       const ddbClient = new DynamoDBClient({});
       const client = mockClient(ddbClient);
       const persistenceStore = new DynamoDBPersistenceLayer({
@@ -2034,10 +2035,15 @@ describe('Function: makeIdempotent', () => {
           .callsFakeOnce(() => ({ Item: storedItem(storedSortKey) }));
       }
 
-      expect([
-        await handler({ orderId: 'order-1' }, context),
-        await handler({ orderId: 'order-1' }, context),
-      ]).toEqual([{ paid: true }, { paid: true }]);
+      // Act
+      const firstResult = await handler({ orderId: 'order-1' }, context);
+      const secondResult = await handler({ orderId: 'order-1' }, context);
+
+      // Assess
+      expect([firstResult, secondResult]).toEqual([
+        { paid: true },
+        { paid: true },
+      ]);
       expect(fn).not.toHaveBeenCalled();
       expect(client.commandCalls(PutItemCommand)).toHaveLength(1);
       expect(client.commandCalls(GetItemCommand)).toHaveLength(

@@ -14,6 +14,7 @@ import type {
   GetNumberFromEnvOptions,
   GetStringFromEnvOptions,
 } from './types/envUtils.js';
+import { isNullOrUndefined } from './typeUtils.js';
 
 /**
  * Get a string from the environment variables.
@@ -106,7 +107,9 @@ const getNumberFromEnv = ({
 }: GetNumberFromEnvOptions): number => {
   const value = getStringFromEnv({
     key,
-    defaultValue: defaultValue === undefined ? undefined : String(defaultValue),
+    defaultValue: isNullOrUndefined(defaultValue)
+      ? undefined
+      : String(defaultValue),
     errorMessage,
   });
 
@@ -190,7 +193,9 @@ const getBooleanFromEnv = ({
 }: GetBooleanFromEnvOptions): boolean => {
   const value = getStringFromEnv({
     key,
-    defaultValue: defaultValue === undefined ? undefined : String(defaultValue),
+    defaultValue: isNullOrUndefined(defaultValue)
+      ? undefined
+      : String(defaultValue),
     errorMessage,
   });
 

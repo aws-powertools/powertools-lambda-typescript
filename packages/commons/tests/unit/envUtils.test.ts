@@ -111,6 +111,16 @@ describe('Functions: envUtils', () => {
       );
     });
 
+    it('throws an error if the environment variable is not set and the default is null', () => {
+      // Act & Assess
+      expect(() =>
+        getNumberFromEnv({
+          key: 'TEST_ENV',
+          defaultValue: null as unknown as number,
+        })
+      ).toThrowError('Environment variable TEST_ENV is required');
+    });
+
     it('throws the custom error message if the environment variable is not set', () => {
       // Act & Assess
       expect(() =>
@@ -171,6 +181,16 @@ describe('Functions: envUtils', () => {
       expect(() => getBooleanFromEnv({ key: 'TEST_ENV' })).toThrowError(
         'Environment variable TEST_ENV is required'
       );
+    });
+
+    it('throws an error if the environment variable is not set and the default is null', () => {
+      // Act & Assess
+      expect(() =>
+        getBooleanFromEnv({
+          key: 'TEST_ENV',
+          defaultValue: null as unknown as boolean,
+        })
+      ).toThrowError('Environment variable TEST_ENV is required');
     });
 
     it('throws the custom error message if the environment variable is not set', () => {

@@ -1,4 +1,4 @@
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { DynamoDBMarshalled } from '../../src/helpers/dynamodb.js';
@@ -25,6 +25,8 @@ import type {
   SqsEvent,
 } from '../../src/types/schema.js';
 import { getTestEvent } from './helpers/utils.js';
+
+vi.mock('node:zlib', { spy: true });
 
 const bodySchema = z.object({
   id: z.number(),
@@ -288,6 +290,7 @@ describe('Helper: DynamoDBMarshalled', () => {
 describe('Helper: Base64Encoded', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.clearAllMocks();
   });
 
   it('returns a valid base64 decoded object when passed an encoded object', () => {
@@ -457,6 +460,55 @@ describe('Helper: Base64Encoded', () => {
       success: true,
       data: 'a'.repeat(2048),
     });
+  });
+
+  it('returns the decompressed text when a compressed payload is not JSON', () => {
+    // Prepare
+    const data = gzipSync('Hello, this is a test.').toString('base64');
+
+    // Act
+    const result = Base64Encoded(z.string()).parse(data);
+
+    // Assess
+    expect(result).toBe('Hello, this is a test.');
+  });
+
+  it.each([
+    { case: 'empty payload', bytes: [], expected: '' },
+    { case: 'a lone gzip magic byte', bytes: [0x1f], expected: '\u001f' },
+    {
+      case: 'only the first gzip magic byte',
+      bytes: [0x1f, 0x41, 0x42],
+      expected: '\u001fAB',
+    },
+    {
+      case: 'the gzip magic followed by invalid gzip data',
+      bytes: [0x1f, 0x8b, 0x41],
+      expected: '\u001f\ufffdA',
+    },
+  ])('returns the decoded string when passed $case', ({ bytes, expected }) => {
+    // Prepare
+    const data = Buffer.from(bytes).toString('base64');
+
+    // Act
+    const result = Base64Encoded(z.string()).parse(data);
+
+    // Assess
+    expect(result).toBe(expected);
+  });
+
+  it.each([
+    { case: 'only the first magic byte matches', bytes: [0x1f, 0x41] },
+    { case: 'only the second magic byte matches', bytes: [0x41, 0x8b] },
+  ])('does not attempt decompression when $case', ({ bytes }) => {
+    // Prepare
+    const data = Buffer.from(bytes).toString('base64');
+
+    // Act
+    Base64Encoded(z.string()).parse(data);
+
+    // Assess
+    expect(gunzipSync).not.toHaveBeenCalled();
   });
 
   it('returns a failed result if a Kinesis record decompresses past the size limit', () => {

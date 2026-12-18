@@ -264,14 +264,11 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
       ':status': record.getStatus(),
     };
 
-    if (record.responseData !== undefined) {
+    const responseData = copyResponse(record.responseData);
+    if (responseData !== undefined) {
       updateExpressionFields.push('#response_data = :response_data');
       expressionAttributeNames['#response_data'] = this.dataAttr;
-      // marshall() throws on undefined values and class instances like Date,
-      // so round-trip through JSON first, as the cache stores already do.
-      expressionAttributeValues[':response_data'] = copyResponse(
-        record.responseData
-      );
+      expressionAttributeValues[':response_data'] = responseData;
     }
 
     if (this.isPayloadValidationEnabled()) {

@@ -689,76 +689,57 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
     });
 
-    it('drops undefined values nested in the response data', async () => {
-      // Prepare
-      const status = IdempotencyRecordStatus.EXPIRED;
-      const expiryTimestamp = Date.now();
-      const record = new IdempotencyRecord({
-        idempotencyKey: dummyKey,
-        status,
-        expiryTimestamp,
+    it.each([
+      {
+        case: 'undefined values',
         responseData: { id: '1', note: undefined },
-      });
+        storedData: { id: '1' },
+      },
+      {
+        case: 'Date values',
+        // A Date isn't a JSONValue, but a function can still return one at runtime
+        responseData: {
+          createdAt: new Date('2024-01-01T00:00:00.000Z'),
+        } as unknown as JSONValue,
+        storedData: { createdAt: '2024-01-01T00:00:00.000Z' },
+      },
+    ])(
+      'stores the response data as JSON when it has nested $case',
+      async ({ responseData, storedData }) => {
+        // Prepare
+        const status = IdempotencyRecordStatus.EXPIRED;
+        const expiryTimestamp = Date.now();
+        const record = new IdempotencyRecord({
+          idempotencyKey: dummyKey,
+          status,
+          expiryTimestamp,
+          responseData,
+        });
 
-      // Act
-      await persistenceLayer._updateRecord(record);
+        // Act
+        await persistenceLayer._updateRecord(record);
 
-      // Assess
-      expect(client).toReceiveCommandWith(UpdateItemCommand, {
-        TableName: dummyTableName,
-        Key: marshall({
-          id: dummyKey,
-        }),
-        UpdateExpression:
-          'SET #expiry = :expiry, #status = :status, #response_data = :response_data',
-        ExpressionAttributeNames: {
-          '#status': 'status',
-          '#expiry': 'expiration',
-          '#response_data': 'data',
-        },
-        ExpressionAttributeValues: marshall({
-          ':status': status,
-          ':expiry': expiryTimestamp,
-          ':response_data': { id: '1' },
-        }),
-      });
-    });
-
-    it('serializes Date values nested in the response data', async () => {
-      // Prepare
-      const status = IdempotencyRecordStatus.EXPIRED;
-      const expiryTimestamp = Date.now();
-      const createdAt = new Date('2024-01-01T00:00:00.000Z');
-      const record = new IdempotencyRecord({
-        idempotencyKey: dummyKey,
-        status,
-        expiryTimestamp,
-        responseData: { createdAt } as unknown as JSONValue,
-      });
-
-      // Act
-      await persistenceLayer._updateRecord(record);
-
-      // Assess
-      expect(client).toReceiveCommandWith(UpdateItemCommand, {
-        TableName: dummyTableName,
-        Key: marshall({
-          id: dummyKey,
-        }),
-        UpdateExpression:
-          'SET #expiry = :expiry, #status = :status, #response_data = :response_data',
-        ExpressionAttributeNames: {
-          '#status': 'status',
-          '#expiry': 'expiration',
-          '#response_data': 'data',
-        },
-        ExpressionAttributeValues: marshall({
-          ':status': status,
-          ':expiry': expiryTimestamp,
-          ':response_data': { createdAt: createdAt.toISOString() },
-        }),
-      });
-    });
+        // Assess
+        expect(client).toReceiveCommandWith(UpdateItemCommand, {
+          TableName: dummyTableName,
+          Key: marshall({
+            id: dummyKey,
+          }),
+          UpdateExpression:
+            'SET #expiry = :expiry, #status = :status, #response_data = :response_data',
+          ExpressionAttributeNames: {
+            '#status': 'status',
+            '#expiry': 'expiration',
+            '#response_data': 'data',
+          },
+          ExpressionAttributeValues: marshall({
+            ':status': status,
+            ':expiry': expiryTimestamp,
+            ':response_data': storedData,
+          }),
+        });
+      }
+    );
 
     it('uses the payload hash in the expression when payload validation is enabled', async () => {
       // Prepare

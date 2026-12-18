@@ -111,11 +111,11 @@ const createBody = (
  */
 const createHeaders = (classified: ClassifiedEvent): Headers => {
   const headers = new Headers();
-  for (const [name, value] of Object.entries(classified.event.headers ?? {})) {
-    if (value !== undefined) headers.set(name, value);
-  }
 
   if (classified.responseType === 'ApiGatewayV2') {
+    for (const [name, value] of Object.entries(classified.event.headers)) {
+      if (value !== undefined) headers.set(name, value);
+    }
     const { cookies } = classified.event;
     if (Array.isArray(cookies)) {
       headers.set('Cookie', cookies.join('; '));
@@ -123,14 +123,23 @@ const createHeaders = (classified: ClassifiedEvent): Headers => {
     return headers;
   }
 
-  for (const [name, values] of Object.entries(
-    classified.event.multiValueHeaders ?? {}
-  )) {
+  const multiValueHeaders = classified.event.multiValueHeaders ?? {};
+  const multiValueHeaderNames = new Set<string>();
+  for (const [name, values] of Object.entries(multiValueHeaders)) {
+    if (Array.isArray(values) && values.length > 0) {
+      multiValueHeaderNames.add(name.toLowerCase());
+    }
+  }
+
+  for (const [name, value] of Object.entries(classified.event.headers ?? {})) {
+    if (value !== undefined && !multiValueHeaderNames.has(name.toLowerCase())) {
+      headers.set(name, value);
+    }
+  }
+
+  for (const [name, values] of Object.entries(multiValueHeaders)) {
     for (const value of values ?? []) {
-      const headerValue = headers.get(name);
-      if (!headerValue?.includes(value)) {
-        headers.append(name, value);
-      }
+      headers.append(name, value);
     }
   }
 

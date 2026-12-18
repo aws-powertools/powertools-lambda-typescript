@@ -312,6 +312,101 @@ describe('Converters', () => {
       expect(request.headers.get('Accept')).toBe('application/json, text/html');
     });
 
+    it('uses the multiValueHeaders order when headers carries the last value', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        headers: {
+          'x-tag': 'second',
+        },
+        multiValueHeaders: {
+          'X-Tag': ['first', 'second'],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(request.headers.get('X-Tag')).toBe('first, second');
+    });
+
+    it.each([
+      {
+        header: 'Accept-Language',
+        single: 'en',
+        multi: ['en-US', 'en'],
+        expected: 'en-US, en',
+      },
+      {
+        header: 'X-Proto',
+        single: 'https',
+        multi: ['http', 'https'],
+        expected: 'http, https',
+      },
+      {
+        header: 'Cache-Control',
+        single: 'max-age=600',
+        multi: ['max-age=60', 'max-age=600'],
+        expected: 'max-age=60, max-age=600',
+      },
+    ])(
+      'keeps values that are substrings of earlier values ($header)',
+      ({ header, single, multi, expected }) => {
+        // Prepare
+        const event = {
+          ...baseEvent,
+          headers: {
+            [header]: single,
+          },
+          multiValueHeaders: {
+            [header]: multi,
+          },
+        };
+
+        // Act
+        const request = proxyEventToWebRequest(event);
+
+        // Assess
+        expect(request.headers.get(header)).toBe(expected);
+      }
+    );
+
+    it('keeps repeated values', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        multiValueHeaders: {
+          'X-Dup': ['dup', 'dup'],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(request.headers.get('X-Dup')).toBe('dup, dup');
+    });
+
+    it('falls back to headers when the multiValueHeaders entry is empty', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        headers: {
+          'X-Fallback': 'from-headers',
+        },
+        multiValueHeaders: {
+          'X-Fallback': [],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(request.headers.get('X-Fallback')).toBe('from-headers');
+    });
+
     it('handles queryStringParameters', () => {
       // Prepare
       const event = {
@@ -617,6 +712,36 @@ describe('Converters', () => {
       expect(request.headers.get('Accept')).toBe('application/json, text/html');
       expect(request.headers.get('Custom-Header')).toBe('value1, value2');
     });
+
+    it.each([
+      {
+        header: 'Accept-Language',
+        multi: ['en-US', 'en'],
+        expected: 'en-US, en',
+      },
+      {
+        header: 'X-Permission',
+        multi: ['read-only', 'read'],
+        expected: 'read-only, read',
+      },
+    ])(
+      'preserves substring header values in ALB multiValueHeaders ($header)',
+      ({ header, multi, expected }) => {
+        // Prepare
+        const event = {
+          ...baseEvent,
+          multiValueHeaders: {
+            [header]: multi,
+          },
+        };
+
+        // Act
+        const request = proxyEventToWebRequest(event);
+
+        // Assess
+        expect(request.headers.get(header)).toBe(expected);
+      }
+    );
 
     it('handles queryStringParameters', () => {
       // Prepare

@@ -8,6 +8,14 @@ import type {
 } from './types.js';
 
 /**
+ * Caches extended schemas per inner schema, keyed by event type and transformer.
+ */
+const extendedSchemaCache = new WeakMap<
+  StandardSchemaV1,
+  Map<string, ReturnType<typeof createExtendedSchema>>
+>();
+
+/**
  * Extend the schema according to the event type passed.
  *
  * If `useTransformers` is true, extend using opinionated transformers.
@@ -84,6 +92,39 @@ const createExtendedSchema = async (options: {
 };
 
 /**
+ * Gets the extended schema for the given options, building it on first use.
+ *
+ * A failed build is removed from the cache so the next call tries again.
+ *
+ * @param {Object} options - The options for creating the extended schema
+ * @param {string} options.eventType - The type of event to process (SQS, Kinesis, DynamoDB)
+ * @param {StandardSchemaV1} options.innerSchema - The schema to wrap in the event's record schema
+ * @param {string} [options.transformer] - The transformer to apply to the inner schema, if any
+ */
+const getExtendedSchema = (options: {
+  eventType: keyof typeof EventType;
+  innerSchema: StandardSchemaV1;
+  transformer?: BatchProcessorConfig['transformer'];
+}) => {
+  const { eventType, innerSchema, transformer } = options;
+  let schemasByKey = extendedSchemaCache.get(innerSchema);
+  if (schemasByKey === undefined) {
+    schemasByKey = new Map();
+    extendedSchemaCache.set(innerSchema, schemasByKey);
+  }
+  const key = `${eventType}:${transformer ?? ''}`;
+  let extendedSchema = schemasByKey.get(key);
+  if (extendedSchema === undefined) {
+    extendedSchema = createExtendedSchema(options);
+    schemasByKey.set(key, extendedSchema);
+    extendedSchema.catch(() => {
+      schemasByKey.delete(key);
+    });
+  }
+  return extendedSchema;
+};
+
+/**
  * Parse the record with the passed schema and
  * return the result or throw the error depending on parsing success
  *
@@ -144,7 +185,7 @@ const parser = async (
     }
     return parseWithErrorHandling(
       record,
-      await createExtendedSchema({
+      await getExtendedSchema({
         eventType,
         innerSchema,
         ...(transformer ? { transformer } : {}),

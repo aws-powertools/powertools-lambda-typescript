@@ -653,13 +653,17 @@ class Router<TEnv extends Env = Env> {
   }
 
   /**
-   * Default error handler that returns a 500 Internal Server Error response.
+   * Logs the error and returns a 500 Internal Server Error response.
    * In development mode, includes stack trace and error details.
    *
    * @param error - The error to handle
    * @returns A Response object with 500 status and error details
    */
   #defaultErrorHandler(error: Error): Response {
+    this.logger.error(
+      'Unhandled error, returning 500 Internal Server Error',
+      error
+    );
     return new Response(
       JSON.stringify({
         statusCode: 500,

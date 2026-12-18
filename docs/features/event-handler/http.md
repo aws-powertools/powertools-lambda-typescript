@@ -340,6 +340,13 @@ Error handlers receive the error object and the request context as arguments, an
     --8<-- "examples/snippets/event-handler/http/gettingStarted_error_handling_decorators.ts"
     ```
 
+!!! note "Unhandled errors are logged"
+    Errors that reach the default `500 Internal Server Error` response are logged at error level with their stack trace. This happens when no error handler matches the error, or when an error handler throws an error that is not an [HTTP error](#throwing-http-errors).
+
+    HTTP errors, such as `BadRequestError` or `NotFoundError`, are not logged at error level. This also applies to 5xx errors that you throw, such as `InternalServerError`.
+
+    To take full control of the response and logging, register a catch-all error handler, for example for `Error`. This handler also receives HTTP errors that have no handler for their exact class, so handle or rethrow them.
+
 ### Built-in Error Handlers
 
 We provide built-in error handlers for common routing errors so you don't have to specify the Error type explicitly.

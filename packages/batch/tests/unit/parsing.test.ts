@@ -18,7 +18,7 @@ import type {
   SQSRecord,
 } from 'aws-lambda';
 import { object, string } from 'valibot';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import {
   BatchProcessor,
@@ -288,5 +288,119 @@ describe('Batch processing with Parser Integration', () => {
       ['success', successPayload1, dynamodbRecords[0]],
       ['success', successPayload2, dynamodbRecords[1]],
     ]);
+  });
+
+  it('reuses the extended schema across records and processors', async () => {
+    // Prepare
+    const extendSpy = vi.spyOn(SqsRecordSchema, 'extend');
+    onTestFinished(() => extendSpy.mockRestore());
+    const innerSchema = z.object({ Message: z.string() });
+    const firstProcessor = new BatchProcessor(EventType.SQS, {
+      parser,
+      innerSchema,
+      transformer: 'json',
+    });
+    const secondProcessor = new BatchProcessor(EventType.SQS, {
+      parser,
+      innerSchema,
+      transformer: 'json',
+    });
+    firstProcessor.register(sqsRecords, sqsRecordHandler);
+    secondProcessor.register(sqsRecords, sqsRecordHandler);
+
+    // Act
+    await firstProcessor.process();
+    const result = await secondProcessor.process();
+
+    // Assess
+    expect(extendSpy).toHaveBeenCalledTimes(1);
+    expect(result).toEqual([
+      ['success', successPayload1, sqsRecords[0]],
+      ['success', successPayload2, sqsRecords[1]],
+    ]);
+  });
+
+  it('keeps a separate extended schema per event type and transformer', async () => {
+    // Prepare
+    const innerSchema = z.string();
+    const sqsPlain = new BatchProcessor(EventType.SQS, { parser, innerSchema });
+    const sqsJson = new BatchProcessor(EventType.SQS, {
+      parser,
+      innerSchema,
+      transformer: 'json',
+    });
+    const kinesisPlain = new BatchProcessor(EventType.KinesisDataStreams, {
+      parser,
+      innerSchema,
+    });
+    const sqsPlainRecords = [sqsRecordFactory('plain')];
+    const sqsJsonRecords = [sqsRecordFactory('"json"')];
+    const kinesisPlainRecords = [kinesisRecordFactory('aGVsbG8=')];
+    sqsPlain.register(sqsPlainRecords, sqsRecordHandler);
+    sqsJson.register(sqsJsonRecords, sqsRecordHandler);
+    kinesisPlain.register(kinesisPlainRecords, kinesisRecordHandler);
+
+    // Act
+    const sqsPlainResult = await sqsPlain.process();
+    const sqsJsonResult = await sqsJson.process();
+    const kinesisResult = await kinesisPlain.process();
+
+    // Assess
+    expect(sqsPlainResult).toEqual([['success', 'plain', sqsPlainRecords[0]]]);
+    expect(sqsJsonResult).toEqual([['success', 'json', sqsJsonRecords[0]]]);
+    expect(kinesisResult).toEqual([
+      ['success', 'aGVsbG8=', kinesisPlainRecords[0]],
+    ]);
+  });
+
+  it('keeps a separate extended schema per inner schema', async () => {
+    // Prepare
+    const records = [sqsRecordFactory('hello')];
+    const plain = new BatchProcessor(EventType.SQS, {
+      parser,
+      innerSchema: z.string(),
+    });
+    const upperCased = new BatchProcessor(EventType.SQS, {
+      parser,
+      innerSchema: z.string().transform((value) => value.toUpperCase()),
+    });
+    plain.register(records, sqsRecordHandler);
+    upperCased.register(records, sqsRecordHandler);
+
+    // Act
+    const plainResult = await plain.process();
+    const upperCasedResult = await upperCased.process();
+
+    // Assess
+    expect(plainResult).toEqual([['success', 'hello', records[0]]]);
+    expect(upperCasedResult).toEqual([['success', 'HELLO', records[0]]]);
+  });
+
+  it('builds the extended schema again after a failed build', async () => {
+    // Prepare
+    const extendSpy = vi
+      .spyOn(SqsRecordSchema, 'extend')
+      .mockImplementationOnce(() => {
+        throw new Error('build failed');
+      });
+    onTestFinished(() => extendSpy.mockRestore());
+    const innerSchema = z.object({ Message: z.string() });
+    const processor = new BatchProcessor(EventType.SQS, {
+      parser,
+      innerSchema,
+      transformer: 'json',
+    });
+    const records = [sqsRecords[0]];
+    processor.register(records, sqsRecordHandler);
+
+    // Act
+    await expect(processor.process()).rejects.toThrowError(
+      FullBatchFailureError
+    );
+    const result = await processor.process();
+
+    // Assess
+    expect(extendSpy).toHaveBeenCalledTimes(2);
+    expect(result).toEqual([['success', successPayload1, records[0]]]);
   });
 });

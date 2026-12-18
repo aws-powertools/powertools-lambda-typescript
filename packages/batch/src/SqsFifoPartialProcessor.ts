@@ -141,7 +141,9 @@ class SqsFifoPartialProcessor extends BatchProcessorSync {
     const remainingRecords = this.records.slice(firstFailureIndex);
 
     for (const record of remainingRecords) {
-      this.#processFailRecord(record, new SqsFifoShortCircuitError());
+      processedRecords.push(
+        this.#processFailRecord(record, new SqsFifoShortCircuitError())
+      );
     }
 
     this.clean();

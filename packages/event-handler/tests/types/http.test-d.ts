@@ -420,3 +420,35 @@ describe('Response validation typing', () => {
     }>();
   });
 });
+
+describe('OpenAPI route option types', () => {
+  it('accepts OpenAPI metadata without validation', () => {
+    const app = new Router();
+
+    app.get('/users', () => ({}), { openapi: { summary: 'List users' } });
+    app.get('/users', [], () => ({}), { openapi: { summary: 'List users' } });
+  });
+
+  it('infers validated data when OpenAPI metadata is set', () => {
+    const app = new Router();
+
+    app.get(
+      '/users/:id',
+      (reqCtx) => {
+        expectTypeOf(reqCtx.valid.req.path).toEqualTypeOf<{ id: string }>();
+        return {};
+      },
+      {
+        validation: { req: { path: z.object({ id: z.string() }) } },
+        openapi: { summary: 'Get a user' },
+      }
+    );
+  });
+
+  it('rejects unknown OpenAPI metadata', () => {
+    const app = new Router();
+
+    // @ts-expect-error - title is not a route option
+    app.get('/users', () => ({}), { openapi: { title: 'List users' } });
+  });
+});

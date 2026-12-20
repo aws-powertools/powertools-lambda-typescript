@@ -1,3 +1,4 @@
+import type { GenericLogger } from '@aws-lambda-powertools/commons/types';
 import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
@@ -5,17 +6,17 @@ import type {
 import type { Middleware } from './http.js';
 
 /**
- * A JSON Schema object as it appears in an OpenAPI document.
+ * Represents a JSON Schema object as it appears in an OpenAPI document.
  */
 type JSONSchema = Record<string, unknown>;
 
 /**
- * Specification extensions, keys must start with `x-`.
+ * Holds specification extensions, whose keys must start with `x-`.
  */
 type OpenAPIExtensions = Record<`x-${string}`, unknown>;
 
 /**
- * Contact information for the exposed API.
+ * Describes the contact information for the exposed API.
  */
 type OpenAPIContact = {
   name?: string;
@@ -24,7 +25,7 @@ type OpenAPIContact = {
 };
 
 /**
- * License information for the exposed API.
+ * Describes the license of the exposed API.
  */
 type OpenAPILicense = {
   name: string;
@@ -33,7 +34,7 @@ type OpenAPILicense = {
 };
 
 /**
- * An object representing a server.
+ * Describes a server that hosts the API.
  */
 type OpenAPIServer = {
   url: string;
@@ -45,7 +46,7 @@ type OpenAPIServer = {
 };
 
 /**
- * A reference to external documentation.
+ * Links to external documentation.
  */
 type OpenAPIExternalDocumentation = {
   url: string;
@@ -53,7 +54,7 @@ type OpenAPIExternalDocumentation = {
 };
 
 /**
- * Metadata for a single tag used by operations.
+ * Describes a tag used by operations.
  */
 type OpenAPITag = {
   name: string;
@@ -62,28 +63,30 @@ type OpenAPITag = {
 };
 
 /**
- * A security scheme that can be used by the operations, such as an API key, HTTP auth, OAuth2, or OpenID Connect.
+ * Describes a security scheme available to the operations, such as an API key, HTTP auth, OAuth2, or OpenID Connect.
  */
 type OpenAPISecurityScheme = Record<string, unknown> & {
   type: 'apiKey' | 'http' | 'mutualTLS' | 'oauth2' | 'openIdConnect';
 };
 
 /**
- * A security requirement, mapping the name of a security scheme to the scopes it requires.
+ * Maps the name of a security scheme to the scopes it requires.
  */
 type OpenAPISecurityRequirement = Record<string, string[]>;
 
 /**
- * A media type entry of a response, whose schema can be a Standard Schema with JSON Schema support or a JSON Schema.
+ * Configures the content of a response for a media type.
+ *
+ * The schema can be a Standard Schema with JSON Schema support or a JSON Schema.
  */
 type OpenAPIMediaType = {
-  schema?: StandardJSONSchemaV1 | JSONSchema;
+  schema?: OpenAPISchemaInput;
   example?: unknown;
   examples?: Record<string, unknown>;
 };
 
 /**
- * A response of an operation.
+ * Configures a response of an operation.
  */
 type OpenAPIResponse = {
   description: string;
@@ -93,7 +96,7 @@ type OpenAPIResponse = {
 };
 
 /**
- * Document-level configuration for the generated OpenAPI schema.
+ * Configures the generated OpenAPI document.
  */
 type OpenAPIConfig = {
   /**
@@ -161,7 +164,7 @@ type OpenAPIConfig = {
 };
 
 /**
- * Per-route configuration for the generated OpenAPI operation.
+ * Configures the OpenAPI operation generated for a route.
  */
 type OpenAPIRouteOptions = {
   /**
@@ -213,9 +216,9 @@ type OpenAPIRouteOptions = {
 };
 
 /**
- * OAuth2 configuration passed to Swagger UI `initOAuth`.
+ * Configures the OAuth2 authorization of Swagger UI.
  *
- * @see https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/
+ * @see {@link https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/}
  */
 type SwaggerOAuth2Config = {
   /**
@@ -258,7 +261,7 @@ type SwaggerOAuth2Config = {
 };
 
 /**
- * The Swagger UI assets served inline in the Swagger UI page.
+ * Holds the Swagger UI assets served inline in the Swagger UI page.
  *
  * @internal
  */
@@ -268,7 +271,7 @@ type SwaggerAssets = {
 };
 
 /**
- * Options to serve the OpenAPI schema with Swagger UI.
+ * Configures how Swagger UI serves the OpenAPI document.
  */
 type SwaggerOptions = OpenAPIConfig & {
   /**
@@ -299,7 +302,82 @@ type SwaggerOptions = OpenAPIConfig & {
 };
 
 /**
- * A schema accepted by the OpenAPI generator.
+ * Describes the content of a response or request body in an OpenAPI document.
+ */
+type OpenAPIDocumentContent = Record<
+  string,
+  Omit<OpenAPIMediaType, 'schema'> & { schema?: JSONSchema }
+>;
+
+/**
+ * Describes a response in an OpenAPI document.
+ */
+type OpenAPIDocumentResponse = Omit<OpenAPIResponse, 'content'> & {
+  content?: OpenAPIDocumentContent;
+};
+
+/**
+ * Describes a path, query, or header parameter in an OpenAPI document.
+ */
+type OpenAPIParameter = {
+  name: string;
+  in: 'path' | 'query' | 'header';
+  required: boolean;
+  description?: string;
+  schema: JSONSchema | boolean;
+};
+
+/**
+ * Describes an operation in an OpenAPI document.
+ */
+type OpenAPIOperation = OpenAPIExtensions & {
+  operationId: string;
+  tags?: string[];
+  summary?: string;
+  description?: string;
+  parameters?: OpenAPIParameter[];
+  requestBody?: { required: boolean; content: OpenAPIDocumentContent };
+  responses: Record<string, OpenAPIDocumentResponse>;
+  deprecated?: boolean;
+  security?: OpenAPISecurityRequirement[];
+};
+
+/**
+ * Represents a generated OpenAPI document.
+ */
+type OpenAPIDocument = OpenAPIExtensions & {
+  openapi: string;
+  info: {
+    title: string;
+    version: string;
+    summary?: string;
+    description?: string;
+    termsOfService?: string;
+    contact?: OpenAPIContact;
+    license?: OpenAPILicense;
+  };
+  servers: OpenAPIServer[];
+  paths: Record<string, Record<string, OpenAPIOperation>>;
+  components?: {
+    schemas?: Record<string, unknown>;
+    securitySchemes?: Record<string, OpenAPISecurityScheme>;
+  };
+  security?: OpenAPISecurityRequirement[];
+  tags?: OpenAPITag[];
+  externalDocs?: OpenAPIExternalDocumentation;
+};
+
+/**
+ * Logs what the OpenAPI generator leaves out and where the Swagger UI assets come from.
+ *
+ * @internal
+ */
+type OpenAPILogger = Pick<GenericLogger, 'debug' | 'warn'>;
+
+/**
+ * Represents a schema accepted by the OpenAPI generator.
+ *
+ * @internal
  */
 type OpenAPISchemaInput = StandardSchemaV1 | StandardJSONSchemaV1 | JSONSchema;
 
@@ -307,10 +385,16 @@ export type {
   JSONSchema,
   OpenAPIConfig,
   OpenAPIContact,
+  OpenAPIDocument,
+  OpenAPIDocumentContent,
+  OpenAPIDocumentResponse,
   OpenAPIExtensions,
   OpenAPIExternalDocumentation,
   OpenAPILicense,
+  OpenAPILogger,
   OpenAPIMediaType,
+  OpenAPIOperation,
+  OpenAPIParameter,
   OpenAPIResponse,
   OpenAPIRouteOptions,
   OpenAPISchemaInput,

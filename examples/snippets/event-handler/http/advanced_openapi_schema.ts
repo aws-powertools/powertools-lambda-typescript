@@ -1,4 +1,7 @@
-import { Router } from '@aws-lambda-powertools/event-handler/http';
+import {
+  HttpStatusCodes,
+  Router,
+} from '@aws-lambda-powertools/event-handler/http';
 import type { Context } from 'aws-lambda';
 import { z } from 'zod';
 
@@ -28,8 +31,8 @@ app.get(
       summary: 'Get a todo', // (2)!
       tags: ['todos'],
       responses: {
-        200: { description: 'The todo' },
-        404: { description: 'Todo not found' },
+        [HttpStatusCodes.OK]: { description: 'The todo' },
+        [HttpStatusCodes.NOT_FOUND]: { description: 'Todo not found' },
       },
     },
   }

@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { JSONObject } from '@aws-lambda-powertools/commons/types';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import type {
   StandardJSONSchemaV1,
@@ -10,13 +11,18 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   it,
   vi,
 } from 'vitest';
 import { z } from 'zod';
-import { Router } from '../../../../src/http/index.js';
+import {
+  HttpStatusCodes,
+  Router,
+  SwaggerConfigurationError,
+} from '../../../../src/http/index.js';
 import type { Middleware } from '../../../../src/types/http.js';
 import {
   createTestALBEvent,
@@ -31,11 +37,11 @@ import {
  */
 const withJsonSchema = (
   jsonSchema: Record<string, unknown>
-): StandardSchemaV1 & StandardJSONSchemaV1 => ({
+): StandardSchemaV1<unknown, JSONObject> & StandardJSONSchemaV1 => ({
   '~standard': {
     version: 1,
     vendor: 'test',
-    validate: (value) => ({ value }),
+    validate: () => ({ value: {} }),
     jsonSchema: {
       input: () => structuredClone(jsonSchema),
       output: () => structuredClone(jsonSchema),
@@ -44,19 +50,27 @@ const withJsonSchema = (
 });
 
 /**
- * A Standard Schema from a library that does not implement Standard JSON Schema.
+ * Represents a Standard Schema from a library that does not implement Standard JSON Schema.
  */
-const withoutJsonSchema: StandardSchemaV1 = {
+const withoutJsonSchema: StandardSchemaV1<unknown, JSONObject> = {
   '~standard': {
     version: 1,
     vendor: 'legacy',
-    validate: (value) => ({ value }),
+    validate: () => ({ value: {} }),
   },
 };
 
 const handler = () => ({ ok: true });
 
 describe('Class: Router - OpenAPI', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   describe('getOpenAPISchema', () => {
     it('generates a document with default values when no route is registered', () => {
       // Prepare
@@ -135,7 +149,7 @@ describe('Class: Router - OpenAPI', () => {
       app.post('/todos/:todoId', handler, {
         validation: {
           req: {
-            path: z.object({ todoId: z.coerce.number().describe('The id') }),
+            path: z.object({ todoId: z.string().describe('The id') }),
             query: z.object({ verbose: z.string().optional() }),
             headers: z.object({ 'x-tenant': z.string() }),
             body: z.object({ title: z.string() }),
@@ -158,7 +172,7 @@ describe('Class: Router - OpenAPI', () => {
                 in: 'path',
                 required: true,
                 description: 'The id',
-                schema: { type: 'number', description: 'The id' },
+                schema: { type: 'string', description: 'The id' },
               },
               {
                 name: 'verbose',
@@ -186,7 +200,7 @@ describe('Class: Router - OpenAPI', () => {
               },
             },
             responses: {
-              200: {
+              [HttpStatusCodes.OK]: {
                 description: 'Successful Response',
                 content: {
                   'application/json': {
@@ -198,7 +212,7 @@ describe('Class: Router - OpenAPI', () => {
                   },
                 },
               },
-              422: {
+              [HttpStatusCodes.UNPROCESSABLE_ENTITY]: {
                 description: 'Validation Error',
                 content: {
                   'application/json': {
@@ -230,8 +244,7 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<string, Record<string, unknown>>;
-      expect(paths['/users/{userId}/posts/{postId}'].get).toMatchObject({
+      expect(schema.paths['/users/{userId}/posts/{postId}'].get).toMatchObject({
         operationId: '_users__userId__posts__postId__get',
         parameters: [
           { name: 'userId', in: 'path', required: true },
@@ -258,7 +271,9 @@ describe('Class: Router - OpenAPI', () => {
         '/health': {
           get: {
             operationId: '_health_get',
-            responses: { 200: { description: 'Successful Response' } },
+            responses: {
+              [HttpStatusCodes.OK]: { description: 'Successful Response' },
+            },
           },
         },
       });
@@ -291,7 +306,7 @@ describe('Class: Router - OpenAPI', () => {
             summary: 'List todos',
             description: 'Lists every todo',
             operationId: 'listTodos',
-            responses: { 200: { description: 'The todos' } },
+            responses: { [HttpStatusCodes.OK]: { description: 'The todos' } },
             deprecated: true,
             security: [{ apiKey: [] }],
             'x-internal': true,
@@ -313,8 +328,10 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<string, Record<string, unknown>>;
-      expect(Object.keys(paths['/todos/{id}'])).toEqual(['get', 'delete']);
+      expect(Object.keys(schema.paths['/todos/{id}'])).toEqual([
+        'get',
+        'delete',
+      ]);
     });
 
     it('converts the schemas of custom responses', () => {
@@ -323,11 +340,11 @@ describe('Class: Router - OpenAPI', () => {
       app.get('/todos', () => ({}), {
         openapi: {
           responses: {
-            200: {
+            [HttpStatusCodes.OK]: {
               description: 'The todos',
               content: { 'application/json': { schema: z.array(z.string()) } },
             },
-            404: {
+            [HttpStatusCodes.NOT_FOUND]: {
               description: 'Not found',
               content: {
                 'application/json': {
@@ -338,7 +355,9 @@ describe('Class: Router - OpenAPI', () => {
                 'text/csv': { schema: withoutJsonSchema },
               },
             },
-            500: { description: 'Internal error' },
+            [HttpStatusCodes.INTERNAL_SERVER_ERROR]: {
+              description: 'Internal error',
+            },
           },
         },
       });
@@ -347,10 +366,9 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<string, Record<string, unknown>>;
-      expect(paths['/todos'].get).toMatchObject({
+      expect(schema.paths['/todos'].get).toMatchObject({
         responses: {
-          200: {
+          [HttpStatusCodes.OK]: {
             description: 'The todos',
             content: {
               'application/json': {
@@ -358,7 +376,7 @@ describe('Class: Router - OpenAPI', () => {
               },
             },
           },
-          404: {
+          [HttpStatusCodes.NOT_FOUND]: {
             description: 'Not found',
             content: {
               'application/json': { schema: { type: 'object' }, example: {} },
@@ -366,7 +384,9 @@ describe('Class: Router - OpenAPI', () => {
               'text/csv': {},
             },
           },
-          500: { description: 'Internal error' },
+          [HttpStatusCodes.INTERNAL_SERVER_ERROR]: {
+            description: 'Internal error',
+          },
         },
       });
     });
@@ -378,8 +398,8 @@ describe('Class: Router - OpenAPI', () => {
         validation: { res: { body: z.array(z.string()) } },
         openapi: {
           responses: {
-            200: { description: 'The todos' },
-            204: { description: 'No todos' },
+            [HttpStatusCodes.OK]: { description: 'The todos' },
+            [HttpStatusCodes.NO_CONTENT]: { description: 'No todos' },
           },
         },
       });
@@ -388,11 +408,10 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<string, Record<string, unknown>>;
-      expect(paths['/todos'].get).toEqual({
+      expect(schema.paths['/todos'].get).toEqual({
         operationId: '_todos_get',
         responses: {
-          200: {
+          [HttpStatusCodes.OK]: {
             description: 'The todos',
             content: {
               'application/json': {
@@ -400,26 +419,20 @@ describe('Class: Router - OpenAPI', () => {
               },
             },
           },
-          204: { description: 'No todos' },
+          [HttpStatusCodes.NO_CONTENT]: { description: 'No todos' },
         },
       });
     });
 
-    it('keeps a custom 422 response and the content of a custom 200 response', () => {
+    it('keeps the content of a custom 200 response', () => {
       // Prepare
       const app = new Router();
-      app.post('/todos', () => 'ok', {
-        validation: {
-          req: { body: z.object({ title: z.string() }) },
-          res: { body: z.string() },
-        },
+      const content = { 'text/plain': { schema: { type: 'string' } } };
+      app.get('/todos', () => 'ok', {
+        validation: { res: { body: z.string() } },
         openapi: {
           responses: {
-            200: {
-              description: 'Created',
-              content: { 'text/plain': { schema: { type: 'string' } } },
-            },
-            422: { description: 'Invalid todo' },
+            [HttpStatusCodes.OK]: { description: 'The todos', content },
           },
         },
       });
@@ -428,29 +441,51 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<string, Record<string, unknown>>;
-      expect(paths['/todos'].post).toMatchObject({
-        responses: {
-          200: {
-            description: 'Created',
-            content: { 'text/plain': { schema: { type: 'string' } } },
+      expect(schema.paths['/todos'].get.responses).toEqual({
+        [HttpStatusCodes.OK]: { description: 'The todos', content },
+      });
+    });
+
+    it('keeps a custom 422 response', () => {
+      // Prepare
+      const app = new Router();
+      app.post('/todos', () => 'ok', {
+        validation: { req: { body: z.object({ title: z.string() }) } },
+        openapi: {
+          responses: {
+            [HttpStatusCodes.UNPROCESSABLE_ENTITY]: {
+              description: 'Invalid todo',
+            },
           },
-          422: { description: 'Invalid todo' },
         },
+      });
+
+      // Act
+      const schema = app.getOpenAPISchema();
+
+      // Assess
+      expect(schema.paths['/todos'].post.responses).toEqual({
+        [HttpStatusCodes.UNPROCESSABLE_ENTITY]: { description: 'Invalid todo' },
       });
       expect(schema.components).toBeUndefined();
     });
 
-    it('leaves out routes excluded from the schema and regex routes', () => {
+    it('leaves out routes excluded from the schema', () => {
       // Prepare
-      const logger = {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      };
-      const app = new Router({ logger });
+      const app = new Router();
       app.get('/internal', () => ({}), { openapi: { includeInSchema: false } });
+
+      // Act
+      const schema = app.getOpenAPISchema();
+
+      // Assess
+      expect(schema.paths).toEqual({});
+    });
+
+    it('leaves out regex routes', () => {
+      // Prepare
+      vi.stubEnv('AWS_LAMBDA_LOG_LEVEL', 'DEBUG');
+      const app = new Router();
       app.get(/^\/files\/.+$/, () => ({}));
 
       // Act
@@ -458,7 +493,7 @@ describe('Class: Router - OpenAPI', () => {
 
       // Assess
       expect(schema.paths).toEqual({});
-      expect(logger.debug).toHaveBeenCalledWith(
+      expect(console.debug).toHaveBeenCalledWith(
         expect.stringContaining('uses a regular expression')
       );
     });
@@ -470,37 +505,15 @@ describe('Class: Router - OpenAPI', () => {
       app.post('/todos', () => ({ title: 'a' }), {
         validation: { req: { body: Todo }, res: { body: Todo } },
       });
-      app.put('/todos', () => ({}), {
-        validation: {
-          req: {
-            body: withJsonSchema({
-              $ref: '#/definitions/Legacy',
-              definitions: { Legacy: { type: 'string' } },
-            }),
-          },
-        },
-      });
 
       // Act
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<
-        string,
-        Record<string, Record<string, unknown>>
-      >;
-      expect(paths['/todos'].post.requestBody).toEqual({
+      expect(schema.paths['/todos'].post.requestBody).toEqual({
         required: true,
         content: {
           'application/json': { schema: { $ref: '#/components/schemas/Todo' } },
-        },
-      });
-      expect(paths['/todos'].put.requestBody).toEqual({
-        required: true,
-        content: {
-          'application/json': {
-            schema: { $ref: '#/components/schemas/Legacy' },
-          },
         },
       });
       expect(schema.components).toEqual({
@@ -510,9 +523,36 @@ describe('Class: Router - OpenAPI', () => {
             properties: { title: { type: 'string' } },
             required: ['title'],
           },
-          Legacy: { type: 'string' },
           RequestValidationError: expect.any(Object),
         },
+      });
+    });
+
+    it('moves draft-07 definitions to the components', () => {
+      // Prepare
+      const app = new Router();
+      app.get('/todos', () => ({}), {
+        validation: {
+          res: {
+            body: withJsonSchema({
+              $ref: '#/definitions/Legacy',
+              definitions: { Legacy: { type: 'object' } },
+            }),
+          },
+        },
+      });
+
+      // Act
+      const schema = app.getOpenAPISchema();
+
+      // Assess
+      expect(
+        schema.paths['/todos'].get.responses[HttpStatusCodes.OK].content
+      ).toEqual({
+        'application/json': { schema: { $ref: '#/components/schemas/Legacy' } },
+      });
+      expect(schema.components).toEqual({
+        schemas: { Legacy: { type: 'object' } },
       });
     });
 
@@ -533,11 +573,7 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<
-        string,
-        Record<string, Record<string, unknown>>
-      >;
-      expect(paths['/todos'].get.parameters).toEqual([
+      expect(schema.paths['/todos'].get.parameters).toEqual([
         {
           name: 'page',
           in: 'query',
@@ -571,11 +607,7 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<
-        string,
-        Record<string, Record<string, unknown>>
-      >;
-      expect(paths['/todos'].get.parameters).toBeUndefined();
+      expect(schema.paths['/todos'].get.parameters).toBeUndefined();
     });
 
     it('accepts boolean property schemas', () => {
@@ -596,24 +628,14 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<
-        string,
-        Record<string, Record<string, unknown>>
-      >;
-      expect(paths['/todos'].get.parameters).toEqual([
+      expect(schema.paths['/todos'].get.parameters).toEqual([
         { name: 'any', in: 'query', required: false, schema: true },
       ]);
     });
 
     it('warns and leaves out schemas without Standard JSON Schema support', () => {
       // Prepare
-      const logger = {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      };
-      const app = new Router({ logger });
+      const app = new Router();
       app.post('/todos', () => ({}), {
         validation: {
           req: { body: withoutJsonSchema },
@@ -625,28 +647,18 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<
-        string,
-        Record<string, Record<string, unknown>>
-      >;
-      expect(paths['/todos'].post.requestBody).toBeUndefined();
-      expect(paths['/todos'].post.responses).toMatchObject({
-        200: { description: 'Successful Response' },
+      expect(schema.paths['/todos'].post.requestBody).toBeUndefined();
+      expect(schema.paths['/todos'].post.responses).toMatchObject({
+        [HttpStatusCodes.OK]: { description: 'Successful Response' },
       });
-      expect(logger.warn).toHaveBeenCalledWith(
+      expect(console.warn).toHaveBeenCalledWith(
         "A schema from 'legacy' does not implement Standard JSON Schema and was left out of the OpenAPI schema"
       );
     });
 
     it('warns when two different schemas share a name', () => {
       // Prepare
-      const logger = {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      };
-      const app = new Router({ logger });
+      const app = new Router();
       const first = z.object({ a: z.string() }).meta({ id: 'Item' });
       const second = z.object({ b: z.string() }).meta({ id: 'Item' });
       app.post('/first', () => ({}), { validation: { req: { body: first } } });
@@ -659,8 +671,8 @@ describe('Class: Router - OpenAPI', () => {
       app.getOpenAPISchema();
 
       // Assess
-      expect(logger.warn).toHaveBeenCalledOnce();
-      expect(logger.warn).toHaveBeenCalledWith(
+      expect(console.warn).toHaveBeenCalledOnce();
+      expect(console.warn).toHaveBeenCalledWith(
         "Two different schemas share the name 'Item', the last one is used in the OpenAPI schema"
       );
     });
@@ -713,8 +725,7 @@ describe('Class: Router - OpenAPI', () => {
       const schema = app.getOpenAPISchema();
 
       // Assess
-      const paths = schema.paths as Record<string, Record<string, unknown>>;
-      expect(paths['/todos/{id}'].get).toMatchObject({
+      expect(schema.paths['/todos/{id}'].get).toMatchObject({
         summary: 'Get a todo',
         parameters: [{ name: 'id', in: 'path', required: true }],
       });
@@ -743,13 +754,11 @@ describe('Class: Router - OpenAPI', () => {
 
     afterEach(() => {
       vi.doUnmock(swaggerUiDist);
-      vi.unstubAllEnvs();
     });
 
     it('serves the Swagger UI page with the swagger-ui-dist assets inline', async () => {
       // Prepare
-      const getAbsoluteFSPath = vi.fn(() => assetsDirectory);
-      vi.doMock(swaggerUiDist, () => ({ default: getAbsoluteFSPath }));
+      vi.doMock(swaggerUiDist, () => ({ default: () => assetsDirectory }));
       const app = new Router();
       app.get('/todos', () => ({}), { openapi: { summary: '</script>' } });
       app.enableSwagger({ title: 'Todos API' });
@@ -759,10 +768,9 @@ describe('Class: Router - OpenAPI', () => {
         createTestEvent('/swagger', 'GET'),
         context
       );
-      await app.resolve(createTestEvent('/swagger', 'GET'), context);
 
       // Assess
-      expect(result.statusCode).toBe(200);
+      expect(result.statusCode).toBe(HttpStatusCodes.OK);
       expect(result.headers?.['content-type']).toBe('text/html; charset=utf-8');
       expect(result.body).toContain(
         '<style>body { content: "<\\/style>"; }</style>'
@@ -778,6 +786,20 @@ describe('Class: Router - OpenAPI', () => {
       expect(result.body).not.toContain('ui.initOAuth');
       expect(result.body).toContain('"title":"Todos API"');
       expect(result.body).toContain('"summary":"\\u003c/script>"');
+    });
+
+    it('reads the swagger-ui-dist assets once', async () => {
+      // Prepare
+      const getAbsoluteFSPath = vi.fn(() => assetsDirectory);
+      vi.doMock(swaggerUiDist, () => ({ default: getAbsoluteFSPath }));
+      const app = new Router();
+      app.enableSwagger();
+
+      // Act
+      await app.resolve(createTestEvent('/swagger', 'GET'), context);
+      await app.resolve(createTestEvent('/swagger', 'GET'), context);
+
+      // Assess
       expect(getAbsoluteFSPath).toHaveBeenCalledOnce();
     });
 
@@ -786,13 +808,8 @@ describe('Class: Router - OpenAPI', () => {
       vi.doMock(swaggerUiDist, () => {
         throw new Error('Cannot find module');
       });
-      const logger = {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      };
-      const app = new Router({ logger });
+      vi.stubEnv('AWS_LAMBDA_LOG_LEVEL', 'DEBUG');
+      const app = new Router();
       app.enableSwagger();
 
       // Act
@@ -808,7 +825,7 @@ describe('Class: Router - OpenAPI', () => {
       expect(result.body).toContain(
         'src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"'
       );
-      expect(logger.debug).toHaveBeenCalledWith(
+      expect(console.debug).toHaveBeenCalledWith(
         expect.stringContaining(
           'Could not load the Swagger UI assets from swagger-ui-dist'
         )
@@ -846,7 +863,7 @@ describe('Class: Router - OpenAPI', () => {
       const result = await app.resolve(event, context);
 
       // Assess
-      expect(result.statusCode).toBe(200);
+      expect(result.statusCode).toBe(HttpStatusCodes.OK);
       expect(result.headers?.['content-type']).toBe('text/html; charset=utf-8');
       expect(result.body).toContain(
         '<title>Swagger UI: OAuth2 Redirect</title>'
@@ -864,20 +881,16 @@ describe('Class: Router - OpenAPI', () => {
           oauth2Config: { appName: 'todos', clientSecret: 'secret' },
         })
       ).toThrow(
-        'The Swagger UI OAuth2 client secret is sent to every browser and is only allowed when POWERTOOLS_DEV is enabled'
+        new SwaggerConfigurationError(
+          'The Swagger UI OAuth2 client secret is sent to every browser and is only allowed when POWERTOOLS_DEV is enabled'
+        )
       );
     });
 
     it('warns when an OAuth2 client secret is used in development mode', async () => {
       // Prepare
       vi.stubEnv('POWERTOOLS_DEV', 'true');
-      const logger = {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      };
-      const app = new Router({ logger });
+      const app = new Router();
 
       // Act
       app.enableSwagger({
@@ -890,7 +903,7 @@ describe('Class: Router - OpenAPI', () => {
       );
 
       // Assess
-      expect(logger.warn).toHaveBeenCalledWith(
+      expect(console.warn).toHaveBeenCalledWith(
         'The Swagger UI OAuth2 configuration exposes the client secret, do not use it outside local development'
       );
       expect(result.body).toContain('"clientSecret":"secret"');
@@ -908,7 +921,7 @@ describe('Class: Router - OpenAPI', () => {
       const result = await app.resolve(event, context);
 
       // Assess
-      expect(result.statusCode).toBe(200);
+      expect(result.statusCode).toBe(HttpStatusCodes.OK);
       expect(JSON.parse(result.body)).toEqual({
         openapi: '3.1.0',
         info: {
@@ -920,24 +933,51 @@ describe('Class: Router - OpenAPI', () => {
           '/todos': {
             get: {
               operationId: '_todos_get',
-              responses: { 200: { description: 'Successful Response' } },
+              responses: {
+                [HttpStatusCodes.OK]: { description: 'Successful Response' },
+              },
             },
           },
         },
       });
     });
 
-    it('applies the Swagger UI options', async () => {
+    it('leaves the Swagger UI route out of the schema', () => {
       // Prepare
-      const middleware = vi.fn<Middleware>(async ({ next }) => {
-        await next();
-      });
+      const app = new Router();
+      app.enableSwagger();
+
+      // Act
+      const schema = app.getOpenAPISchema();
+
+      // Assess
+      expect(schema.paths).toEqual({});
+    });
+
+    it('applies the middleware to the Swagger UI route', async () => {
+      // Prepare
+      const middleware: Middleware = async () =>
+        new Response('Unauthorized', { status: HttpStatusCodes.UNAUTHORIZED });
+      const app = new Router();
+      app.enableSwagger({ middleware: [middleware] });
+
+      // Act
+      const result = await app.resolve(
+        createTestEvent('/swagger', 'GET'),
+        context
+      );
+
+      // Assess
+      expect(result.statusCode).toBe(HttpStatusCodes.UNAUTHORIZED);
+    });
+
+    it('applies the Swagger UI options to the page', async () => {
+      // Prepare
       const app = new Router();
       app.enableSwagger({
         path: '/docs',
         swaggerBaseUrl: 'https://assets.example.com/swagger/',
         persistAuthorization: true,
-        middleware: [middleware],
         servers: [{ url: 'https://api.example.com' }],
       });
 
@@ -955,8 +995,6 @@ describe('Class: Router - OpenAPI', () => {
       expect(result.body).toContain(
         '"servers":[{"url":"https://api.example.com"}]'
       );
-      expect(middleware).toHaveBeenCalledOnce();
-      expect(app.getOpenAPISchema().paths).toEqual({});
     });
 
     it.each([

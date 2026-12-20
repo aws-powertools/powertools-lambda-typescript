@@ -54,10 +54,13 @@ export type {
 export type {
   OpenAPIConfig,
   OpenAPIContact,
+  OpenAPIDocument,
   OpenAPIExtensions,
   OpenAPIExternalDocumentation,
   OpenAPILicense,
   OpenAPIMediaType,
+  OpenAPIOperation,
+  OpenAPIParameter,
   OpenAPIResponse,
   OpenAPIRouteOptions,
   OpenAPISecurityRequirement,

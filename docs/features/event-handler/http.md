@@ -900,21 +900,24 @@ When an unhandled error occurs in your route handler or middleware, Event Handle
 
 Event Handler can generate an [OpenAPI](https://www.openapis.org/){target="_blank"} document from your routes, similar to [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
 
-Parameters, request bodies, and responses come from the schemas you already pass to the [`validation` option](#data-validation). Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4.2+, Valibot (via `@valibot/to-json-schema`), and ArkType. Schemas from other libraries are left out of the document with a warning.
+Parameters, request bodies, and responses come from the schemas you already pass to the [`validation` option](#data-validation).
 
-!!! info "What is generated"
-    * Path, query, and header schemas become one parameter per property; path parameters without a schema are documented as strings.
-    * The request body schema becomes the `application/json` request body.
-    * The response body schema becomes the `200` response, unless you provide your own `responses`.
-    * Routes with request validation document a `422` response with the validation error.
-    * Schemas with an id, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`.
-    * Routes registered with a regular expression path are not included.
+Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4.2+, Valibot (via `@valibot/to-json-schema`), and ArkType. Schemas from other libraries are left out of the document with a warning.
+
+Event Handler generates the document as follows:
+
+* Path, query, and header schemas become one parameter per property; path parameters without a schema are documented as strings.
+* The request body schema becomes the `application/json` request body.
+* The response body schema becomes the `200` response, unless you provide your own `responses`.
+* Routes with request validation document a `422` response with the validation error.
+* Schemas with an id, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`.
+* Routes registered with a regular expression path are not included.
 
 Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, and `extensions`, or to exclude a route with `includeInSchema: false`. Then, call `getOpenAPISchema()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
 
 === "index.ts"
 
-    ```ts hl_lines="13 27-34 39 43-47"
+    ```ts hl_lines="16 30-37 42 46-50"
     --8<-- "examples/snippets/event-handler/http/advanced_openapi_schema.ts"
     ```
 
@@ -947,11 +950,15 @@ npm install swagger-ui-dist
 ```
 
 !!! note "Bundling with swagger-ui-dist"
-    Event Handler reads the asset files from the `swagger-ui-dist` package directory at runtime. When you bundle your function, for example with esbuild, keep `swagger-ui-dist` as an external module and deploy it in `node_modules`, e.g. with `nodeModules: ['swagger-ui-dist']` in the AWS CDK `NodejsFunction` bundling options. When the package can't be found, Swagger UI falls back to the CDN.
+    Event Handler reads the asset files from the `swagger-ui-dist` package directory at runtime. When the package can't be found, Swagger UI falls back to the CDN.
+
+    When you bundle your function, for example with esbuild, keep `swagger-ui-dist` as an external module and deploy it in `node_modules`, e.g. with `nodeModules: ['swagger-ui-dist']` in the AWS CDK `NodejsFunction` bundling options.
 
 #### OAuth2 with Swagger UI
 
-To try routes protected by an OAuth2 security scheme from Swagger UI, pass `oauth2Config` with the options of the Swagger UI [`initOAuth` method](https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/){target="_blank"}, like `appName`, `clientId`, `scopes`, and `usePkceWithAuthorizationCodeGrant`. Register `<your swagger path>?format=oauth2-redirect`, e.g. `https://api.example.com/swagger?format=oauth2-redirect`, as a redirect URL in your identity provider: Event Handler serves the page that completes the authorization there.
+To try routes protected by an OAuth2 security scheme from Swagger UI, pass `oauth2Config` with the options of the Swagger UI [`initOAuth` method](https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/){target="_blank"}, like `appName`, `clientId`, `scopes`, and `usePkceWithAuthorizationCodeGrant`.
+
+Register `<your swagger path>?format=oauth2-redirect`, e.g. `https://api.example.com/swagger?format=oauth2-redirect`, as a redirect URL in your identity provider: Event Handler serves the page that completes the authorization there.
 
 !!! danger "Client secrets"
     Swagger UI sends `clientSecret` to every browser that opens the page, so `enableSwagger()` throws an error when you set it, unless [`POWERTOOLS_DEV`](#debug-mode) is enabled. Use PKCE (`usePkceWithAuthorizationCodeGrant: true`) without a client secret instead.

@@ -262,6 +262,16 @@ class InvalidHttpMethodError extends Error {
   }
 }
 
+/**
+ * Signals that the options passed to {@link Router.enableSwagger | `Router.enableSwagger()`} are not allowed.
+ */
+class SwaggerConfigurationError extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'SwaggerConfigurationError';
+  }
+}
+
 export {
   BadRequestError,
   ForbiddenError,
@@ -279,5 +289,6 @@ export {
   ResponseValidationError,
   RouteMatchingError,
   ServiceUnavailableError,
+  SwaggerConfigurationError,
   UnauthorizedError,
 };

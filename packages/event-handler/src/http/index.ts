@@ -18,6 +18,7 @@ export {
   ResponseValidationError,
   RouteMatchingError,
   ServiceUnavailableError,
+  SwaggerConfigurationError,
   UnauthorizedError,
 } from './errors.js';
 export { Router } from './Router.js';

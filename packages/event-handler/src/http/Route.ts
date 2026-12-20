@@ -31,6 +31,17 @@ class Route<
    */
   readonly openapi?: OpenAPIRouteOptions;
 
+  /**
+   * Creates a route.
+   *
+   * @param method - The HTTP method of the route
+   * @param path - The path of the route
+   * @param handler - The function that handles the requests
+   * @param middleware - The middleware applied to the route
+   * @param metadata - The metadata used to describe the route in the OpenAPI schema
+   * @param metadata.validation - The validation configuration of the route
+   * @param metadata.openapi - The OpenAPI metadata of the route
+   */
   constructor(
     method: HttpMethod,
     path: Path,

@@ -628,7 +628,34 @@ type MiddlewareOrHandler<
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>;
 
 /**
- * Union type for route handler or validation options
+ * Configures a route registered with validation and, optionally, OpenAPI metadata.
+ */
+type ValidatedRouteOptions<V extends ValidationConfig> = {
+  validation: V;
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Configures a route registered with OpenAPI metadata and without validation.
+ */
+type DescribedRouteOptions = {
+  validation?: never;
+  openapi: OpenAPIRouteOptions;
+};
+
+/**
+ * Configures a route registered through any overload of the HTTP method helpers.
+ */
+type MethodRouteOptions<
+  TReq extends ReqSchema = ReqSchema,
+  TResBody extends HandlerResponse = HandlerResponse,
+> = {
+  validation?: ValidationConfig<TReq, TResBody>;
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Union type for route handler or route options
  */
 type HandlerOrOptions<
   TEnv extends Env = Env,
@@ -638,10 +665,7 @@ type HandlerOrOptions<
 > =
   | RouteHandler<TEnv>
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>
-  | {
-      validation?: ValidationConfig<TReq, TResBody>;
-      openapi?: OpenAPIRouteOptions;
-    };
+  | MethodRouteOptions<TReq, TResBody>;
 
 export type {
   BinaryResult,
@@ -649,6 +673,7 @@ export type {
   CompiledRoute,
   CompressionOptions,
   CorsOptions,
+  DescribedRouteOptions,
   DynamicRoute,
   Env,
   ErrorConstructor,
@@ -672,6 +697,7 @@ export type {
   InferResSchema,
   IntersectAll,
   MergeEnv,
+  MethodRouteOptions,
   Middleware,
   MiddlewareOrHandler,
   NextFunction,
@@ -698,6 +724,7 @@ export type {
   V1Headers,
   ValidatedRequest,
   ValidatedResponse,
+  ValidatedRouteOptions,
   ValidationConfig,
   ValidationErrorDetail,
   ValidationResult,

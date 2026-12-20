@@ -2,7 +2,16 @@ import type { ZodType } from 'zod';
 import { ParseError } from '../errors.js';
 import { LambdaFunctionUrlSchema } from '../schemas/index.js';
 import type { ParsedResult } from '../types/index.js';
-import { envelopeDiscriminator } from './envelope.js';
+import { cacheBySchema, envelopeDiscriminator } from './envelope.js';
+
+/**
+ * Gets the Lambda function URL event schema with the user schema as its `body`, built once per user schema.
+ *
+ * @param schema - the user schema to parse the payload with
+ */
+const getExtendedSchema = cacheBySchema(<T>(schema: ZodType<T>) =>
+  LambdaFunctionUrlSchema.extend({ body: schema })
+);
 
 /**
  * Lambda function URL envelope to extract data within body key
@@ -15,9 +24,7 @@ export const LambdaFunctionUrlEnvelope = {
   [envelopeDiscriminator]: 'object' as const,
   parse<T>(data: unknown, schema: ZodType<T>): T {
     try {
-      return LambdaFunctionUrlSchema.extend({
-        body: schema,
-      }).parse(data).body;
+      return getExtendedSchema(schema).parse(data).body;
     } catch (error) {
       throw new ParseError('Failed to parse Lambda function URL body', {
         cause: error,
@@ -26,9 +33,7 @@ export const LambdaFunctionUrlEnvelope = {
   },
 
   safeParse<T>(data: unknown, schema: ZodType<T>): ParsedResult<unknown, T> {
-    const results = LambdaFunctionUrlSchema.extend({
-      body: schema,
-    }).safeParse(data);
+    const results = getExtendedSchema(schema).safeParse(data);
 
     if (!results.success) {
       return {

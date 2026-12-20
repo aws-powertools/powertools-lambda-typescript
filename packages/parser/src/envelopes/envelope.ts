@@ -8,6 +8,29 @@ import { ParseError } from '../errors.js';
 const envelopeDiscriminator = Symbol.for('returnType');
 
 /**
+ * Wraps a function that builds a schema around a user schema, so it runs once per user schema.
+ *
+ * Primitives can't be `WeakMap` keys, so they are never cached.
+ *
+ * @param build - the function that builds the schema around the user schema
+ */
+const cacheBySchema = <F extends (schema: ZodType) => object>(build: F): F => {
+  const cache = new WeakMap<ZodType, object>();
+  const getSchema = (schema: ZodType) => {
+    let built = cache.get(schema);
+    if (built === undefined) {
+      built = build(schema);
+      if (schema instanceof Object) {
+        cache.set(schema, built);
+      }
+    }
+    return built;
+  };
+  // Safe: each schema only ever gets back what `build` returned for it.
+  return getSchema as F;
+};
+
+/**
  * Prefixes the path of every issue in a `ZodError` with the location of the payload inside the event.
  *
  * Any other error, such as one thrown by a schema transform, is returned unchanged so it stays available as the cause.
@@ -51,4 +74,4 @@ const parseOrThrow = <T>(
   }
 };
 
-export { envelopeDiscriminator, parseOrThrow, prefixIssuePaths };
+export { cacheBySchema, envelopeDiscriminator, parseOrThrow, prefixIssuePaths };

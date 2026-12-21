@@ -239,8 +239,10 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
             owner: item[this.ownerAttr],
           });
         throw new IdempotencyItemAlreadyExistsError(
-          `Failed to put record for already existing idempotency key: ${record.idempotencyKey}${
-            this.sortKeyAttr ? ` and sort key: ${record.sortKey}` : ''
+          `Failed to put record for already existing idempotency key: ${
+            this.sortKeyAttr
+              ? `${this.staticPkValue} and sort key: ${record.idempotencyKey}`
+              : record.idempotencyKey
           }`,
           idempotencyRecord
         );

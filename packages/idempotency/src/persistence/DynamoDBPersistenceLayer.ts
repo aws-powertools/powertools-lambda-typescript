@@ -16,6 +16,7 @@ import {
   IdempotencyRecordStatus,
   PERSISTENCE_ATTRIBUTE_KEY_MAPPINGS,
 } from '../constants.js';
+import { copyResponse } from '../copyResponse.js';
 import {
   IdempotencyItemAlreadyExistsError,
   IdempotencyItemNotFoundError,
@@ -263,10 +264,11 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
       ':status': record.getStatus(),
     };
 
-    if (record.responseData !== undefined) {
+    const responseData = copyResponse(record.responseData);
+    if (responseData !== undefined) {
       updateExpressionFields.push('#response_data = :response_data');
       expressionAttributeNames['#response_data'] = this.dataAttr;
-      expressionAttributeValues[':response_data'] = record.responseData;
+      expressionAttributeValues[':response_data'] = responseData;
     }
 
     if (this.isPayloadValidationEnabled()) {

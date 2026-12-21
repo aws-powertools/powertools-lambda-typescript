@@ -46,13 +46,13 @@
     "@aws-sdk/util-dynamodb": "^3.996.10",
     "@aws/durable-execution-sdk-js": "^3.2.0",
     "@middy/core": "^4.7.0",
-    "@redis/client": "^6.3.1",
+    "@redis/client": "^6.4.0",
     "@valkey/valkey-glide": "^2.6.0",
     "aws-sdk-client-mock": "^4.1.0",
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "arktype": "^3.0.6",
+    "arktype": "^3.0.9",
     "valibot": "^1.6.0"
   }
 }

@@ -9,28 +9,27 @@ name: Auto-trigger Make Release on version bump PR merge
 #
 # SECURITY NOTE
 #
-# Uses `pull_request_target` so unrelated fork PRs can skip without workflow approval.
-# The workflow definition comes from the default branch. This event can grant the
-# job's write permissions even for fork events, so all job conditions below are required.
-# The job only dispatches a fixed workflow on `main`; it never checks out or executes
-# PR code.
+# Uses `push` on `main` rather than `pull_request_target`, which GitHub blocks by default on
+# public repositories. Only merges can push to `main`, so fork PRs can't trigger this
+# workflow, and the workflow definition always comes from `main`. The job never checks out
+# or executes PR code; it only dispatches a fixed workflow on `main`.
 #
-# `github.event.pull_request.user.login` is set by GitHub from the identity that actually
-# called the API to open the PR - it isn't spoofable via branch name, PR title, or body.
-# `ci-bump-*` PRs are opened by aws-powertools/actions' `create-pr` action using the
-# default `GITHUB_TOKEN`, so `.user.login` is always `github-actions[bot]` (confirmed
-# against real PR history - this is NOT the same as `aws-powertools-bot`, which is only
-# the git commit-author identity `create-pr` sets locally via `git config`, not what
-# GitHub exposes as the PR's author).
+# The job-level `if` matches the squash-merge commit title (the repo squash-merges using the
+# PR title, and `make-version.yml` always titles the PR `chore(ci): bump version to <version>`)
+# so unrelated merges show as skipped. A commit message can be written by anyone who can
+# push, so the first step resolves the PR that produced the commit and requires it to be a
+# merged, same-repo PR from a `ci-bump-` branch opened by `github-actions[bot]`.
 #
-# Combined with `head.repo.full_name == github.repository` (rejects forks explicitly)
-# and the merge and branch checks, only merged, same-repo, bot-authored PRs with the
-# expected prefix can reach the dispatch step. Bot authorship does not attest which
-# workflow created the PR. Unrelated closures on `main` still create skipped runs.
+# `.user.login` is set by GitHub from the identity that actually called the API to open the
+# PR - it isn't spoofable via branch name, PR title, or body. `ci-bump-*` PRs are opened by
+# aws-powertools/actions' `create-pr` action using the default `GITHUB_TOKEN`, so
+# `.user.login` is always `github-actions[bot]` (confirmed against real PR history - this is
+# NOT the same as `aws-powertools-bot`, which is only the git commit-author identity
+# `create-pr` sets locally via `git config`, not what GitHub exposes as the PR's author).
+# Bot authorship does not attest which workflow created the PR.
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions: {}
@@ -38,15 +37,32 @@ permissions: {}
 jobs:
   trigger-make-release:
     if: >
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == 'github-actions[bot]' &&
-      startsWith(github.event.pull_request.head.ref, 'ci-bump-')
+      startsWith(github.event.head_commit.message, 'chore(ci): bump version to ')
     runs-on: ubuntu-latest
     permissions:
+      contents: read
+      pull-requests: read
       actions: write
     steps:
+      - name: Verify commit comes from a version bump PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          matches=$(gh api "repos/$REPOSITORY/commits/$SHA/pulls" | jq --arg repo "$REPOSITORY" --arg sha "$SHA" '[.[] | select(
+            .merged_at != null and
+            .merge_commit_sha == $sha and
+            .base.ref == "main" and
+            .head.repo.full_name == $repo and
+            .user.login == "github-actions[bot]" and
+            (.head.ref | startswith("ci-bump-"))
+          )] | length')
+          if [[ "$matches" != "1" ]]; then
+            echo "Commit $SHA was not produced by merging a ci-bump-* PR opened by github-actions[bot]" >&2
+            exit 1
+          fi
       - name: Dispatch Make Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

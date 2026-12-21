@@ -200,6 +200,64 @@ describe('validate function', () => {
     expect(result).toEqual(payload);
   });
 
+  it('reuses an ajv instance that already holds the external schemas', () => {
+    // Prepare
+    const externalSchema = {
+      $id: 'http://example.com/schemas/name.json',
+      type: 'string',
+    };
+    const schema = {
+      type: 'object',
+      properties: {
+        name: { $ref: 'http://example.com/schemas/name.json' },
+      },
+      required: ['name'],
+    };
+    const ajvInstance = new Ajv();
+    validate({
+      payload: { name: 'John' },
+      schema,
+      externalRefs: [externalSchema],
+      ajv: ajvInstance,
+    });
+
+    // Act
+    const result = validate({
+      payload: { name: 'Jane' },
+      schema,
+      externalRefs: [externalSchema],
+      ajv: ajvInstance,
+    });
+
+    // Assess
+    expect(result).toEqual({ name: 'Jane' });
+  });
+
+  it.each([
+    { kind: 'object', externalRefs: { type: 'string' } },
+    { kind: 'boolean', externalRefs: true },
+  ])(
+    'adds a single $kind external schema without an id',
+    ({ externalRefs }) => {
+      // Prepare
+      const payload = { name: 'John' };
+      const schema = {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+      };
+
+      // Act
+      const result = validate({
+        payload,
+        schema,
+        externalRefs,
+      });
+
+      // Assess
+      expect(result).toEqual(payload);
+    }
+  );
+
   it('throws the correct error when schema compilation fails', () => {
     // Prepare
     const payload = { name: 'John' };

@@ -46,6 +46,10 @@
       "import": "./lib/esm/resources/TestNodejsFunction.js",
       "require": "./lib/cjs/resources/TestNodejsFunction.js"
     },
+    "./resources/web-function": {
+      "import": "./lib/esm/resources/TestWebFunction.js",
+      "require": "./lib/cjs/resources/TestWebFunction.js"
+    },
     "./resources/dynamodb": {
       "import": "./lib/esm/resources/TestDynamodbTable.js",
       "require": "./lib/cjs/resources/TestDynamodbTable.js"
@@ -80,6 +84,10 @@
       "resources/lambda": [
         "lib/cjs/resources/TestNodejsFunction.d.ts",
         "lib/esm/resources/TestNodejsFunction.d.ts"
+      ],
+      "resources/web-function": [
+        "lib/cjs/resources/TestWebFunction.d.ts",
+        "lib/esm/resources/TestWebFunction.d.ts"
       ],
       "resources/dynamodb": [
         "lib/cjs/resources/TestDynamodbTable.d.ts",

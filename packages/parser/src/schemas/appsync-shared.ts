@@ -16,7 +16,6 @@ const AppSyncCognitoIdentity = z.object({
   issuer: z.string(),
   username: z.string(),
   claims: z.record(z.string(), z.unknown()),
-  // Includes the addresses in the x-forwarded-for header, which AppSync doesn't verify
   sourceIp: z.array(z.string()),
   defaultAuthStrategy: z.string().nullable(),
   groups: z.array(z.string()).nullable(),

@@ -89,7 +89,6 @@ const AppSyncIdentity = z.union([
  */
 const AppSyncResolverSchema = z.object({
   arguments: z.record(z.string(), z.any()),
-  // Requests authorized with an API key send null
   identity: AppSyncIdentity.nullish(),
   source: z.record(z.string(), z.any()).nullable(),
   request: z.object({
@@ -105,7 +104,6 @@ const AppSyncResolverSchema = z.object({
   }),
   prev: z
     .object({
-      // Pipeline functions can return any JSON value, for example a list
       result: z.any(),
     })
     .nullable(),

@@ -2,7 +2,16 @@ import type { ZodType } from 'zod';
 import { ParseError } from '../errors.js';
 import { EventBridgeSchema } from '../schemas/index.js';
 import type { ParsedResult } from '../types/index.js';
-import { envelopeDiscriminator } from './envelope.js';
+import { cacheBySchema, envelopeDiscriminator } from './envelope.js';
+
+/**
+ * Gets the EventBridge event schema with the user schema as its `detail`, built once per user schema.
+ *
+ * @param schema - the user schema to parse the payload with
+ */
+const getExtendedSchema = cacheBySchema(<T>(schema: ZodType<T>) =>
+  EventBridgeSchema.extend({ detail: schema })
+);
 
 /**
  * Envelope for EventBridge schema that extracts and parses data from the `detail` key.
@@ -15,9 +24,7 @@ export const EventBridgeEnvelope = {
   [envelopeDiscriminator]: 'object' as const,
   parse<T>(data: unknown, schema: ZodType<T>): T {
     try {
-      return EventBridgeSchema.extend({
-        detail: schema,
-      }).parse(data).detail;
+      return getExtendedSchema(schema).parse(data).detail;
     } catch (error) {
       throw new ParseError('Failed to parse EventBridge envelope', {
         cause: error,
@@ -26,9 +33,7 @@ export const EventBridgeEnvelope = {
   },
 
   safeParse<T>(data: unknown, schema: ZodType<T>): ParsedResult<unknown, T> {
-    const parsedResult = EventBridgeSchema.extend({
-      detail: schema,
-    }).safeParse(data);
+    const parsedResult = getExtendedSchema(schema).safeParse(data);
     if (!parsedResult.success) {
       return {
         success: false,

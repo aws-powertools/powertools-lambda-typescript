@@ -222,6 +222,11 @@ We have also complex envelopes that parse the payload from a string, decode base
     Use envelopes if you want to extract only the inner part of an event payload and don't use the information from the Lambda event.
     Otherwise, extend built-in schema to parse the whole payload and use the metadata from the Lambda event.
 
+!!! tip "Define your schema outside the handler"
+    Some envelopes, such as `EventBridgeEnvelope`, combine your schema with a built-in one. This happens the first time you use your schema, and the result is reused for later events.
+
+    If you create your schema inside the handler, it is a new object on every invocation, so nothing can be reused and parsing is slower.
+
 ### Built-in envelopes
 
 Parser comes with the following built-in Zod envelopes:

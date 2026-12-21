@@ -3,7 +3,20 @@ import { ParseError } from '../errors.js';
 import { EventBridgeSchema } from '../schemas/eventbridge.js';
 import { EventBridgeWithMetadataRecordSchema } from '../schemas/eventbridge-with-metadata.js';
 import type { ParsedResult } from '../types/index.js';
-import { envelopeDiscriminator } from './envelope.js';
+import { cacheBySchema, envelopeDiscriminator } from './envelope.js';
+
+/**
+ * Gets the `WITH_METADATA` batch schema with the user schema as each record's `Data.detail`, built once per user schema.
+ *
+ * @param schema - the user schema to parse the payload with
+ */
+const getBatchSchema = cacheBySchema(<T>(schema: ZodType<T>) =>
+  EventBridgeWithMetadataRecordSchema.extend({
+    Data: EventBridgeSchema.extend({ detail: schema }),
+  })
+    .array()
+    .nonempty()
+);
 
 /**
  * Validates a WITH_METADATA batch and extracts each record's parsed `Data.detail`.
@@ -27,11 +40,7 @@ const EventBridgeWithMetadataEnvelope = {
    */
   parse<T>(data: unknown, schema: ZodType<T>): T[] {
     try {
-      return EventBridgeWithMetadataRecordSchema.extend({
-        Data: EventBridgeSchema.extend({ detail: schema }),
-      })
-        .array()
-        .nonempty()
+      return getBatchSchema(schema)
         .parse(data)
         .map((record) => record.Data.detail);
     } catch (error) {

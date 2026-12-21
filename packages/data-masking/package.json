@@ -139,6 +139,6 @@
   ],
   "devDependencies": {
     "@aws-crypto/client-node": "^5.0.2",
-    "fast-check": "^4.10.2"
+    "fast-check": "^4.11.0"
   }
 }

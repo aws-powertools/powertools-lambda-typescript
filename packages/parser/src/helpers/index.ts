@@ -4,13 +4,40 @@ import { decompressGzip } from '../decompress.js';
 
 const decoder = new TextDecoder();
 
-const decompress = (data: string, ctx: RefinementCtx): string | undefined => {
-  try {
-    const decompressed = decompressGzip(fromBase64(data, 'base64'), ctx);
+/**
+ * Checks whether the bytes start with the gzip magic number.
+ * https://www.rfc-editor.org/rfc/rfc1952.html#section-2.3.1
+ *
+ * @param bytes - the decoded payload
+ *
+ * @internal
+ */
+const isGzip = (bytes: Uint8Array): boolean =>
+  bytes[0] === 0x1f && bytes[1] === 0x8b;
 
-    return decompressed === undefined ? undefined : JSON.parse(decompressed);
+/**
+ * Turns the decoded payload into text, decompressing it first when it is gzip.
+ *
+ * Bytes that start with the gzip magic number but are not valid gzip are
+ * returned as plain text. Returns `undefined` when the decompressed data
+ * exceeds the size limit; the issue is already added to the context.
+ *
+ * @param bytes - the decoded payload
+ * @param ctx - the context of the schema being parsed
+ *
+ * @internal
+ */
+const decodeText = (
+  bytes: Uint8Array,
+  ctx: RefinementCtx
+): string | undefined => {
+  if (!isGzip(bytes)) {
+    return decoder.decode(bytes);
+  }
+  try {
+    return decompressGzip(bytes, ctx);
   } catch {
-    return data;
+    return decoder.decode(bytes);
   }
 };
 
@@ -106,16 +133,14 @@ const Base64Encoded = <T extends ZodType>(schema: T) =>
   z
     .base64()
     .transform((data, ctx) => {
-      const decompressed = decompress(data, ctx);
-      if (decompressed === undefined) {
+      const text = decodeText(fromBase64(data, 'base64'), ctx);
+      if (text === undefined) {
         return z.NEVER;
       }
-      const decoded = decoder.decode(fromBase64(data, 'base64'));
       try {
-        // If data was not compressed, try to parse it as JSON otherwise it must be string
-        return decompressed === data ? JSON.parse(decoded) : decompressed;
+        return JSON.parse(text);
       } catch {
-        return decoded;
+        return text;
       }
     })
     .pipe(schema);

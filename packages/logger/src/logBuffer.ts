@@ -114,7 +114,7 @@ export class CircularMap<V> extends Map<string, SizedSet<V>> {
 
     if (
       buffer.currentBytesSize !== 0 &&
-      buffer.currentBytesSize + item.byteSize >= this.#maxBytesSize
+      buffer.currentBytesSize + item.byteSize > this.#maxBytesSize
     ) {
       this.#deleteFromBufferUntilSizeIsLessThanMax(buffer, item);
 
@@ -140,7 +140,7 @@ export class CircularMap<V> extends Map<string, SizedSet<V>> {
   ) {
     while (
       buffer.size !== 0 &&
-      buffer.currentBytesSize + item.byteSize >= this.#maxBytesSize
+      buffer.currentBytesSize + item.byteSize > this.#maxBytesSize
     ) {
       buffer.shift();
       buffer.hasEvictedLog = true;

@@ -20,6 +20,7 @@ const SesReceipt = z.object({
     type: z.enum(['Lambda']),
     invocationType: z.enum(['Event', 'RequestResponse']).optional(),
     functionArn: z.string(),
+    topicArn: z.string().optional(),
   }),
 });
 

@@ -100,6 +100,34 @@ describe('SQS FIFO Processors', () => {
         expect(processor.errors[1]).toBeInstanceOf(SqsFifoShortCircuitError);
       });
 
+      it('returns a result for every record when processing stops at the first failure', async () => {
+        // Prepare
+        const firstRecord = sqsRecordFactory('success');
+        const secondRecord = sqsRecordFactory('fail');
+        const thirdRecord = sqsRecordFactory('success');
+        const fourthRecord = sqsRecordFactory('success');
+        const processor = new processorClass();
+        processor.register(
+          [firstRecord, secondRecord, thirdRecord, fourthRecord],
+          sqsRecordHandler
+        );
+
+        // Act
+        const results = isAsync
+          ? await processor.process()
+          : processor.processSync();
+
+        // Assess
+        expect(results).toStrictEqual([
+          ['success', firstRecord.body, firstRecord],
+          ['fail', expect.any(String), secondRecord],
+          ['fail', processor.errors[1].message, thirdRecord],
+          ['fail', processor.errors[2].message, fourthRecord],
+        ]);
+        expect(processor.errors[1]).toBeInstanceOf(SqsFifoShortCircuitError);
+        expect(processor.errors[2]).toBeInstanceOf(SqsFifoShortCircuitError);
+      });
+
       it('continues processing and moves to the next group when `skipGroupOnError` is true', async () => {
         // Prepare
         const firstRecord = sqsRecordFactory('fail', '1');

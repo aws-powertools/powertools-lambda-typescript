@@ -131,7 +131,7 @@ describe('CircularMap', () => {
     const smallEntry = '12345';
 
     const entryByteSize = Buffer.byteLength(smallEntry);
-    const entriesCount = Math.ceil(options.maxBytesSize / entryByteSize);
+    const entriesCount = Math.ceil(options.maxBytesSize / entryByteSize) + 1;
 
     // Act
     for (let i = 0; i < entriesCount; i++) {
@@ -140,9 +140,43 @@ describe('CircularMap', () => {
 
     // Assess
     expect(options.onBufferOverflow).toHaveBeenCalledTimes(1);
-    expect(circularMap.get('trace-1')?.currentBytesSize).toBeLessThan(
+    expect(circularMap.get('trace-1')?.currentBytesSize).toBe(
       options.maxBytesSize
     );
+  });
+
+  it('keeps all items when they add up to exactly maxBytesSize', () => {
+    // Prepare
+    const onBufferOverflow = vi.fn();
+    const circularMap = new CircularMap<string>({
+      maxBytesSize: 10,
+      onBufferOverflow,
+    });
+
+    // Act
+    circularMap.setItem('trace-1', 'aaaa', 1);
+    circularMap.setItem('trace-1', 'bbbbbb', 1);
+
+    // Assess
+    expect(circularMap.get('trace-1')?.size).toBe(2);
+    expect(circularMap.get('trace-1')?.currentBytesSize).toBe(10);
+    expect(onBufferOverflow).not.toHaveBeenCalled();
+  });
+
+  it('evicts only what is needed to fit a new item exactly', () => {
+    // Prepare
+    const circularMap = new CircularMap<string>({ maxBytesSize: 10 });
+    circularMap.setItem('trace-1', 'aaaa', 1);
+    circularMap.setItem('trace-1', 'bbbbbb', 1);
+
+    // Act
+    circularMap.setItem('trace-1', 'cccc', 1);
+
+    // Assess
+    const values = [...(circularMap.get('trace-1') ?? [])].map(
+      (item) => item.value
+    );
+    expect(values).toEqual(['bbbbbb', 'cccc']);
   });
 
   it('stores item in buffer when item size is equal to maxBytesSize', () => {

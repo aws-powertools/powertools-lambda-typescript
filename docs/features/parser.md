@@ -60,7 +60,10 @@ When using the decorator or middleware, you can specify a schema to parse the ev
 | **APIGatewayRequestAuthorizerEventSchema**      | Lambda Event Source payload for Amazon API Gateway Request Authorizer                                                 |
 | **APIGatewayTokenAuthorizerEventSchema**        | Lambda Event Source payload for Amazon API Gateway Token Authorizer                                                   |
 | **APIGatewayProxyEventV2Schema**                | Lambda Event Source payload for Amazon API Gateway v2 payload                                                         |
-| **APIGatewayProxyWebsocketEventSchema**         | Lambda Event Source payload for Amazon API Gateway WebSocket events                                                   |
+| **APIGatewayProxyWebsocketEventSchema**         | Deprecated, use the three WebSocket schemas below. Will be removed in the next major version                          |
+| **APIGatewayWebSocketConnectEventSchema**       | Lambda Event Source payload for the Amazon API Gateway WebSocket `$connect` route                                     |
+| **APIGatewayWebSocketMessageEventSchema**       | Lambda Event Source payload for Amazon API Gateway WebSocket messages on custom routes and the `$default` route       |
+| **APIGatewayWebSocketDisconnectEventSchema**    | Lambda Event Source payload for the Amazon API Gateway WebSocket `$disconnect` route                                  |
 | **APIGatewayRequestAuthorizerEventV2Schema**    | Lambda Event Source payload for Amazon API Gateway v2 Authorizer                                                      |
 | **AppSyncResolverSchema**                       | Lambda Event Source payload for AWS AppSync GraphQL API resolver                                                      |
 | **AppSyncBatchResolverSchema**                  | Lambda Event Source payload for AWS AppSync GraphQL API batch resolver                                                |
@@ -218,6 +221,11 @@ We have also complex envelopes that parse the payload from a string, decode base
 !!! tip "Envelopes vs schema extension"
     Use envelopes if you want to extract only the inner part of an event payload and don't use the information from the Lambda event.
     Otherwise, extend built-in schema to parse the whole payload and use the metadata from the Lambda event.
+
+!!! tip "Define your schema outside the handler"
+    Some envelopes, such as `EventBridgeEnvelope`, combine your schema with a built-in one. This happens the first time you use your schema, and the result is reused for later events.
+
+    If you create your schema inside the handler, it is a new object on every invocation, so nothing can be reused and parsing is slower.
 
 ### Built-in envelopes
 

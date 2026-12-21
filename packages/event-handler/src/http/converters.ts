@@ -19,6 +19,7 @@ import type {
   ResponseType,
   ResponseTypeMap,
   V1Headers,
+  WebRequestEvent,
   WebResponseToProxyResultOptions,
 } from '../types/http.js';
 import {
@@ -111,11 +112,11 @@ const createBody = (
  */
 const createHeaders = (classified: ClassifiedEvent): Headers => {
   const headers = new Headers();
-  for (const [name, value] of Object.entries(classified.event.headers ?? {})) {
-    if (value !== undefined) headers.set(name, value);
-  }
 
   if (classified.responseType === 'ApiGatewayV2') {
+    for (const [name, value] of Object.entries(classified.event.headers)) {
+      if (value !== undefined) headers.set(name, value);
+    }
     const { cookies } = classified.event;
     if (Array.isArray(cookies)) {
       headers.set('Cookie', cookies.join('; '));
@@ -123,14 +124,23 @@ const createHeaders = (classified: ClassifiedEvent): Headers => {
     return headers;
   }
 
-  for (const [name, values] of Object.entries(
-    classified.event.multiValueHeaders ?? {}
-  )) {
+  const multiValueHeaders = classified.event.multiValueHeaders ?? {};
+  const multiValueHeaderNames = new Set<string>();
+  for (const [name, values] of Object.entries(multiValueHeaders)) {
+    if (Array.isArray(values) && values.length > 0) {
+      multiValueHeaderNames.add(name.toLowerCase());
+    }
+  }
+
+  for (const [name, value] of Object.entries(classified.event.headers ?? {})) {
+    if (value !== undefined && !multiValueHeaderNames.has(name.toLowerCase())) {
+      headers.set(name, value);
+    }
+  }
+
+  for (const [name, values] of Object.entries(multiValueHeaders)) {
     for (const value of values ?? []) {
-      const headerValue = headers.get(name);
-      if (!headerValue?.includes(value)) {
-        headers.append(name, value);
-      }
+      headers.append(name, value);
     }
   }
 
@@ -260,6 +270,39 @@ const getSetCookies = (webHeaders: Headers): string[] =>
   webHeaders
     .getSetCookie()
     .flatMap((value) => value.split(SET_COOKIE_SEPARATOR_REGEX));
+
+/**
+ * Builds the event-shaped view of a Web Request exposed as `reqCtx.event`
+ * when a request is routed with {@link Router.resolveRequest | `resolveRequest()`}.
+ *
+ * Repeated query string parameters are joined with `,`, like in API Gateway
+ * HTTP API events.
+ *
+ * @param req - The Web Request
+ * @internal
+ */
+const webRequestToEvent = (req: Request): WebRequestEvent => {
+  const headers: Record<string, string> = {};
+  for (const [name, value] of req.headers) {
+    headers[name] = value;
+  }
+
+  let queryStringParameters: Record<string, string> | undefined;
+  for (const [name, value] of new URL(req.url).searchParams) {
+    queryStringParameters ??= {};
+    queryStringParameters[name] = Object.hasOwn(queryStringParameters, name)
+      ? `${queryStringParameters[name]},${value}`
+      : value;
+  }
+
+  return {
+    headers,
+    queryStringParameters,
+    body: undefined,
+    isBase64Encoded: false,
+    requestContext: {},
+  };
+};
 
 /**
  * Converts Web API Headers to API Gateway V1 headers format.
@@ -683,5 +726,6 @@ export {
   handlerResultToWebResponse,
   proxyEventToWebRequest,
   webHeadersToApiGatewayHeaders,
+  webRequestToEvent,
   webResponseToProxyResult,
 };

@@ -1048,5 +1048,21 @@ describe('Class: Router - OpenAPI', () => {
       // Assess
       expect(result.body).toContain(`"servers":[{"url":"${url}"}]`);
     });
+
+    it('sets the server URL for a Web Request', async () => {
+      // Prepare
+      const app = new Router();
+      app.enableSwagger();
+
+      // Act
+      const response = await app.resolveRequest(
+        new Request('https://example.com/swagger?format=json'),
+        context
+      );
+
+      // Assess
+      expect(response.status).toBe(HttpStatusCodes.OK);
+      expect(await response.json()).toMatchObject({ servers: [{ url: '/' }] });
+    });
   });
 });

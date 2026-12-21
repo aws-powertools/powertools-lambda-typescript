@@ -435,7 +435,10 @@ class OpenAPISchemaGenerator {
  * @internal
  */
 const getBasePath = (reqCtx: RequestContext): string => {
-  if (reqCtx.responseType === 'ALB') return '';
+  // ALB events and Web Requests carry no stage
+  if (reqCtx.responseType === 'ALB' || reqCtx.responseType === 'WebFunction') {
+    return '';
+  }
   const { stage } = reqCtx.event.requestContext;
   const path =
     reqCtx.responseType === 'ApiGatewayV1'

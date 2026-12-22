@@ -101,7 +101,7 @@ const isTruthy = (value: unknown): boolean => {
     return value !== '';
   }
   if (isNumber(value)) {
-    return value !== 0;
+    return value !== 0 && !Number.isNaN(value);
   }
   if (typeof value === 'boolean') {
     return value;
@@ -237,6 +237,8 @@ const getType = (value: unknown): string => {
  * Compare two arrays for strict equality.
  *
  * This function compares each element in the arrays at the same position.
+ * An index must either hold a value in both arrays or be empty in both, so a
+ * sparse slot never matches an element explicitly set to `undefined`.
  *
  * @example
  * ```typescript
@@ -259,7 +261,16 @@ const areArraysEqual = (left: unknown[], right: unknown[]): boolean => {
     return false;
   }
 
-  return left.every((value, i) => isStrictEqual(value, right[i]));
+  for (const index of left.keys()) {
+    if (Object.hasOwn(left, index) !== Object.hasOwn(right, index)) {
+      return false;
+    }
+    if (!isStrictEqual(left[index], right[index])) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 /**

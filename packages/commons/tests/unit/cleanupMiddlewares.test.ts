@@ -69,4 +69,42 @@ describe('Function: cleanupMiddlewares', () => {
     // Act & Assess
     await expect(cleanupMiddlewares(mockRequest)).resolves.toBeUndefined();
   });
+  it('calls the remaining cleanup functions when one of them rejects', async () => {
+    // Prepare
+    const mockCleanupFunction1 = vi.fn().mockRejectedValue(new Error('tracer'));
+    const mockCleanupFunction2 = vi.fn();
+    const mockRequest = {
+      event: {},
+      context: context,
+      response: null,
+      error: null,
+      internal: {
+        [TRACER_KEY]: mockCleanupFunction1,
+        [LOGGER_KEY]: mockCleanupFunction2,
+      },
+    };
+
+    // Act
+    await expect(cleanupMiddlewares(mockRequest)).rejects.toThrow('tracer');
+
+    // Assess
+    expect(mockCleanupFunction2).toHaveBeenCalledWith(mockRequest);
+  });
+  it('rejects with the first error when several cleanup functions reject', async () => {
+    // Prepare
+    const firstError = new Error('tracer');
+    const mockRequest = {
+      event: {},
+      context: context,
+      response: null,
+      error: null,
+      internal: {
+        [TRACER_KEY]: vi.fn().mockRejectedValue(firstError),
+        [LOGGER_KEY]: vi.fn().mockRejectedValue(new Error('logger')),
+      },
+    };
+
+    // Act & Assess
+    await expect(cleanupMiddlewares(mockRequest)).rejects.toBe(firstError);
+  });
 });

@@ -214,7 +214,6 @@ const validate = <T = unknown>(params: ValidateParams): T => {
   const validateFn = getValidateFunction(params);
 
   const trimmedEnvelope = envelope?.trim();
-  // Envelopes only apply to JSON payloads, such as Lambda events.
   const dataToValidate = trimmedEnvelope
     ? extractDataFromEnvelope(
         payload as Record<string, unknown>,

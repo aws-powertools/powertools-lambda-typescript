@@ -132,7 +132,9 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
     const item = unmarshall(result.Item);
 
     return new IdempotencyRecord({
-      idempotencyKey: item[this.keyAttr],
+      idempotencyKey: this.sortKeyAttr
+        ? item[this.sortKeyAttr]
+        : item[this.keyAttr],
       sortKey: this.sortKeyAttr && item[this.sortKeyAttr],
       status: item[this.statusAttr],
       expiryTimestamp: item[this.expiryAttr],
@@ -229,7 +231,9 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
         const idempotencyRecord =
           item &&
           new IdempotencyRecord({
-            idempotencyKey: item[this.keyAttr],
+            idempotencyKey: this.sortKeyAttr
+              ? item[this.sortKeyAttr]
+              : item[this.keyAttr],
             sortKey: this.sortKeyAttr && item[this.sortKeyAttr],
             status: item[this.statusAttr],
             expiryTimestamp: item[this.expiryAttr],

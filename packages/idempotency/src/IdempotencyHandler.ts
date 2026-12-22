@@ -155,7 +155,8 @@ export class IdempotencyHandler<Func extends AnyFunction> {
       }
       throw new IdempotencyAlreadyInProgressError(
         `There is already an execution in progress with idempotency key: ${idempotencyRecord.idempotencyKey}${
-          idempotencyRecord.sortKey
+          idempotencyRecord.sortKey &&
+          idempotencyRecord.sortKey !== idempotencyRecord.idempotencyKey
             ? ` and sort key: ${idempotencyRecord.sortKey}`
             : ''
         }`
@@ -514,9 +515,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
           // it from the persistence layer. In doing so, we also call the processExistingRecord
           // method to validate the record and cache it in memory.
           this.#applyKeyPrefix();
-          idempotencyRecord = await this.#persistenceStore.getRecord(
-            this.#functionPayloadToBeHashed
-          );
+          idempotencyRecord = await this.#getExistingRecord();
         } else {
           // If the error includes the existing record, we can use it to validate
           // the record being processed and cache it in memory.
@@ -526,7 +525,10 @@ export class IdempotencyHandler<Func extends AnyFunction> {
           );
         }
 
-        if (this.#isOwnInProgressRecord(idempotencyRecord, isReplay)) {
+        if (
+          idempotencyRecord === undefined ||
+          this.#isOwnInProgressRecord(idempotencyRecord, isReplay)
+        ) {
           return returnValue;
         }
 
@@ -540,6 +542,33 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         'Failed to save in progress record to idempotency store',
         { cause: error }
       );
+    }
+  };
+
+  /**
+   * Read the record that made the save of the in progress record fail.
+   *
+   * A record deleted between the save and the read leaves the two calls with
+   * inconsistent results, which the retry of the caller resolves, rather than with
+   * an error about a record that no longer exists.
+   */
+  readonly #getExistingRecord = async (): Promise<
+    IdempotencyRecord | undefined
+  > => {
+    try {
+      return await this.#persistenceStore.getRecord(
+        this.#functionPayloadToBeHashed
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.name === 'IdempotencyItemNotFoundError'
+      ) {
+        throw new IdempotencyInconsistentStateError(
+          'An existing idempotency record was deleted before we could fetch it.'
+        );
+      }
+      throw error;
     }
   };
 

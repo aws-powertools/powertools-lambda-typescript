@@ -263,6 +263,18 @@ class InvalidHttpMethodError extends Error {
 }
 
 /**
+ * Signals that a route was registered with a string path that doesn't start with `/`.
+ *
+ * Request paths always start with `/`, so such a route could never match a request.
+ */
+class InvalidRoutePathError extends Error {
+  constructor(public readonly path: string) {
+    super(`Route path "${path}" must start with "/"`);
+    this.name = 'InvalidRoutePathError';
+  }
+}
+
+/**
  * Signals that {@link Router.getOpenAPIDocument | `getOpenAPIDocument()`} was called on a router created
  * without an `openAPIDocumentFn`.
  */
@@ -314,6 +326,7 @@ export {
   InternalServerError,
   InvalidEventError,
   InvalidHttpMethodError,
+  InvalidRoutePathError,
   MethodNotAllowedError,
   NotFoundError,
   normalizeIssuePath,

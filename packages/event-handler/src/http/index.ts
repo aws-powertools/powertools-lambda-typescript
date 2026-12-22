@@ -6,6 +6,7 @@ export {
 } from './converters.js';
 export {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   HttpError,
   InternalServerError,
@@ -23,6 +24,7 @@ export {
   RouteMatchingError,
   ServiceUnavailableError,
   UnauthorizedError,
+  UnprocessableContentError,
 } from './errors.js';
 export { Router } from './Router.js';
 export {

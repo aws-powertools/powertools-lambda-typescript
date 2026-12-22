@@ -22,8 +22,3 @@ export const WEB_FUNCTION_NAME_SUFFIX = 'WebFunction';
  * Stack output key for the Web Function endpoint URL
  */
 export const STACK_OUTPUT_WEB_FUNCTION_URL = `${WEB_FUNCTION_NAME_SUFFIX}Url`;
-
-/**
- * Stack output key for the Web Function log group name
- */
-export const STACK_OUTPUT_WEB_FUNCTION_LOG_GROUP = `${WEB_FUNCTION_NAME_SUFFIX}LogGroup`;

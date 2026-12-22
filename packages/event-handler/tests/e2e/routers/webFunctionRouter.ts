@@ -1,15 +1,38 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { InvokeStore } from '@aws/lambda-invoke-store';
+import type { JSONObject } from '@aws-lambda-powertools/commons/types';
 import { Router } from '@aws-lambda-powertools/event-handler/http';
 import { metrics as metricsMiddleware } from '@aws-lambda-powertools/event-handler/http/middleware/metrics';
+import type { Middleware } from '@aws-lambda-powertools/event-handler/types';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { Metrics } from '@aws-lambda-powertools/metrics';
+import { captureJsonStdout } from '@aws-lambda-powertools/testing-utils/utils/handler';
 
 const logger = new Logger({ serviceName: 'web-function-e2e' });
 const metrics = new Metrics({
   namespace: 'PowertoolsE2E',
   serviceName: 'web-function-e2e',
 });
+
+const capturedStdout = captureJsonStdout<JSONObject>();
+
+/**
+ * Adds the EMF blobs that Metrics wrote for the request to the response.
+ *
+ * Registered before the metrics middleware, so it runs after that middleware
+ * has published the metrics.
+ */
+const returnEmfBlobs: Middleware = async ({ reqCtx, next }) => {
+  await next();
+  const webRequestId = reqCtx.req.headers.get('lambda-web-request-id');
+
+  return {
+    ...((await reqCtx.res.json()) as JSONObject),
+    emfBlobs: capturedStdout.filter(
+      (blob) => blob.webRequestId === webRequestId
+    ),
+  };
+};
 
 const webFunctionRouter = new Router();
 
@@ -52,10 +75,14 @@ webFunctionRouter.get('/isolation/:id', async ({ params, context }) => {
   }
 });
 
-webFunctionRouter.get('/metrics', [metricsMiddleware(metrics)], ({ req }) => ({
-  webRequestId: req.headers.get('lambda-web-request-id'),
-  xForwardedFor: req.headers.get('x-forwarded-for'),
-}));
+webFunctionRouter.get(
+  '/metrics',
+  [returnEmfBlobs, metricsMiddleware(metrics)],
+  ({ req }) => ({
+    webRequestId: req.headers.get('lambda-web-request-id'),
+    xForwardedFor: req.headers.get('x-forwarded-for'),
+  })
+);
 
 webFunctionRouter.get('/stream', () => {
   let sent = 0;

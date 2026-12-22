@@ -7,14 +7,9 @@ import {
   TestStack,
 } from '@aws-lambda-powertools/testing-utils';
 import { TestWebFunction } from '@aws-lambda-powertools/testing-utils/resources/web-function';
-import {
-  CloudWatchLogsClient,
-  FilterLogEventsCommand,
-} from '@aws-sdk/client-cloudwatch-logs';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   RESOURCE_NAME_PREFIX,
-  STACK_OUTPUT_WEB_FUNCTION_LOG_GROUP,
   STACK_OUTPUT_WEB_FUNCTION_URL,
   WEB_FUNCTION_NAME_SUFFIX,
 } from './constants.js';
@@ -23,39 +18,6 @@ const lambdaFunctionCodeFilePath = join(
   __dirname,
   'webFunction.test.FunctionCode.ts'
 );
-
-/**
- * Finds the EMF blob that the Metrics middleware emitted for a request.
- *
- * Logs reach CloudWatch a few seconds after the request, so this polls until
- * the blob shows up.
- *
- * @param logGroupName - The log group of the Web Function
- * @param webRequestId - The `lambda-web-request-id` of the request
- */
-const findEmfBlob = async (
-  logGroupName: string,
-  webRequestId: string
-): Promise<Record<string, unknown>> => {
-  const client = new CloudWatchLogsClient({});
-  return await vi.waitFor(
-    async () => {
-      const { events = [] } = await client.send(
-        new FilterLogEventsCommand({
-          logGroupName,
-          filterPattern: `"${webRequestId}"`,
-          startTime: Date.now() - 15 * 60 * 1000,
-        })
-      );
-      for (const { message = '' } of events) {
-        const blob = JSON.parse(message) as Record<string, unknown>;
-        if (blob._aws !== undefined) return blob;
-      }
-      throw new Error(`No EMF blob logged for ${webRequestId}`);
-    },
-    { timeout: 120_000, interval: 5_000 }
-  );
-};
 
 /**
  * End-to-end tests for the HTTP event handler on Lambda Web Functions
@@ -79,7 +41,6 @@ describe.skipIf(
   });
 
   let baseUrl: string;
-  let logGroupName: string;
 
   beforeAll(async () => {
     // Prepare
@@ -96,10 +57,6 @@ describe.skipIf(
     baseUrl = testStack.findAndGetStackOutputValue(
       STACK_OUTPUT_WEB_FUNCTION_URL
     );
-    logGroupName = testStack.findAndGetStackOutputValue(
-      STACK_OUTPUT_WEB_FUNCTION_LOG_GROUP
-    );
-
     console.log(`Deployed Web Function URL: ${baseUrl}`);
   }, 900_000);
 
@@ -537,17 +494,18 @@ describe.skipIf(
       const response = await fetch(`${baseUrl}/web-function/metrics`, {
         headers: { 'X-Forwarded-For': spoofedIp },
       });
-      const { webRequestId, xForwardedFor } = (await response.json()) as {
-        webRequestId: string;
-        xForwardedFor: string;
-      };
-      const blob = await findEmfBlob(logGroupName, webRequestId);
+      const { webRequestId, xForwardedFor, emfBlobs } =
+        (await response.json()) as {
+          webRequestId: string;
+          xForwardedFor: string;
+          emfBlobs: Record<string, unknown>[];
+        };
 
       // Assess
       expect(response.status).toBe(200);
       const clientIp = xForwardedFor.split(',').at(-1)?.trim();
       expect(clientIp).not.toBe(spoofedIp);
-      expect(blob).toEqual(
+      expect(emfBlobs).toEqual([
         expect.objectContaining({
           webRequestId,
           ipAddress: clientIp,
@@ -555,9 +513,9 @@ describe.skipIf(
           path: '/web-function/metrics',
           statusCode: '200',
           route: 'GET /web-function/metrics',
-        })
-      );
-    }, 150_000);
+        }),
+      ]);
+    });
   });
 
   afterAll(async () => {

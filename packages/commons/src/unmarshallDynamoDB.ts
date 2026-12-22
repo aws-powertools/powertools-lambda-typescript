@@ -19,12 +19,11 @@ const typeHandlers: Record<string, (value: any) => unknown> = {
   NS: (value) => new Set((value as Array<string>).map(convertNumber)),
   L: (value) => (value as Array<AttributeValue>).map(convertAttributeValue),
   M: (value) =>
-    Object.entries(value).reduce(
-      (acc, [key, value]) => {
-        acc[key] = convertAttributeValue(value as AttributeValue);
-        return acc;
-      },
-      {} as Record<string, unknown>
+    Object.fromEntries(
+      Object.entries(value).map(([key, attributeValue]) => [
+        key,
+        convertAttributeValue(attributeValue as AttributeValue),
+      ])
     ),
 };
 

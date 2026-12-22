@@ -243,4 +243,36 @@ describe('Function: unmarshallDynamoDB', () => {
       UnmarshallDynamoDBAttributeError
     );
   });
+
+  it('unmarshalls a top-level attribute named __proto__ as an own property', () => {
+    // Prepare
+    const value = Object.fromEntries([['__proto__', { S: 'test string' }]]);
+
+    // Act
+    const result = unmarshallDynamoDB(value);
+
+    // Assess
+    expect(Object.hasOwn(result as object, '__proto__')).toBe(true);
+    expect(result).toStrictEqual(
+      Object.fromEntries([['__proto__', 'test string']])
+    );
+  });
+
+  it('unmarshalls an attribute named __proto__ inside a map as an own property', () => {
+    // Prepare
+    const value = {
+      Message: {
+        M: Object.fromEntries([
+          ['__proto__', { M: { nested: { S: 'test' } } }],
+        ]),
+      },
+    };
+
+    // Act
+    const result = unmarshallDynamoDB(value) as { Message: object };
+
+    // Assess
+    expect(Object.hasOwn(result.Message, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(result.Message)).toBe(Object.prototype);
+  });
 });

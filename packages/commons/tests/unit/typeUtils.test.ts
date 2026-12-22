@@ -58,7 +58,7 @@ describe('Functions: typeUtils', () => {
       }
     );
 
-    it.each(['', 0, false, [], {}, Symbol])(
+    it.each(['', 0, false, [], {}, Symbol, Number.NaN])(
       'returns false when the passed value is falsy',
       (testValue) => {
         // Prepare
@@ -379,5 +379,32 @@ describe('Functions: typeUtils', () => {
         expect(result).toBe(false);
       }
     );
+
+    it('returns false when only one of the passed arrays has an empty slot', () => {
+      // Prepare
+      const value1 = Array.from({ length: 1 });
+      delete value1[0];
+      const value2 = [undefined];
+
+      // Act
+      const result = isStrictEqual(value1, value2);
+
+      // Assess
+      expect(result).toBe(false);
+    });
+
+    it('returns true when the passed arrays have empty slots at the same indexes', () => {
+      // Prepare
+      const value1 = Array.from({ length: 2 });
+      delete value1[0];
+      const value2 = Array.from({ length: 2 });
+      delete value2[0];
+
+      // Act
+      const result = isStrictEqual(value1, value2);
+
+      // Assess
+      expect(result).toBe(true);
+    });
   });
 });

@@ -74,7 +74,8 @@
     "*.md": "markdownlint-cli2 --fix"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "npm": ">=11.0.0"
   },
   "allowScripts": {
     "esbuild": true,

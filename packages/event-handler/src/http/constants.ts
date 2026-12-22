@@ -212,8 +212,70 @@ const HttpStatusText: Record<number, string> = {
   511: 'Network Authentication Required',
 };
 
+/**
+ * Defines the default values used to generate the OpenAPI document.
+ */
+const OPENAPI_DEFAULTS = {
+  TITLE: 'Powertools for AWS Lambda (TypeScript) API',
+  VERSION: '1.0.0',
+  OPENAPI_VERSION: '3.1.0',
+  CONTENT_TYPE: 'application/json',
+  RESPONSE_DESCRIPTION: 'Successful Response',
+  VALIDATION_ERROR_DESCRIPTION: 'Validation Error',
+  SERVER_URL: '/',
+  JSON_SCHEMA_TARGET: 'draft-2020-12',
+} as const;
+
+/**
+ * Prefixes the references to the reusable schemas of an OpenAPI document.
+ */
+const COMPONENTS_REF_PREFIX = '#/components/schemas/';
+
+/**
+ * Matches the prefix of a reference to a definition nested in a JSON Schema.
+ */
+const LOCAL_DEFINITIONS_REF_REGEX = /^#\/(\$defs|definitions)\//;
+
+/**
+ * Names the reusable schema that describes a request validation error.
+ */
+const REQUEST_VALIDATION_ERROR_COMPONENT = 'RequestValidationError';
+
+/**
+ * Describes, as JSON Schema, the body returned for a {@link RequestValidationError | `RequestValidationError`}.
+ */
+const REQUEST_VALIDATION_ERROR_SCHEMA = {
+  type: 'object',
+  properties: {
+    statusCode: { type: 'integer' },
+    error: { type: 'string' },
+    message: { type: 'string' },
+    details: {
+      type: 'object',
+      properties: {
+        issues: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              message: { type: 'string' },
+              path: {
+                type: 'array',
+                items: { anyOf: [{ type: 'string' }, { type: 'integer' }] },
+              },
+            },
+            required: ['message'],
+          },
+        },
+      },
+    },
+  },
+  required: ['statusCode', 'error', 'message'],
+} as const;
+
 export {
   CACHE_CONTROL_NO_TRANSFORM_REGEX,
+  COMPONENTS_REF_PREFIX,
   COMPRESSION_ENCODING_TYPES,
   DECIMAL_QVALUE_REGEX,
   DEFAULT_COMPRESSION_RESPONSE_THRESHOLD,
@@ -221,8 +283,12 @@ export {
   HttpStatusCodes,
   HttpStatusText,
   HttpVerbs,
+  LOCAL_DEFINITIONS_REF_REGEX,
   MULTI_VALUE_HEADERS_ALLOWLIST,
+  OPENAPI_DEFAULTS,
   PARAM_PATTERN,
+  REQUEST_VALIDATION_ERROR_COMPONENT,
+  REQUEST_VALIDATION_ERROR_SCHEMA,
   SAFE_CHARS,
   SET_COOKIE_SEPARATOR_REGEX,
   UNSAFE_CHARS,

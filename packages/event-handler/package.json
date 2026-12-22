@@ -120,6 +120,16 @@
         "types": "./lib/esm/http/middleware/metrics.d.ts",
         "default": "./lib/esm/http/middleware/metrics.js"
       }
+    },
+    "./http/openapi": {
+      "require": {
+        "types": "./lib/cjs/http/openapi.d.ts",
+        "default": "./lib/cjs/http/openapi.js"
+      },
+      "import": {
+        "types": "./lib/esm/http/openapi.d.ts",
+        "default": "./lib/esm/http/openapi.js"
+      }
     }
   },
   "typesVersions": {
@@ -155,6 +165,10 @@
       "http/middleware/metrics": [
         "./lib/cjs/http/middleware/metrics.d.ts",
         "./lib/esm/http/middleware/metrics.d.ts"
+      ],
+      "http/openapi": [
+        "./lib/cjs/http/openapi.d.ts",
+        "./lib/esm/http/openapi.d.ts"
       ]
     }
   },
@@ -174,7 +188,7 @@
   "peerDependencies": {
     "@aws-lambda-powertools/tracer": ">=2.37.0",
     "@aws-lambda-powertools/metrics": ">=2.37.0",
-    "@standard-schema/spec": "^1.0.0"
+    "@standard-schema/spec": "^1.1.0"
   },
   "peerDependenciesMeta": {
     "@aws-lambda-powertools/tracer": {

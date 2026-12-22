@@ -94,6 +94,22 @@ describe('Functions: envUtils', () => {
       expect(result).toBe(456);
     });
 
+    it.each([
+      { case: 'empty', value: '' },
+      { case: 'whitespace-only', value: '   ' },
+    ])(
+      'throws an error if the environment variable is $case, even with a default value',
+      ({ value }) => {
+        // Prepare
+        vi.stubEnv('TEST_ENV', value);
+
+        // Act & Assess
+        expect(() =>
+          getNumberFromEnv({ key: 'TEST_ENV', defaultValue: 456 })
+        ).toThrowError('Environment variable TEST_ENV must be a number');
+      }
+    );
+
     it('throws an error if the environment variable is not a number', () => {
       // Prepare
       vi.stubEnv('TEST_ENV', 'notANumber');

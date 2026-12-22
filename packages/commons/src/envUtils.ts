@@ -82,6 +82,7 @@ const getStringFromEnv = ({
  * ```
  *
  * By default, the value is trimmed before being converted to a number and always required.
+ * An empty or whitespace-only value is not a number, so it throws instead of being read as `0`.
  *
  * You can also provide a default value, which will be returned if the environment variable is not set instead of throwing an error.
  *
@@ -115,7 +116,8 @@ const getNumberFromEnv = ({
 
   const parsedValue = Number(value);
 
-  if (Number.isNaN(parsedValue)) {
+  // Number('') is 0, so an empty or whitespace-only value would otherwise be read as zero
+  if (value === '' || Number.isNaN(parsedValue)) {
     throw new TypeError(`Environment variable ${key} must be a number`);
   }
 

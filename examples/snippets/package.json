@@ -52,7 +52,7 @@
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "arktype": "^3.0.9",
+    "arktype": "^3.0.10",
     "valibot": "^1.6.0"
   }
 }

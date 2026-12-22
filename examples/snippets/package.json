@@ -44,7 +44,7 @@
     "@aws-sdk/client-secrets-manager": "^3.1189.0",
     "@aws-sdk/client-ssm": "^3.1189.0",
     "@aws-sdk/util-dynamodb": "^3.996.10",
-    "@aws/durable-execution-sdk-js": "^3.2.0",
+    "@aws/durable-execution-sdk-js": "^3.3.0",
     "@middy/core": "^4.7.0",
     "@redis/client": "^6.4.0",
     "@valibot/to-json-schema": "^1.8.1",

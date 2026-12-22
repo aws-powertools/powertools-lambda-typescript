@@ -90,6 +90,7 @@ describe('Middleware: validator', () => {
     // Assess
     expect(result).toEqual({ outputValue: 'bar' });
   });
+
   it('reuses a provided ajv instance with external refs across invocations', async () => {
     // Prepare
     const externalSchema = {

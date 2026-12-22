@@ -233,6 +233,40 @@ describe('validate function', () => {
     expect(result).toEqual({ name: 'Jane' });
   });
 
+  it('throws when an ajv instance holds a different schema with the same id', () => {
+    // Prepare
+    const schema = {
+      type: 'object',
+      properties: {
+        name: { $ref: 'http://example.com/schemas/name.json' },
+      },
+      required: ['name'],
+    };
+    const ajvInstance = new Ajv();
+    validate({
+      payload: { name: 'John' },
+      schema,
+      externalRefs: [
+        { $id: 'http://example.com/schemas/name.json', type: 'string' },
+      ],
+      ajv: ajvInstance,
+    });
+
+    // Act & Assess
+    expect(() =>
+      validate({
+        payload: { name: 'Jane' },
+        schema,
+        externalRefs: [
+          { $id: 'http://example.com/schemas/name.json', type: 'number' },
+        ],
+        ajv: ajvInstance,
+      })
+    ).toThrow(
+      'schema with key or id "http://example.com/schemas/name.json" already exists'
+    );
+  });
+
   it.each([
     { kind: 'object', externalRefs: { type: 'string' } },
     { kind: 'boolean', externalRefs: true },

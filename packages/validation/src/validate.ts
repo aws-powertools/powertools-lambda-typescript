@@ -4,10 +4,12 @@ import { SchemaCompilationError, SchemaValidationError } from './errors.js';
 import type { ValidateParams } from './types.js';
 
 /**
- * Adds external schemas to an Ajv instance, skipping any whose `$id` the instance already holds.
+ * Adds external schemas to an Ajv instance, skipping the ones it already holds.
  *
  * Ajv throws when a schema with the same `$id` is added twice, which happens when the same
  * Ajv instance is reused across invocations or for both inbound and outbound validation.
+ * A schema is skipped only when the instance holds that same schema object under its `$id`,
+ * so a different schema with the same `$id` still makes Ajv throw.
  *
  * @param ajv - The Ajv instance to add the schemas to.
  * @param externalRefs - The schema or schemas to add.
@@ -19,7 +21,7 @@ const addExternalRefs = (
   const schemas = Array.isArray(externalRefs) ? externalRefs : [externalRefs];
   for (const schema of schemas) {
     const id = typeof schema === 'object' ? schema.$id : undefined;
-    if (typeof id === 'string' && ajv.getSchema(id) !== undefined) {
+    if (typeof id === 'string' && ajv.schemas[id]?.schema === schema) {
       continue;
     }
     ajv.addSchema(schema);

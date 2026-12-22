@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -535,7 +535,7 @@ describe('DataMasking encrypt/decrypt - property tests', () => {
 
     // Act & Assess
     await fc.assert(
-      fc.asyncProperty(fc.jsonValue(), async (data) => {
+      fc.property(fc.jsonValue(), async (data) => {
         if (data === null || data === undefined) return;
         const encrypted = await masker.encrypt(data);
         const result = await masker.decrypt(encrypted);
@@ -553,7 +553,7 @@ describe('DataMasking encrypt/decrypt - property tests', () => {
 
     // Act & Assess
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         pathKey,
         fc.dictionary(pathKey, fc.string(), { minKeys: 1 }),
         async (parent, nested) => {
@@ -578,7 +578,7 @@ describe('DataMasking encrypt/decrypt - property tests', () => {
 
     // Act & Assess
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         pathKey,
         pathKey,
         fc.array(fc.string(), { minLength: 1, maxLength: 10 }),
@@ -606,7 +606,7 @@ describe('DataMasking encrypt/decrypt - property tests', () => {
 
     // Act & Assess
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.dictionary(pathKey, fc.string(), { minKeys: 1 }),
         async (data) => {
           const fields = Object.keys(data);

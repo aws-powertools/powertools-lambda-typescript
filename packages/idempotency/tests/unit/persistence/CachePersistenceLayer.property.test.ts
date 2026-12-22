@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { IdempotencyRecordStatus } from '../../../src/constants.js';
 import { IdempotencyConfig } from '../../../src/IdempotencyConfig.js';
@@ -217,7 +217,7 @@ describe('CachePersistenceLayer property tests', () => {
       );
 
     await fc.assert(
-      fc.asyncProperty(scenarioArb, async ([outcomes, events]) => {
+      fc.property(scenarioArb, async ([outcomes, events]) => {
         vi.setSystemTime(EPOCH);
         const harness = new Harness(outcomes);
         for (const event of events) {
@@ -274,42 +274,50 @@ describe('CachePersistenceLayer property tests', () => {
 
   it('never removes an in progress record before its deadline or keeps it past its expiry', async () => {
     await fc.assert(
-      fc.asyncProperty(...inProgressArbitraries, async (...args) => {
-        // Act
-        const { now, expiry, deadline, removedAt } = await putInProgress(
-          ...args
-        );
+      fc.property(
+        ...inProgressArbitraries,
+        async (clockMs, expiresInSeconds, remainingMs) => {
+          // Act
+          const { now, expiry, deadline, removedAt } = await putInProgress(
+            clockMs,
+            expiresInSeconds,
+            remainingMs
+          );
 
-        // Assess
-        expect(removedAt).toBeLessThanOrEqual(expiry);
-        if (deadline !== undefined && deadline > now && deadline <= expiry) {
-          expect(removedAt).toBeGreaterThanOrEqual(deadline);
+          // Assess
+          expect(removedAt).toBeLessThanOrEqual(expiry);
+          if (deadline !== undefined && deadline > now && deadline <= expiry) {
+            expect(removedAt).toBeGreaterThanOrEqual(deadline);
+          }
         }
-      }),
+      ),
       { numRuns: 5_000 }
     );
   });
 
   it('removes an in progress record exactly at its deadline', async () => {
     await fc.assert(
-      fc.asyncProperty(...inProgressArbitraries, async (...args) => {
-        // Act
-        const { now, expiry, deadline, options, removedAt } =
-          await putInProgress(...args);
+      fc.property(
+        ...inProgressArbitraries,
+        async (clockMs, expiresInSeconds, remainingMs) => {
+          // Act
+          const { now, expiry, deadline, options, removedAt } =
+            await putInProgress(clockMs, expiresInSeconds, remainingMs);
 
-        // Assess
-        expect(options.expiry).toEqual({ type: 'PX', count: options.PX });
-        if (deadline !== undefined && deadline > now && deadline <= expiry) {
-          expect(removedAt).toBe(deadline);
+          // Assess
+          expect(options.expiry).toEqual({ type: 'PX', count: options.PX });
+          if (deadline !== undefined && deadline > now && deadline <= expiry) {
+            expect(removedAt).toBe(deadline);
+          }
         }
-      }),
+      ),
       { numRuns: 5_000 }
     );
   });
 
   it('removes a completed record exactly at its expiry', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 0, max: 999 }),
         fc.integer({ min: 1, max: 3_600 }),
         async (clockMs, expiresInSeconds) => {

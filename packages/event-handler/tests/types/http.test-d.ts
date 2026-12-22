@@ -359,11 +359,24 @@ describe('Response validation typing', () => {
     const app = new Router();
     const responseSchema = z.object({ id: z.string(), name: z.string() });
 
+    // @ts-expect-error - number is not assignable to string for id
     app.get(
       '/users/:id',
-      // @ts-expect-error - number is not assignable to string for id
       () => {
         return { id: 123, name: 'John' };
+      },
+      { validation: { res: { body: responseSchema } } }
+    );
+  });
+
+  it('accepts handler returning the response types with a standard schema', () => {
+    const app = new Router();
+    const responseSchema = z.object({ id: z.string(), name: z.string() });
+
+    app.get(
+      '/users/:id',
+      () => {
+        return { id: '123', name: 'John' };
       },
       { validation: { res: { body: responseSchema } } }
     );
@@ -419,6 +432,38 @@ describe('Response validation typing', () => {
       body: { id: string; name: string };
       headers: undefined;
     }>();
+  });
+});
+
+describe('OpenAPI route option types', () => {
+  it('accepts OpenAPI metadata without validation', () => {
+    const app = new Router();
+
+    app.get('/users', () => ({}), { openapi: { summary: 'List users' } });
+    app.get('/users', [], () => ({}), { openapi: { summary: 'List users' } });
+  });
+
+  it('infers validated data when OpenAPI metadata is set', () => {
+    const app = new Router();
+
+    app.get(
+      '/users/:id',
+      (reqCtx) => {
+        expectTypeOf(reqCtx.valid.req.path).toEqualTypeOf<{ id: string }>();
+        return {};
+      },
+      {
+        validation: { req: { path: z.object({ id: z.string() }) } },
+        openapi: { summary: 'Get a user' },
+      }
+    );
+  });
+
+  it('rejects unknown OpenAPI metadata', () => {
+    const app = new Router();
+
+    // @ts-expect-error - title is not a route option
+    app.get('/users', () => ({}), { openapi: { title: 'List users' } });
   });
 });
 

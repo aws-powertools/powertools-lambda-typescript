@@ -5,6 +5,7 @@
     "./src/appsync-graphql/index.ts",
     "./src/bedrock-agent/index.ts",
     "./src/http/index.ts",
+    "./src/http/openapi.ts",
     "./src/types/index.ts"
   ],
   "readme": "README.md"

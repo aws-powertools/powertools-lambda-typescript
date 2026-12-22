@@ -262,6 +262,51 @@ class InvalidHttpMethodError extends Error {
   }
 }
 
+/**
+ * Signals that {@link Router.getOpenAPIDocument | `getOpenAPIDocument()`} was called on a router created
+ * without an `openAPIDocumentFn`.
+ */
+class OpenAPIDocumentFnNotSetError extends Error {
+  constructor() {
+    super(
+      "Pass 'buildOpenAPIDocument' from '@aws-lambda-powertools/event-handler/http/openapi' as the 'openAPIDocumentFn' option of the Router to generate the OpenAPI document"
+    );
+    this.name = 'OpenAPIDocumentFnNotSetError';
+  }
+}
+
+/**
+ * Signals that two different schemas use the same component name in the OpenAPI document.
+ */
+class OpenAPIComponentConflictError extends Error {
+  constructor(
+    public readonly component: string,
+    public readonly firstRoute: string,
+    public readonly secondRoute: string
+  ) {
+    super(
+      `Two different schemas use the OpenAPI component name '${component}', in routes ${firstRoute} and ${secondRoute}`
+    );
+    this.name = 'OpenAPIComponentConflictError';
+  }
+}
+
+/**
+ * Signals that two operations have the same `operationId` in the OpenAPI document.
+ */
+class OpenAPIOperationIdConflictError extends Error {
+  constructor(
+    public readonly operationId: string,
+    public readonly firstRoute: string,
+    public readonly secondRoute: string
+  ) {
+    super(
+      `Two operations use the OpenAPI operationId '${operationId}', in routes ${firstRoute} and ${secondRoute}. Set a unique 'openapi.operationId' on one of them`
+    );
+    this.name = 'OpenAPIOperationIdConflictError';
+  }
+}
+
 export {
   BadRequestError,
   ForbiddenError,
@@ -272,6 +317,9 @@ export {
   MethodNotAllowedError,
   NotFoundError,
   normalizeIssuePath,
+  OpenAPIComponentConflictError,
+  OpenAPIDocumentFnNotSetError,
+  OpenAPIOperationIdConflictError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,

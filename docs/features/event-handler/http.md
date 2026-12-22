@@ -9,6 +9,7 @@ Event handler for Amazon API Gateway REST and HTTP APIs, Application Loader Bala
 
 * Lightweight routing to reduce boilerplate for API Gateway REST/HTTP API, ALB and Lambda Function URLs.
 * Built-in middleware engine for request/response transformation and validation.
+* OpenAPI document generation from your routes and validation schemas.
 * Works with micro function (one or a few routes) and monolithic functions (see [Considerations](#considerations)).
 
 ## Getting started
@@ -897,13 +898,79 @@ When an unhandled error occurs in your route handler or middleware, Event Handle
 
 ### OpenAPI
 
-!!! note "Coming soon"
+Event Handler can generate an [OpenAPI 3.1](https://www.openapis.org/){target="_blank"} document from your routes, similar to [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
 
-Currently, Event Handler does not support automatic generation of OpenAPI documentation from your route definitions.
+The generator is a separate import: pass `buildOpenAPIDocument` from `@aws-lambda-powertools/event-handler/http/openapi` to the `Router` as `openAPIDocumentFn`, then call `getOpenAPIDocument()`. Functions that don't generate a document don't bundle it. Without `openAPIDocumentFn`, `getOpenAPIDocument()` throws an error.
 
-We plan to add this feature in a future release with an experience similar to what described in the [utility's RFC](https://github.com/aws-powertools/powertools-lambda-typescript/discussions/3500){target="_blank"} and to what available in [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
+Parameters, request bodies, and responses come from the schemas you already pass to the [`validation` option](#data-validation).
 
-Please [check this issue](https://github.com/aws-powertools/powertools-lambda-typescript/issues/4515) for more details, and add 👍 if you would like us to prioritize it.
+Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4 and ArkType. Wrap Valibot schemas with `toStandardJsonSchema()` from `@valibot/to-json-schema`. Schemas from other libraries are left out of the document with a warning.
+
+=== "Valibot"
+
+    ```ts hl_lines="3 9-15"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_valibot.ts"
+    ```
+
+Event Handler generates the document as follows:
+
+* Every route with a string path is included, with or without `validation`. Routes registered with a regular expression path are left out.
+* Query and header schemas become one parameter per property. Path parameters come from the `:param` segments of the path, and use the matching property of the path schema, or a string schema when there's none.
+* The request body schema becomes the `application/json` request body.
+* The response body schema becomes the content of the `200` response. Your own `responses` replace the default `200`, and a `200` without `content` still gets the response body schema.
+* Routes that validate the request body, headers, path, or query document a `422` response with the validation error, unless they document their own `422`.
+* Schemas with an ID, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`. Two different schemas with the same ID throw an error.
+* The default `operationId` comes from the method and path, e.g. `get_todos_todoId`. Two operations with the same `operationId` throw an error, so set `openapi.operationId` on one of them, e.g. for `/todos/:id` and `/todos/id`.
+
+Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, `responseDescription`, and `extensions`, or to exclude a route with `includeInDocument: false`. Then, call `getOpenAPIDocument()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
+
+=== "index.ts"
+
+    ```ts hl_lines="9 17 31-38 43"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_schema.ts"
+    ```
+
+    1. Pass the generator to enable `getOpenAPIDocument()`
+    2. Schemas with an ID become reusable components, referenced with `$ref`
+    3. Route metadata goes in the `openapi` option
+    4. Exclude a route from the OpenAPI document
+
+`getOpenAPIDocument()` builds the document on every call. Generate it at build time with a script that imports your router, for example to publish it or to generate clients, or build it once on a route of your own, as shown in the next section.
+
+=== "generate-openapi.ts"
+
+    ```ts
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_build.ts"
+    ```
+
+    1. Import the router without resolving any event
+
+#### Serving the document with a viewer
+
+Event Handler doesn't include a viewer for the document. Serve the document and a viewer, such as [Swagger UI](https://swagger.io/tools/swagger-ui/){target="_blank"} or [Scalar](https://github.com/scalar/scalar){target="_blank"}, from your own routes.
+
+This way, you choose the viewer and its version, where its assets come from, your Content Security Policy, and how the routes are protected.
+
+=== "Swagger UI"
+
+    ```ts hl_lines="10-20 24-48"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_swagger.ts"
+    ```
+
+    1. The document is built on the first request and reused while the execution environment lives
+    2. Pin the version and keep the `integrity` hashes in sync with it
+    3. Leave the routes that serve the document out of it
+
+=== "Scalar"
+
+    ```ts hl_lines="10-20 22-44"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_scalar.ts"
+    ```
+
+The viewer loads the document from the relative URL `./openapi.json`, so the page also works when API Gateway includes the stage in the path. To serve the viewer without internet access, host its assets yourself, for example in an S3 bucket, and change the URLs.
+
+!!! warning "Protect the document routes"
+    The document describes every route in the router. Add [middleware](#middleware), for example to require authentication, when your API is not public.
 
 ### Split routers
 

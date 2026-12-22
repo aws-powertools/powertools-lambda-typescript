@@ -204,6 +204,74 @@ describe('Envelope: DynamoDB Stream', () => {
       });
     });
 
+    it('returns an error with the old image path when the old image fails to parse', () => {
+      // Prepare
+      const event = structuredClone(baseEvent);
+      event.Records[1].dynamodb.OldImage = marshall({
+        Message: 42,
+        Id: 101,
+      });
+
+      // Act
+      const result = DynamoDBStreamEnvelope.safeParse(event, schema);
+
+      // Assess
+      expect(result).toEqual({
+        success: false,
+        error: expect.objectContaining({
+          name: 'ParseError',
+          message: expect.stringContaining('Failed to parse record at index 1'),
+          cause: expect.objectContaining({
+            issues: [
+              {
+                code: 'invalid_type',
+                expected: 'string',
+                path: ['Records', 1, 'dynamodb', 'OldImage', 'Message'],
+                message: 'Invalid input: expected string, received number',
+              },
+            ],
+          }),
+        }),
+        originalEvent: event,
+      });
+    });
+
+    it('returns an error for both images when both fail to parse', () => {
+      // Prepare
+      const event = structuredClone(baseEvent);
+      event.Records[1].dynamodb.NewImage = marshall({ Message: 42, Id: 101 });
+      event.Records[1].dynamodb.OldImage = marshall({ Message: 7, Id: 101 });
+
+      // Act
+      const result = DynamoDBStreamEnvelope.safeParse(event, schema);
+
+      // Assess
+      expect(result).toEqual({
+        success: false,
+        error: expect.objectContaining({
+          name: 'ParseError',
+          message: expect.stringContaining('Failed to parse record at index 1'),
+          cause: expect.objectContaining({
+            issues: [
+              {
+                code: 'invalid_type',
+                expected: 'string',
+                path: ['Records', 1, 'dynamodb', 'NewImage', 'Message'],
+                message: 'Invalid input: expected string, received number',
+              },
+              {
+                code: 'invalid_type',
+                expected: 'string',
+                path: ['Records', 1, 'dynamodb', 'OldImage', 'Message'],
+                message: 'Invalid input: expected string, received number',
+              },
+            ],
+          }),
+        }),
+        originalEvent: event,
+      });
+    });
+
     it('returns a combined error if multiple records fail to parse', () => {
       // Prepare
       const event = structuredClone(baseEvent);

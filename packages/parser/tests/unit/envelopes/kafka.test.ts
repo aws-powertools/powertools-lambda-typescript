@@ -191,5 +191,34 @@ describe('Envelope: Kafka', () => {
         originalEvent: event,
       });
     });
+
+    it('reports the error path of each record that does not match the schema', () => {
+      // Prepare
+      const event = structuredClone(baseEvent);
+
+      // Act
+      const result = KafkaEnvelope.safeParse(event, z.number());
+
+      // Assess
+      expect(result).toEqual({
+        success: false,
+        error: expect.objectContaining({
+          name: 'ParseError',
+          cause: expect.objectContaining({
+            issues: [
+              expect.objectContaining({
+                code: 'invalid_type',
+                path: ['records', 'mytopic-0', 0, 'value'],
+              }),
+              expect.objectContaining({
+                code: 'invalid_type',
+                path: ['records', 'mytopic-0', 1, 'value'],
+              }),
+            ],
+          }),
+        }),
+        originalEvent: event,
+      });
+    });
   });
 });

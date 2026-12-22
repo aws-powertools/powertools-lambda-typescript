@@ -214,6 +214,18 @@ describe('Schema: Kafka', () => {
     });
   });
 
+  it('parses a record without a key', () => {
+    // Prepare
+    const event = structuredClone(rawEvent);
+    event.records['mytopic-0'][0].key = null;
+
+    // Act
+    const result = KafkaMskEventSchema.parse(event);
+
+    // Assess
+    expect(result.records['mytopic-0'][0].key).toBeNull();
+  });
+
   it('returns an issue when the schema metadata has no dataFormat', () => {
     // Prepare
     const event = structuredClone(rawEvent);

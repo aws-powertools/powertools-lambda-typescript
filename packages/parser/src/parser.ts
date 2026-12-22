@@ -9,6 +9,67 @@ import type {
 import type { InferOutput, ParsedResult } from './types/parser.js';
 
 /**
+ * A schema that also exposes a synchronous entry point of its own, like Zod's `safeParse`.
+ */
+type SyncValidator = {
+  safeParse: (data: unknown) => unknown;
+};
+
+/**
+ * The class name of the error Zod throws when a schema can only be validated asynchronously.
+ */
+const ASYNC_VALIDATION_ERROR_NAME = '$ZodAsyncError';
+
+/**
+ * Checks whether the schema exposes a synchronous entry point of its own.
+ *
+ * @param schema - the schema to check
+ */
+const isSyncValidator = (schema: unknown): schema is SyncValidator =>
+  typeof (schema as SyncValidator).safeParse === 'function';
+
+/**
+ * Builds the error to throw when validating a schema returned a `Promise`.
+ *
+ * Validators like Zod catch an error thrown by the schema's own code, such as a `transform`, and
+ * retry asynchronously, so the promise hides the error instead of letting it through. Validating
+ * once more through the validator's own synchronous entry point brings the error back, and it
+ * becomes the cause of a `ParseError`, exactly like an error thrown while validating synchronously.
+ * A genuinely asynchronous schema has no such error to recover: it only reports that it cannot
+ * validate synchronously, and gets an error saying so.
+ *
+ * The promise is left with a no-op handler so that it never surfaces as an unhandled rejection.
+ *
+ * @param result - the promise the schema returned instead of a validation result
+ * @param schema - the schema whose validation returned a `Promise`
+ * @param data - the data the schema was validating
+ */
+const promiseValidationError = (
+  result: Promise<unknown>,
+  schema: StandardSchemaV1,
+  data: unknown
+): ParseError => {
+  result.catch(() => {});
+
+  if (isSyncValidator(schema)) {
+    try {
+      schema.safeParse(data);
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        error.constructor.name !== ASYNC_VALIDATION_ERROR_NAME
+      ) {
+        return new ParseError('Failed to parse schema', { cause: error });
+      }
+    }
+  }
+
+  return new ParseError(
+    'Schema validation returned a Promise: the schema is asynchronous or a transform threw an error'
+  );
+};
+
+/**
  * Parse the data using the provided schema and optional envelope.
  *
  * @example
@@ -133,13 +194,7 @@ function parse<T extends StandardSchemaV1, E extends Envelope>(
     throw error;
   }
   if (result instanceof Promise) {
-    // Some validators (e.g. Zod) fall back to async validation when a transform
-    // throws synchronously, returning a rejected promise. Attach a handler so it
-    // does not surface as an unhandled rejection before we throw below.
-    result.catch(() => {});
-    throw new ParseError(
-      'Schema validation returned a Promise: the schema is asynchronous or a transform threw an error'
-    );
+    throw promiseValidationError(result, schema, data);
   }
 
   if (result.issues) {

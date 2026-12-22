@@ -369,6 +369,14 @@ describe('Functions: typeUtils', () => {
         value1: { a: 1, b: 2, c: 3 },
         value2: { a: 1, b: 2 },
       },
+      {
+        value1: { a: undefined },
+        value2: { b: 1 },
+      },
+      {
+        value1: { a: 1, b: undefined },
+        value2: { a: 1, c: 2 },
+      },
     ])(
       'returns false when the passed objects are not strictly equal',
       ({ value1, value2 }) => {

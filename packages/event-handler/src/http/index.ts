@@ -9,6 +9,7 @@ export {
   ForbiddenError,
   HttpError,
   InternalServerError,
+  InvalidRoutePathError,
   MethodNotAllowedError,
   NotFoundError,
   OpenAPIComponentConflictError,

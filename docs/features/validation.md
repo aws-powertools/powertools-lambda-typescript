@@ -147,7 +147,7 @@ Here is an example of how you can use the built-in envelope for SQS events:
 
 === "gettingStartedEnvelopeBuiltin.ts"
 
-    ```typescript hl_lines="1 13"
+    ```typescript hl_lines="1 12-13"
     --8<-- "examples/snippets/validation/gettingStartedEnvelopeBuiltin.ts"
     ```
 

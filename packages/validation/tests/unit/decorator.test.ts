@@ -1,3 +1,4 @@
+import { SQS } from '@aws-lambda-powertools/jmespath/envelopes';
 import { describe, expect, it } from 'vitest';
 import { validator } from '../../src/decorator.js';
 import { SchemaValidationError } from '../../src/errors.js';
@@ -37,6 +38,27 @@ describe('Decorator: validator', () => {
 
     // Assess
     expect(output).toEqual({ result: 10 });
+  });
+
+  it('passes the unwrapped event to the method when using an envelope', async () => {
+    // Prepare
+    class TestClassEnvelope {
+      @validator({
+        inboundSchema: { type: 'array', items: inboundSchema },
+        envelope: SQS,
+      })
+      async echo(input: unknown): Promise<unknown> {
+        return input;
+      }
+    }
+    const instance = new TestClassEnvelope();
+    const event = { Records: [{ body: JSON.stringify({ value: 5 }) }] };
+
+    // Act
+    const output = await instance.echo(event);
+
+    // Assess
+    expect(output).toEqual([{ value: 5 }]);
   });
 
   it('throws an error on inbound validation failure', async () => {

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureJsonStdout, createPeerBarrier } from '../../src/lmi/handler.js';
+import {
+  captureJsonStdout,
+  createPeerBarrier,
+} from '../../src/handler-utils.js';
 
-describe('LMI handler helpers', () => {
+describe('handler utils', () => {
   describe('captureJsonStdout', () => {
     const originalWrite = process.stdout.write;
     let forward: ReturnType<typeof vi.fn>;

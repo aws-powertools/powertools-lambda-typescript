@@ -62,10 +62,6 @@
       "import": "./lib/esm/lmi/naming.js",
       "require": "./lib/cjs/lmi/naming.js"
     },
-    "./lmi/handler": {
-      "import": "./lib/esm/lmi/handler.js",
-      "require": "./lib/cjs/lmi/handler.js"
-    },
     "./context": {
       "import": "./lib/esm/context.js",
       "require": "./lib/cjs/context.js"
@@ -73,6 +69,10 @@
     "./types": {
       "import": "./lib/esm/types.js",
       "require": "./lib/cjs/types.js"
+    },
+    "./utils/handler": {
+      "import": "./lib/esm/handler-utils.js",
+      "require": "./lib/cjs/handler-utils.js"
     },
     "./utils/xray-traces": {
       "import": "./lib/esm/xray-traces-utils.js",
@@ -101,10 +101,6 @@
         "lib/cjs/lmi/naming.d.ts",
         "lib/esm/lmi/naming.d.ts"
       ],
-      "lmi/handler": [
-        "lib/cjs/lmi/handler.d.ts",
-        "lib/esm/lmi/handler.d.ts"
-      ],
       "types": [
         "lib/cjs/types.d.ts",
         "lib/esm/types.d.ts"
@@ -112,6 +108,10 @@
       "context": [
         "lib/cjs/context.d.ts",
         "lib/esm/context.d.ts"
+      ],
+      "utils/handler": [
+        "lib/cjs/handler-utils.d.ts",
+        "lib/esm/handler-utils.d.ts"
       ],
       "utils/xray-traces": [
         "lib/cjs/xray-traces-utils.d.ts",

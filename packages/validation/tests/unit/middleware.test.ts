@@ -1,4 +1,5 @@
 import middy from '@middy/core';
+import { Ajv } from 'ajv';
 import type { Context } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
 import { SchemaValidationError } from '../../src/errors.js';
@@ -88,5 +89,41 @@ describe('Middleware: validator', () => {
 
     // Assess
     expect(result).toEqual({ outputValue: 'bar' });
+  });
+
+  it('reuses a provided ajv instance with external refs across invocations', async () => {
+    // Prepare
+    const externalSchema = {
+      $id: 'http://example.com/schemas/value.json',
+      type: 'number',
+    };
+    const handler = middy(baseHandler).use(
+      validator({
+        inboundSchema: {
+          type: 'object',
+          properties: {
+            inputValue: { $ref: 'http://example.com/schemas/value.json' },
+          },
+          required: ['inputValue'],
+        },
+        outboundSchema: {
+          type: 'object',
+          properties: {
+            outputValue: { $ref: 'http://example.com/schemas/value.json' },
+          },
+          required: ['outputValue'],
+        },
+        externalRefs: [externalSchema],
+        ajv: new Ajv(),
+      })
+    );
+
+    // Act
+    const firstResult = await handler({ inputValue: 10 }, {} as Context);
+    const secondResult = await handler({ inputValue: 20 }, {} as Context);
+
+    // Assess
+    expect(firstResult).toEqual({ outputValue: 10 });
+    expect(secondResult).toEqual({ outputValue: 20 });
   });
 });

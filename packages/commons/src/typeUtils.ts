@@ -292,7 +292,9 @@ const areRecordsEqual = (
     return false;
   }
 
-  return leftKeys.every((key) => isStrictEqual(left[key], right[key]));
+  return leftKeys.every(
+    (key) => Object.hasOwn(right, key) && isStrictEqual(left[key], right[key])
+  );
 };
 
 /**

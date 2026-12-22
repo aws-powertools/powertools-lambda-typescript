@@ -48,7 +48,7 @@
     "@middy/core": "^4.7.0",
     "@redis/client": "^6.4.0",
     "@valibot/to-json-schema": "^1.8.1",
-    "@valkey/valkey-glide": "^2.6.0",
+    "@valkey/valkey-glide": "^2.7.0",
     "aws-sdk-client-mock": "^4.1.0",
     "zod": "^4.6.7"
   },

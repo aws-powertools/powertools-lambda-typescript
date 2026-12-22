@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { search } from '../../../src/index.js';
+import { JMESPathError, search } from '../../../src/index.js';
 
 describe('Slices tests', () => {
   it.each([
@@ -236,4 +236,14 @@ describe('Slices tests', () => {
       expect(result).toStrictEqual(expected);
     }
   );
+
+  it('throws a JMESPath error when the slice step is zero', () => {
+    // Prepare
+    const data = [1, 2, 3];
+
+    // Act & Assess
+    expect(() => search('[::0]', data)).toThrow(
+      new JMESPathError('Invalid slice, step cannot be 0')
+    );
+  });
 });

@@ -576,4 +576,28 @@ describe('Multiselect expressions tests', () => {
       expect(result).toStrictEqual(expected);
     }
   );
+
+  it('collects a key named __proto__ as an own property', () => {
+    // Prepare
+    const data = { value: { safe: true } };
+
+    // Act
+    const result = search('{"__proto__": value}', data);
+
+    // Assess
+    expect(Object.getOwnPropertyDescriptor(result, '__proto__')?.value).toBe(
+      data.value
+    );
+  });
+
+  it('does not change the prototype of the result for a __proto__ key', () => {
+    // Prepare
+    const data = { value: { safe: true } };
+
+    // Act
+    const result = search('{"__proto__": value}', data);
+
+    // Assess
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
 });

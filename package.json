@@ -74,14 +74,8 @@
     "*.md": "markdownlint-cli2 --fix"
   },
   "engines": {
-    "node": ">=22"
-  },
-  "devEngines": {
-    "packageManager": {
-      "name": "npm",
-      "version": ">=11.0.0",
-      "onFail": "error"
-    }
+    "node": ">=22",
+    "npm": ">=11.0.0"
   },
   "allowScripts": {
     "esbuild": true,

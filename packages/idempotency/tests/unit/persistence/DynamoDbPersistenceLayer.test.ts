@@ -412,7 +412,7 @@ describe('Class: DynamoDBPersistenceLayer', () => {
     it.each([
       {
         keys: {
-          id: 'idempotency#my-lambda-function',
+          id: dummyKey,
           sortKey: dummyKey,
         },
         case: 'composite key',
@@ -431,7 +431,6 @@ describe('Class: DynamoDBPersistenceLayer', () => {
 
         const record = new IdempotencyRecord({
           idempotencyKey: id,
-          sortKey,
           status: IdempotencyRecordStatus.EXPIRED,
           expiryTimestamp: 0,
         });
@@ -465,7 +464,7 @@ describe('Class: DynamoDBPersistenceLayer', () => {
           new IdempotencyItemAlreadyExistsError(
             `Failed to put record for already existing idempotency key: ${
               sortKey
-                ? `${record.idempotencyKey} and sort key: ${sortKey}`
+                ? `idempotency#my-lambda-function and sort key: ${record.idempotencyKey}`
                 : record.idempotencyKey
             }`,
             new IdempotencyRecord({

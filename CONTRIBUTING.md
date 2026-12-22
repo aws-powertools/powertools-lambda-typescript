@@ -107,6 +107,7 @@ A maintainer may add a `do-not-merge` label, which blocks the merge until the un
 Prerequisites:
 
 - **Node.js 26.x**, the version pinned in `.nvmrc`, so `nvm use` or `fnm use` picks it up. npm 11.x ships with it; this is an npm workspaces monorepo, so always install from the repo root rather than from a package directory.
+- **npm 11.x or later.** The root `package.json` requires it through `devEngines`, so npm 10 stops with `EBADDEVENGINES`. If you use another Node.js version, upgrade npm with `npm install -g npm@11`.
 - **Docker**, only to preview the documentation with `npm run docs:docker:*`. Nothing else in the repo needs it.
 - **Python 3**, only to preview the documentation without Docker, with `npm run docs:local:*`.
 - **An AWS account and the AWS CLI**, only to run [end-to-end tests](#end-to-end-tests).

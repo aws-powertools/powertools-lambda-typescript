@@ -76,6 +76,13 @@
   "engines": {
     "node": ">=22"
   },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.0.0",
+      "onFail": "error"
+    }
+  },
   "allowScripts": {
     "esbuild": true,
     "fsevents": true,

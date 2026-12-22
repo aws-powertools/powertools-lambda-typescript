@@ -98,15 +98,54 @@ describe('Functions: envUtils', () => {
       { case: 'empty', value: '' },
       { case: 'whitespace-only', value: '   ' },
     ])(
-      'throws an error if the environment variable is $case, even with a default value',
+      'returns the default value if the environment variable is $case',
+      ({ value }) => {
+        // Prepare
+        vi.stubEnv('TEST_ENV', value);
+
+        // Act
+        const result = getNumberFromEnv({
+          key: 'TEST_ENV',
+          defaultValue: 456,
+        });
+
+        // Assess
+        expect(result).toBe(456);
+      }
+    );
+
+    it.each([
+      { case: 'empty', value: '' },
+      { case: 'whitespace-only', value: '   ' },
+    ])(
+      'throws an error if the environment variable is $case and no default is provided',
+      ({ value }) => {
+        // Prepare
+        vi.stubEnv('TEST_ENV', value);
+
+        // Act & Assess
+        expect(() => getNumberFromEnv({ key: 'TEST_ENV' })).toThrowError(
+          'Environment variable TEST_ENV is required'
+        );
+      }
+    );
+
+    it.each([
+      { case: 'empty', value: '' },
+      { case: 'whitespace-only', value: '   ' },
+    ])(
+      'throws the custom error message if the environment variable is $case and no default is provided',
       ({ value }) => {
         // Prepare
         vi.stubEnv('TEST_ENV', value);
 
         // Act & Assess
         expect(() =>
-          getNumberFromEnv({ key: 'TEST_ENV', defaultValue: 456 })
-        ).toThrowError('Environment variable TEST_ENV must be a number');
+          getNumberFromEnv({
+            key: 'TEST_ENV',
+            errorMessage: 'TEST_ENV is required for this function',
+          })
+        ).toThrowError('TEST_ENV is required for this function');
       }
     );
 

@@ -141,6 +141,24 @@ describe('Syntax tests', () => {
       error:
         'Invalid jmespath expression: parse error at column 1, found unexpected end of expression (EOF) in expression: !',
     },
+    {
+      comment: 'A token that cannot continue an expression is reported itself',
+      expression: 'a*',
+      error:
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "*" (star) in expression: a*',
+    },
+    {
+      comment: 'A trailing equal sign is reported inside the expression',
+      expression: '=',
+      error:
+        'Bad jmespath expression: unknown token "=" at column 0 in expression: =',
+    },
+    {
+      comment: 'A single equal sign is reported at its own column',
+      expression: 'a=b',
+      error:
+        'Bad jmespath expression: unknown token "=" at column 1 in expression: a=b',
+    },
   ])('simple token errors: $expression', ({ expression, error }) => {
     // Prepare
     const data = {
@@ -301,6 +319,12 @@ describe('Syntax tests', () => {
       expression: 'foo[#]',
       error:
         'Bad jmespath expression: unknown token "#" at column 4 in expression: foo[#]',
+    },
+    {
+      comment: 'A minus sign that is not followed by a number',
+      expression: 'a[-]',
+      error:
+        'Bad jmespath expression: unknown token "-" at column 2 in expression: a[-]',
     },
   ])('simple breacket errors: $expression', ({ expression, error }) => {
     // Prepare
@@ -481,60 +505,60 @@ describe('Syntax tests', () => {
       comment: 'No key or value',
       expression: 'a{}',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "}" (rbrace) in expression: a{}',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{}',
     },
     {
       comment: 'No closing token',
       expression: 'a{',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected end of expression (EOF) in expression: a{',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{',
     },
     {
       comment: 'Not a key value pair',
       expression: 'a{foo}',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo}',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo}',
     },
     {
       comment: 'Missing value and closing character',
       expression: 'a{foo:',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo:',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo:',
     },
     {
       comment: 'Missing closing character',
       expression: 'a{foo: 0',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo: 0',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo: 0',
     },
     {
       comment: 'Missing value',
       expression: 'a{foo:}',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo:}',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo:}',
     },
     {
       comment: 'Trailing comma and no closing character',
       expression: 'a{foo: 0, ',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo: 0, ',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo: 0, ',
     },
     {
       comment: 'Missing value with trailing comma',
       expression: 'a{foo: ,}',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo: ,}',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo: ,}',
     },
     {
       comment: 'Accessing Array using an identifier',
       expression: 'a{foo: bar}',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo: bar}',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo: bar}',
     },
     {
       expression: 'a{foo: 0}',
       error:
-        'Invalid jmespath expression: parse error at column 2, found unexpected token "foo" (unquoted_identifier) in expression: a{foo: 0}',
+        'Invalid jmespath expression: parse error at column 1, found unexpected token "{" (lbrace) in expression: a{foo: 0}',
     },
     {
       comment: 'Missing key-value pair',
@@ -726,12 +750,12 @@ describe('Syntax tests', () => {
     {
       expression: 'foo[?==]',
       error:
-        'Invalid jmespath expression: parse error at column 6, found unexpected token "==" (eq) in expression: foo[?==]',
+        'Invalid jmespath expression: parse error at column 5, found unexpected token "==" (eq) in expression: foo[?==]',
     },
     {
       expression: 'foo[?==bar]',
       error:
-        'Invalid jmespath expression: parse error at column 6, found unexpected token "==" (eq) in expression: foo[?==bar]',
+        'Invalid jmespath expression: parse error at column 5, found unexpected token "==" (eq) in expression: foo[?==bar]',
     },
     {
       expression: 'foo[?bar==baz?]',
@@ -880,4 +904,63 @@ describe('Syntax tests', () => {
       expect(result).toStrictEqual(expected);
     }
   );
+
+  it.each([
+    {
+      expression: '@(foo)',
+      error:
+        "Invalid jmespath expression: parse error at column 0, Invalid function name '@' in expression: @(foo)",
+    },
+    {
+      expression: '[0](a)',
+      error:
+        "Invalid jmespath expression: parse error at column 2, Invalid function name ']' in expression: [0](a)",
+    },
+    {
+      expression: 'foo[0](a)',
+      error:
+        "Invalid jmespath expression: parse error at column 5, Invalid function name ']' in expression: foo[0](a)",
+    },
+    {
+      expression: '`1`(a)',
+      error:
+        "Invalid jmespath expression: parse error at column 0, Invalid function name '1' in expression: `1`(a)",
+    },
+    {
+      expression: '{a: b}(c)',
+      error:
+        "Invalid jmespath expression: parse error at column 5, Invalid function name '}' in expression: {a: b}(c)",
+    },
+  ])('function name errors: $expression', ({ expression, error }) => {
+    // Prepare
+    const data = {
+      type: 'object',
+    };
+
+    // Act & Assess
+    expect(() => search(expression, data)).toThrow(error);
+  });
+
+  it.each([
+    {
+      comment: 'Invalid escape sequence in a quoted identifier',
+      expression: '"\\d"',
+      error:
+        'Bad jmespath expression: unknown token ""\\d"" at column 0 in expression: "\\d"',
+    },
+    {
+      comment: 'The column of the end of an expression counts characters',
+      expression: '"\u{1F600}".',
+      error:
+        'Invalid jmespath expression: parse error at column 4, found unexpected end of expression (EOF) in expression: "\u{1F600}".',
+    },
+  ])('quoted identifier errors: $expression', ({ expression, error }) => {
+    // Prepare
+    const data = {
+      type: 'object',
+    };
+
+    // Act & Assess
+    expect(() => search(expression, data)).toThrow(error);
+  });
 });

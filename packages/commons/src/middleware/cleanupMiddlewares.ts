@@ -35,6 +35,10 @@ const isFunction = (obj: unknown): obj is CleanupFunction => {
  * any cleanup function is present in the `request.internal` object and
  * execute it.
  *
+ * Every registered cleanup function is attempted, even when one of them
+ * rejects. If one or more of them reject, the first error is rethrown once
+ * they have all run.
+ *
  * @example
  * ```typescript
  * import middy from '@middy/core';
@@ -67,13 +71,22 @@ const cleanupMiddlewares = async (request: MiddyLikeRequest): Promise<void> => {
     LOGGER_KEY,
     IDEMPOTENCY_KEY,
   ];
+  const errors: unknown[] = [];
   for (const functionName of cleanupFunctionNames) {
     if (Object.hasOwn(request.internal, functionName)) {
       const functionReference = request.internal[functionName];
       if (isFunction(functionReference)) {
-        await functionReference(request);
+        try {
+          await functionReference(request);
+        } catch (error) {
+          errors.push(error);
+        }
       }
     }
+  }
+
+  if (errors.length > 0) {
+    throw errors[0];
   }
 };
 

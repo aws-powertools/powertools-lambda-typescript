@@ -16,6 +16,7 @@ import {
   getStringFromEnv,
   getXRayTraceIdFromEnv,
   isDevMode,
+  shouldUseInvokeStore,
 } from '@aws-lambda-powertools/commons/utils/env';
 import type { Callback, Context, Handler } from 'aws-lambda';
 import {
@@ -997,12 +998,65 @@ class Logger extends Utility implements LoggerInterface {
    * this Logger instance (different from user-provided persistent attributes).
    */
   #getPowertoolsLogData(): PowertoolsLogData {
-    const lambdaContext = this.#attributesStore.getLambdaContext();
+    const lambdaContext =
+      this.#attributesStore.getLambdaContext() ?? this.#addContextFromStore();
     if (lambdaContext === undefined) {
       return this.powertoolsLogData;
     }
 
     return { ...this.powertoolsLogData, lambdaContext };
+  }
+
+  /**
+   * Add a Lambda context built from the `InvokeStore` to the current
+   * invocation, when the handler didn't add one.
+   *
+   * Lambda Web Functions don't pass a context to the code, but the runtime
+   * keeps the request and tenant IDs of each request in the `InvokeStore`.
+   * This only applies when Powertools keeps invocation state in the store (see
+   * `shouldUseInvokeStore()`), so that logs on standard Lambda functions don't
+   * change. The function name, version, and memory size come from the
+   * environment, where they're set.
+   *
+   * The context is stored for the rest of the invocation, so that the cold
+   * start is evaluated once per invocation, like with
+   * {@link Logger.addContext | `addContext()`}.
+   */
+  #addContextFromStore(): LambdaFunctionContext | undefined {
+    if (!shouldUseInvokeStore()) {
+      return undefined;
+    }
+    const store = globalThis.awslambda?.InvokeStore;
+    if (store === undefined || !store.hasContext()) {
+      return undefined;
+    }
+    const awsRequestId = store.getRequestId();
+    // The store returns '-' when the runtime didn't set a request ID
+    if (awsRequestId === '-') {
+      return undefined;
+    }
+
+    const lambdaContext: LambdaFunctionContext = {
+      invokedFunctionArn: '',
+      coldStart: this.getColdStart(),
+      awsRequestId,
+      memoryLimitInMB: getStringFromEnv({
+        key: 'AWS_LAMBDA_FUNCTION_MEMORY_SIZE',
+        defaultValue: '',
+      }),
+      functionName: getStringFromEnv({
+        key: 'AWS_LAMBDA_FUNCTION_NAME',
+        defaultValue: '',
+      }),
+      functionVersion: getStringFromEnv({
+        key: 'AWS_LAMBDA_FUNCTION_VERSION',
+        defaultValue: '',
+      }),
+      tenantId: store.getTenantId(),
+    };
+    this.#attributesStore.setLambdaContext(lambdaContext);
+
+    return lambdaContext;
   }
 
   /**

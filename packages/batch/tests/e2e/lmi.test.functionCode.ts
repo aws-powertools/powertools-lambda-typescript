@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getStringFromEnv } from '@aws-lambda-powertools/commons/utils/env';
-import { createPeerBarrier } from '@aws-lambda-powertools/testing-utils/lmi/handler';
+import { createPeerBarrier } from '@aws-lambda-powertools/testing-utils/utils/handler';
 import type { Context, SQSRecord } from 'aws-lambda';
 import {
   BatchProcessor,

@@ -2,7 +2,7 @@ import type {
   MiddlewareFn,
   MiddyLikeRequest,
 } from '@aws-lambda-powertools/commons/types';
-import { SchemaValidationError } from './errors.js';
+import { SchemaCompilationError, SchemaValidationError } from './errors.js';
 import type { ValidatorOptions } from './types.js';
 import { getErrorCause } from './utils.js';
 import { validate } from './validate.js';
@@ -11,6 +11,9 @@ import { validate } from './validate.js';
  * Middy.js middleware to validate your event and response payloads using JSON schema.
  *
  * Both inbound and outbound schemas are optional. If only one is provided, only that one will be validated.
+ *
+ * A payload that doesn't match its schema throws a {@link SchemaValidationError | `SchemaValidationError`},
+ * while a schema that Ajv can't compile throws a {@link SchemaCompilationError | `SchemaCompilationError`}.
  *
  * @example
  * ```typescript
@@ -106,7 +109,7 @@ import { validate } from './validate.js';
  */
 const validator = (options: ValidatorOptions) => {
   const before: MiddlewareFn = (request) => {
-    if (options.inboundSchema) {
+    if (options.inboundSchema !== undefined) {
       const originalEvent = structuredClone(request.event);
       try {
         request.event = validate({
@@ -118,6 +121,9 @@ const validator = (options: ValidatorOptions) => {
           ajv: options.ajv,
         });
       } catch (error) {
+        if (error instanceof SchemaCompilationError) {
+          throw error;
+        }
         throw new SchemaValidationError('Inbound schema validation failed', {
           cause: getErrorCause(error),
         });
@@ -126,7 +132,7 @@ const validator = (options: ValidatorOptions) => {
   };
 
   const after = (handler: MiddyLikeRequest) => {
-    if (options.outboundSchema) {
+    if (options.outboundSchema !== undefined) {
       try {
         handler.response = validate({
           payload: handler.response,
@@ -136,6 +142,9 @@ const validator = (options: ValidatorOptions) => {
           ajv: options.ajv,
         });
       } catch (error) {
+        if (error instanceof SchemaCompilationError) {
+          throw error;
+        }
         throw new SchemaValidationError('Outbound schema validation failed', {
           cause: getErrorCause(error),
         });

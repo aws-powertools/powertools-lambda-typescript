@@ -392,7 +392,9 @@ The following HTTP error classes are available for use in your route handlers:
 | `NotFoundError`              | 404              | Not Found - The requested resource could not be found                                  |
 | `MethodNotAllowedError`      | 405              | Method Not Allowed - The request method is not supported for the requested resource    |
 | `RequestTimeoutError`        | 408              | Request Timeout - The server timed out waiting for the request                         |
+| `ConflictError`              | 409              | Conflict - The request conflicts with the current state of the resource                |
 | `RequestEntityTooLargeError` | 413              | Request Entity Too Large - The request is larger than the server is willing to process |
+| `UnprocessableContentError`  | 422              | Unprocessable Content - The request is well-formed but its content can't be processed  |
 | `InternalServerError`        | 500              | Internal Server Error - A generic error message for unexpected server conditions       |
 | `ServiceUnavailableError`    | 503              | Service Unavailable - The server is currently unavailable                              |
 
@@ -750,6 +752,45 @@ For routes that return sensitive data, you can disable response capture by setti
 !!! warning "Tracer middleware is disabled for streaming responses"
     When using HTTP response streaming, the Tracer middleware is automatically disabled to prevent buffering the entire response. In streaming mode the middleware exits early and does not create a subsegment. You can still use the Tracer utility manually within your route handler to create subsegments and add annotations.
 
+### Idempotency
+
+You can make a route safe to retry by using the `idempotency` middleware. It follows the IETF draft [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/){target="_blank"}, and stores responses with the [Idempotency utility](../idempotency.md).
+
+!!! note "Installation"
+    The `idempotency` middleware requires the `@aws-lambda-powertools/idempotency` package as a peer dependency. Install it separately:
+
+    ```shell
+    npm install @aws-lambda-powertools/idempotency
+    ```
+
+The first request with a given `Idempotency-Key` header runs the handler, and the middleware stores its response. A retry with the same key gets the stored response, with the same status code, headers, and body, without running the handler again.
+
+=== "index.ts"
+
+    ```ts hl_lines="2 15-18"
+    --8<-- "examples/snippets/event-handler/http/advanced_mw_idempotency.ts"
+    ```
+
+The middleware:
+
+* Combines the key with the route, so that the same key sent to two routes identifies two requests
+* Returns `400` when the header is missing. Set `required: false` to run these requests without idempotency
+* Returns `409` when a retry arrives while the first request is still running
+* Returns `422` when a key is reused with a different request body
+* Stores responses with a `2xx` or `4xx` status code. When the handler throws an error or returns a `5xx` response, it deletes the record so that the client can retry
+
+The `400`, `409`, and `422` responses come from a `BadRequestError`, a `ConflictError`, and an `UnprocessableContentError`, so you can change them with an [error handler](#error-handling). Use the `header` option to read the key from another header.
+
+!!! tip "Give the middleware its own persistence store"
+    A persistence store is configured with the first configuration it's used with. Don't share the store instance with functions that you make idempotent with `makeIdempotent`, or one of them uses the wrong settings.
+
+    The middleware takes the expiry, local cache, and hash function settings from `config`. It picks the idempotency key and payload validation itself, so it ignores `eventKeyJmesPath`, `payloadValidationJmesPath`, and `responseHook`.
+
+!!! warning "Streaming responses aren't stored"
+    When a handler returns a `ReadableStream` or a Node.js `Readable`, the middleware lets the response stream and doesn't store it, so retries run the handler again. A `Response` that the handler builds around a stream is read in full and stored.
+
+On [Lambda Web Functions](#lambda-web-functions), which don't expose the function name, set `keyPrefix` so that functions sharing a table don't share keys.
+
 ### Binary responses
 
 If you need to return binary data, there are several ways you can do so based on how much control you require.
@@ -882,6 +923,7 @@ Handlers and middleware work the same way as with other integrations, with these
 
 * **Request data.** Read the request from `reqCtx.req`; `reqCtx.responseType` is `'WebFunction'`. There is no Lambda event: `reqCtx.event` is a deprecated view with only the request headers and query string parameters, and its `body` is always `undefined`.
 * **Lambda context.** `serve` creates `reqCtx.context` for each request. Its `awsRequestId` is the `lambda-web-request-id` that Lambda assigned. Web Functions don't expose the function name, version, or log group, so those fields are empty. Set `timeoutSeconds` to your revision's timeout so that `getRemainingTimeInMillis()` is accurate.
+  Logger adds the request ID to your logs without `addContext()`, see [Logger](../logger.md#lambda-web-functions-and-managed-instances).
 * **Concurrency.** One execution environment serves many requests at the same time. Logger, Metrics, and the other Powertools utilities keep their state per request automatically, but your own code shouldn't keep per-request state in module scope.
 * **Client disconnects.** `reqCtx.req.signal` aborts when the client disconnects. On Web Functions, a disconnect only reaches your code while the handler is writing a streaming response; otherwise the signal aborts when the request times out.
 * **Middleware.** The client IP used by the Metrics and Tracer middleware is the last `X-Forwarded-For` address, which Lambda adds. The Metrics middleware adds `webRequestId` metadata. Web Functions don't create AWS X-Ray segments for requests.

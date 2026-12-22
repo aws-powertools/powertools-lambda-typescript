@@ -188,6 +188,34 @@ class RequestEntityTooLargeError extends HttpError {
   }
 }
 
+class ConflictError extends HttpError {
+  readonly statusCode = HttpStatusCodes.CONFLICT;
+  readonly errorType = 'ConflictError';
+
+  constructor(
+    message?: string,
+    options?: ErrorOptions,
+    details?: Record<string, unknown>
+  ) {
+    super(message, options, details);
+    this.name = 'ConflictError';
+  }
+}
+
+class UnprocessableContentError extends HttpError {
+  readonly statusCode = HttpStatusCodes.UNPROCESSABLE_ENTITY;
+  readonly errorType = 'UnprocessableContentError';
+
+  constructor(
+    message?: string,
+    options?: ErrorOptions,
+    details?: Record<string, unknown>
+  ) {
+    super(message, options, details);
+    this.name = 'UnprocessableContentError';
+  }
+}
+
 class InternalServerError extends HttpError {
   readonly statusCode = HttpStatusCodes.INTERNAL_SERVER_ERROR;
   readonly errorType = 'InternalServerError';
@@ -321,6 +349,7 @@ class OpenAPIOperationIdConflictError extends Error {
 
 export {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   HttpError,
   InternalServerError,
@@ -341,4 +370,5 @@ export {
   RouteMatchingError,
   ServiceUnavailableError,
   UnauthorizedError,
+  UnprocessableContentError,
 };

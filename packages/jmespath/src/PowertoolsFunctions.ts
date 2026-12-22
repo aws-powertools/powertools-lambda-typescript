@@ -5,12 +5,16 @@ import { getMaxDecompressedSize } from '@aws-lambda-powertools/commons/utils/env
 import { Functions } from './Functions.js';
 import type { search } from './search.js';
 
-const decoder = new TextDecoder('utf-8');
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
 /**
  * Custom functions for the Powertools for AWS Lambda JMESPath module.
  *
  * Built-in JMESPath functions include: `powertools_json`, `powertools_base64`, `powertools_base64_gzip`
+ *
+ * The `powertools_base64` and `powertools_base64_gzip` functions decode strict
+ * UTF-8, so a payload that is not valid UTF-8 fails instead of being decoded
+ * with replacement characters.
  *
  * You can use these functions to decode and/or deserialize JSON objects when using the {@link search | `search`} function.
  *
@@ -48,7 +52,7 @@ class PowertoolsFunctions extends Functions {
       maxOutputLength: getMaxDecompressedSize(),
     });
 
-    return uncompressed.toString();
+    return decoder.decode(uncompressed);
   }
 
   @Functions.signature({

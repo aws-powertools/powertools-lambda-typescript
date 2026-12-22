@@ -1,7 +1,11 @@
 import { SQS } from '@aws-lambda-powertools/jmespath/envelopes';
+import type { Context } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
 import { validator } from '../../src/decorator.js';
-import { SchemaValidationError } from '../../src/errors.js';
+import {
+  SchemaCompilationError,
+  SchemaValidationError,
+} from '../../src/errors.js';
 
 const inboundSchema = {
   type: 'object',
@@ -76,7 +80,14 @@ describe('Decorator: validator', () => {
 
     // Act & Assess
     await expect(instance.multiply(invalidInput)).rejects.toThrow(
-      SchemaValidationError
+      new SchemaValidationError('Inbound schema validation failed', {
+        cause: [
+          expect.objectContaining({
+            keyword: 'type',
+            message: 'must be number',
+          }),
+        ],
+      })
     );
   });
 
@@ -92,7 +103,101 @@ describe('Decorator: validator', () => {
 
     // Act & Assess
     await expect(instance.multiply({ value: 5 })).rejects.toThrow(
-      SchemaValidationError
+      new SchemaValidationError('Outbound schema validation failed', {
+        cause: [
+          expect.objectContaining({
+            keyword: 'type',
+            message: 'must be number',
+          }),
+        ],
+      })
+    );
+  });
+
+  it('passes the remaining arguments to the method unchanged', async () => {
+    // Prepare
+    class TestClassArguments {
+      @validator({ inboundSchema })
+      async echo(_input: { value: number }, ...rest: unknown[]) {
+        return rest;
+      }
+    }
+    const instance = new TestClassArguments();
+    const context = { functionName: 'test' } as Context;
+    const callback = () => undefined;
+
+    // Act
+    const output = await instance.echo({ value: 5 }, context, callback);
+
+    // Assess
+    expect(output).toEqual([context, callback]);
+  });
+
+  it('rejects the event when the inbound schema is false', async () => {
+    // Prepare
+    class TestClassFalseInbound {
+      @validator({ inboundSchema: false })
+      async echo(input: unknown): Promise<unknown> {
+        return input;
+      }
+    }
+    const instance = new TestClassFalseInbound();
+
+    // Act & Assess
+    await expect(instance.echo({ value: 5 })).rejects.toThrow(
+      new SchemaValidationError('Inbound schema validation failed', {
+        cause: [expect.objectContaining({ keyword: 'false schema' })],
+      })
+    );
+  });
+
+  it('rejects the result when the outbound schema is false', async () => {
+    // Prepare
+    class TestClassFalseOutbound {
+      @validator({ outboundSchema: false })
+      async echo(input: unknown): Promise<unknown> {
+        return input;
+      }
+    }
+    const instance = new TestClassFalseOutbound();
+
+    // Act & Assess
+    await expect(instance.echo({ value: 5 })).rejects.toThrow(
+      new SchemaValidationError('Outbound schema validation failed', {
+        cause: [expect.objectContaining({ keyword: 'false schema' })],
+      })
+    );
+  });
+
+  it('rethrows the compilation error when the inbound schema is invalid', async () => {
+    // Prepare
+    class TestClassInvalidInbound {
+      @validator({ inboundSchema: { type: 'not-a-json-schema-type' } })
+      async echo(input: unknown): Promise<unknown> {
+        return input;
+      }
+    }
+    const instance = new TestClassInvalidInbound();
+
+    // Act & Assess
+    await expect(instance.echo({ value: 5 })).rejects.toThrow(
+      SchemaCompilationError
+    );
+  });
+
+  it('rethrows the compilation error when the outbound schema is invalid', async () => {
+    // Prepare
+    class TestClassInvalidOutbound {
+      @validator({ outboundSchema: { type: 'not-a-json-schema-type' } })
+      async echo(input: unknown): Promise<unknown> {
+        return input;
+      }
+    }
+    const instance = new TestClassInvalidOutbound();
+
+    // Act & Assess
+    await expect(instance.echo({ value: 5 })).rejects.toThrow(
+      SchemaCompilationError
     );
   });
 

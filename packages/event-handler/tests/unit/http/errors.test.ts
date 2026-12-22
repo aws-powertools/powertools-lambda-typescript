@@ -6,6 +6,7 @@ import {
 } from '../../../src/http/errors.js';
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   HttpStatusCodes,
   InternalServerError,
@@ -17,6 +18,7 @@ import {
   ResponseValidationError,
   ServiceUnavailableError,
   UnauthorizedError,
+  UnprocessableContentError,
 } from '../../../src/http/index.js';
 
 describe('HTTP Error Classes', () => {
@@ -62,6 +64,18 @@ describe('HTTP Error Classes', () => {
       errorType: 'RequestEntityTooLargeError',
       statusCode: HttpStatusCodes.REQUEST_ENTITY_TOO_LARGE,
       customMessage: 'File too large',
+    },
+    {
+      ErrorClass: ConflictError,
+      errorType: 'ConflictError',
+      statusCode: HttpStatusCodes.CONFLICT,
+      customMessage: 'Request in progress',
+    },
+    {
+      ErrorClass: UnprocessableContentError,
+      errorType: 'UnprocessableContentError',
+      statusCode: HttpStatusCodes.UNPROCESSABLE_ENTITY,
+      customMessage: 'Key already used',
     },
     {
       ErrorClass: InternalServerError,

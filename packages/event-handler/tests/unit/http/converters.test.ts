@@ -6,6 +6,7 @@ import {
 } from '../../../src/http/constants.js';
 import {
   bodyToNodeStream,
+  isStreamedResponse,
   webHeadersToApiGatewayHeaders,
 } from '../../../src/http/converters.js';
 import { InvalidHttpMethodError } from '../../../src/http/errors.js';
@@ -1730,6 +1731,68 @@ describe('Converters', () => {
       // Assess
       expect(result).toBe(response);
       expect(result.status).toBe(HttpStatusCodes.CREATED);
+    });
+  });
+
+  describe('isStreamedResponse', () => {
+    const webStream = () =>
+      new ReadableStream({
+        start(controller) {
+          controller.close();
+        },
+      });
+
+    it.each([
+      { description: 'a Web ReadableStream', result: webStream },
+      { description: 'a Node.js Readable', result: () => Readable.from([]) },
+      {
+        description: 'a proxy result with a Web ReadableStream body',
+        result: () => ({ statusCode: 200, body: webStream() }),
+      },
+      {
+        description: 'a proxy result with a Node.js Readable body',
+        result: () => ({ statusCode: 200, body: Readable.from([]) }),
+      },
+    ])('reports a response built from $description', ({ result }) => {
+      // Act
+      const response = handlerResultToWebResponse(result());
+
+      // Assess
+      expect(isStreamedResponse(response)).toBe(true);
+    });
+
+    it.each([
+      { description: 'an object', result: () => ({ ok: true }) },
+      { description: 'an ArrayBuffer', result: () => new ArrayBuffer(4) },
+      {
+        description: 'a proxy result with an ArrayBuffer body',
+        result: () => ({ statusCode: 200, body: new ArrayBuffer(4) }),
+      },
+      {
+        description: 'a Response built around a stream',
+        result: () => new Response(webStream()),
+      },
+    ])('does not report a response built from $description', ({ result }) => {
+      // Act
+      const response = handlerResultToWebResponse(result());
+
+      // Assess
+      expect(isStreamedResponse(response)).toBe(false);
+    });
+
+    it('keeps reporting a streamed response when headers are merged into it', () => {
+      // Prepare
+      const streamed = handlerResultToWebResponse(webStream());
+
+      // Act
+      const merged = handlerResultToWebResponse(streamed, {
+        resHeaders: new Headers({ 'x-trace': 'abc' }),
+      });
+
+      // Assess
+      expect(merged).not.toBe(streamed);
+      expect(merged.headers.get('x-trace')).toBe('abc');
+      expect(isStreamedResponse(merged)).toBe(true);
     });
   });
 

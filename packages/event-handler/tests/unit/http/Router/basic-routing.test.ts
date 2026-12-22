@@ -7,9 +7,14 @@ import { InvalidEventError } from '../../../../src/http/errors.js';
 import {
   HttpStatusCodes,
   HttpVerbs,
+  InvalidRoutePathError,
   Router,
 } from '../../../../src/http/index.js';
-import type { HttpMethod, RouteHandler } from '../../../../src/types/http.js';
+import type {
+  HttpMethod,
+  Path,
+  RouteHandler,
+} from '../../../../src/types/http.js';
 import {
   createTestALBEvent,
   createTestALBMultiValueEvent,
@@ -979,5 +984,122 @@ describe.each([
 
     // Assess
     expect(capturedRoute).toBeNull();
+  });
+});
+
+describe('Class: Router - Route path validation', () => {
+  // Plain JavaScript callers, or code that casts the path, get past the `Path` type
+  const noSlash = (path: string) => path as Path;
+  const handler = () => ({ ok: true });
+
+  it.each([
+    { method: 'get' },
+    { method: 'post' },
+    { method: 'put' },
+    { method: 'patch' },
+    { method: 'delete' },
+    { method: 'head' },
+    { method: 'options' },
+  ] as const)(
+    'throws when $method() is given a path without a leading slash',
+    ({ method }) => {
+      // Prepare
+      const app = new Router();
+
+      // Act & Assess
+      expect(() => app[method](noSlash('users'), handler)).toThrow(
+        new InvalidRoutePathError('users')
+      );
+    }
+  );
+
+  it('throws when route() is given a path without a leading slash', () => {
+    // Prepare
+    const app = new Router();
+
+    // Act & Assess
+    expect(() =>
+      app.route(handler, { method: HttpVerbs.GET, path: noSlash('users') })
+    ).toThrow(InvalidRoutePathError);
+  });
+
+  it('throws when a router prefix has no leading slash', () => {
+    // Prepare
+    const app = new Router({ prefix: noSlash('api') });
+
+    // Act & Assess
+    expect(() => app.get('/users', handler)).toThrow(
+      new InvalidRoutePathError('api/users')
+    );
+  });
+
+  it('throws when includeRouter() is given a prefix without a leading slash', () => {
+    // Prepare
+    const sub = new Router();
+    sub.get('/list', handler);
+    const app = new Router();
+
+    // Act & Assess
+    expect(() => app.includeRouter(sub, { prefix: noSlash('users') })).toThrow(
+      new InvalidRoutePathError('users/list')
+    );
+  });
+
+  it('resolves a regex route', async () => {
+    // Prepare
+    const app = new Router();
+    app.get(/^\/items\/\d+$/, handler);
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/items/1', 'GET'),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.OK);
+  });
+
+  it('resolves a sub-router route included with a prefix', async () => {
+    // Prepare
+    const sub = new Router();
+    sub.get('/list', handler);
+    const app = new Router();
+    app.includeRouter(sub, { prefix: '/users' });
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/users/list', 'GET'),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.OK);
+  });
+
+  it('resolves the root route under a "/" router prefix', async () => {
+    // Prepare
+    const app = new Router({ prefix: '/' });
+    app.get('/', handler);
+
+    // Act
+    const result = await app.resolve(createTestEvent('/', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.OK);
+  });
+
+  it('resolves the root route of a sub-router included with a "/" prefix', async () => {
+    // Prepare
+    const sub = new Router();
+    sub.get('/', handler);
+    const app = new Router();
+    app.includeRouter(sub, { prefix: '/' });
+
+    // Act
+    const result = await app.resolve(createTestEvent('/', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.OK);
   });
 });

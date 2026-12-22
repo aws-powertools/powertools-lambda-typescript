@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   InvalidEventError,
   InvalidHttpMethodError,
+  InvalidRoutePathError,
 } from '../../../src/http/errors.js';
 import {
   BadRequestError,
@@ -422,6 +423,18 @@ describe('HTTP Error Classes', () => {
       expect(error).toBeInstanceOf(InvalidHttpMethodError);
       expect(error.name).toBe('InvalidHttpMethodError');
       expect(error.message).toBe('HTTP method CONNECT is not supported.');
+    });
+
+    it('InvalidRoutePathError carries its own name, the path and a path-aware message', () => {
+      // Act
+      const error = new InvalidRoutePathError('users');
+
+      // Assess
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toBeInstanceOf(InvalidRoutePathError);
+      expect(error.name).toBe('InvalidRoutePathError');
+      expect(error.path).toBe('users');
+      expect(error.message).toBe('Route path "users" must start with "/"');
     });
   });
 

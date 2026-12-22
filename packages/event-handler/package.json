@@ -121,6 +121,16 @@
         "default": "./lib/esm/http/middleware/metrics.js"
       }
     },
+    "./http/middleware/idempotency": {
+      "require": {
+        "types": "./lib/cjs/http/middleware/idempotency.d.ts",
+        "default": "./lib/cjs/http/middleware/idempotency.js"
+      },
+      "import": {
+        "types": "./lib/esm/http/middleware/idempotency.d.ts",
+        "default": "./lib/esm/http/middleware/idempotency.js"
+      }
+    },
     "./http/openapi": {
       "require": {
         "types": "./lib/cjs/http/openapi.d.ts",
@@ -176,6 +186,10 @@
         "./lib/cjs/http/middleware/metrics.d.ts",
         "./lib/esm/http/middleware/metrics.d.ts"
       ],
+      "http/middleware/idempotency": [
+        "./lib/cjs/http/middleware/idempotency.d.ts",
+        "./lib/esm/http/middleware/idempotency.d.ts"
+      ],
       "http/openapi": [
         "./lib/cjs/http/openapi.d.ts",
         "./lib/esm/http/openapi.d.ts"
@@ -203,6 +217,7 @@
   "peerDependencies": {
     "@aws-lambda-powertools/tracer": ">=2.37.0",
     "@aws-lambda-powertools/metrics": ">=2.37.0",
+    "@aws-lambda-powertools/idempotency": ">=2.37.0",
     "@standard-schema/spec": "^1.1.0"
   },
   "peerDependenciesMeta": {
@@ -210,6 +225,9 @@
       "optional": true
     },
     "@aws-lambda-powertools/metrics": {
+      "optional": true
+    },
+    "@aws-lambda-powertools/idempotency": {
       "optional": true
     }
   },

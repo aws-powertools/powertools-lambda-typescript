@@ -618,6 +618,25 @@ function addProxyEventHeaders(
 }
 
 /**
+ * Responses built from a handler result whose body is a stream, a Node.js
+ * `Readable` or a Web `ReadableStream`, so that middleware can tell them apart
+ * from responses whose body is already complete.
+ */
+const streamedResponses = new WeakSet<Response>();
+
+/**
+ * Whether the response was built from a handler result whose body is a
+ * stream.
+ *
+ * A `Response` that the handler builds around a stream itself can't be told
+ * apart from any other `Response`, so it isn't reported as streamed.
+ *
+ * @param response - The response to check
+ */
+const isStreamedResponse = (response: Response): boolean =>
+  streamedResponses.has(response);
+
+/**
  * Converts a handler response to a Web API Response object.
  * Handles APIGatewayProxyResult, Response objects, and plain objects.
  *
@@ -641,10 +660,13 @@ const handlerResultToWebResponse = (
         headers.set(key, value);
       }
     }
-    return new Response(response.body, {
+    const merged = new Response(response.body, {
       status: response.status,
       headers,
     });
+    if (streamedResponses.has(response)) streamedResponses.add(merged);
+
+    return merged;
   }
 
   const headers = new Headers(resHeaders);
@@ -655,10 +677,15 @@ const handlerResultToWebResponse = (
         ? (Readable.toWeb(response) as ReadableStream)
         : response;
 
-    return new Response(body, {
+    const binaryResponse = new Response(body, {
       status: statusCode,
       headers,
     });
+    if (!(response instanceof ArrayBuffer)) {
+      streamedResponses.add(binaryResponse);
+    }
+
+    return binaryResponse;
   }
 
   headers.set('Content-Type', 'application/json');
@@ -667,6 +694,7 @@ const handlerResultToWebResponse = (
     addProxyEventHeaders(headers, response);
 
     let body: BodyInit | null;
+    let isStreamed = false;
     if (
       response.body === undefined ||
       response.body === null ||
@@ -676,24 +704,28 @@ const handlerResultToWebResponse = (
       body = null;
     } else if (isNodeReadableStream(response.body)) {
       body = Readable.toWeb(response.body) as ReadableStream;
+      isStreamed = true;
     } else if (typeof response.body === 'string') {
       // a base64 body is decoded so the Response carries the raw bytes
       body = response.isBase64Encoded
         ? Buffer.from(response.body, 'base64')
         : response.body;
-    } else if (
-      isWebReadableStream(response.body) ||
-      response.body instanceof ArrayBuffer
-    ) {
+    } else if (isWebReadableStream(response.body)) {
+      body = response.body;
+      isStreamed = true;
+    } else if (response.body instanceof ArrayBuffer) {
       body = response.body;
     } else {
       body = JSON.stringify(response.body);
     }
 
-    return new Response(body, {
+    const proxyResponse = new Response(body, {
       status: response.statusCode,
       headers,
     });
+    if (isStreamed) streamedResponses.add(proxyResponse);
+
+    return proxyResponse;
   }
   return Response.json(response, { headers, status: statusCode });
 };
@@ -724,6 +756,7 @@ export {
   classifiedEventToWebRequest,
   classifyEvent,
   handlerResultToWebResponse,
+  isStreamedResponse,
   proxyEventToWebRequest,
   webHeadersToApiGatewayHeaders,
   webRequestToEvent,

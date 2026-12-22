@@ -1,10 +1,13 @@
-import { SchemaValidationError } from './errors.js';
+import { SchemaCompilationError, SchemaValidationError } from './errors.js';
 import type { ValidatorOptions } from './types.js';
 import { getErrorCause } from './utils.js';
 import { validate } from './validate.js';
 
 /**
  * Class method decorator to validate the input and output of a method using JSON Schema.
+ *
+ * A payload that doesn't match its schema throws a {@link SchemaValidationError | `SchemaValidationError`},
+ * while a schema that Ajv can't compile throws a {@link SchemaCompilationError | `SchemaCompilationError`}.
  *
  * @example
  * ```typescript
@@ -151,13 +154,13 @@ function validator(options: ValidatorOptions) {
       externalRefs,
       ajv,
     } = options;
-    if (!options.inboundSchema && !outboundSchema) {
+    if (inboundSchema === undefined && outboundSchema === undefined) {
       return descriptor;
     }
     const originalMethod = descriptor.value;
     descriptor.value = async function (...args: unknown[]) {
       let validatedInput = args[0];
-      if (inboundSchema) {
+      if (inboundSchema !== undefined) {
         try {
           validatedInput = validate({
             payload: validatedInput,
@@ -168,6 +171,9 @@ function validator(options: ValidatorOptions) {
             ajv: ajv,
           });
         } catch (error) {
+          if (error instanceof SchemaCompilationError) {
+            throw error;
+          }
           throw new SchemaValidationError('Inbound schema validation failed', {
             cause: getErrorCause(error),
           });
@@ -177,7 +183,7 @@ function validator(options: ValidatorOptions) {
         validatedInput,
         ...args.slice(1),
       ]);
-      if (outboundSchema) {
+      if (outboundSchema !== undefined) {
         try {
           return validate({
             payload: result,
@@ -187,6 +193,9 @@ function validator(options: ValidatorOptions) {
             ajv: ajv,
           });
         } catch (error) {
+          if (error instanceof SchemaCompilationError) {
+            throw error;
+          }
           throw new SchemaValidationError('Outbound schema validation failed', {
             cause: getErrorCause(error),
           });

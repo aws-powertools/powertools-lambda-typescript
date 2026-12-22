@@ -41,23 +41,27 @@ const validatorCache = new WeakMap<
 /**
  * Compiles a schema using the provided Ajv instance, or a new one if omitted.
  *
+ * Custom formats and external references are registered on the instance before compiling, so
+ * any failure while preparing the schema throws a {@link SchemaCompilationError | `SchemaCompilationError`}
+ * with the original error as `cause`.
+ *
  * @param params - the validation parameters
  */
 const compileSchema = (params: ValidateParams): ValidateFunction => {
   const { schema, formats, externalRefs, ajv } = params;
   const ajvInstance = ajv || new Ajv();
 
-  if (formats) {
-    for (const key of Object.keys(formats)) {
-      ajvInstance.addFormat(key, formats[key]);
-    }
-  }
-
-  if (externalRefs) {
-    addExternalRefs(ajvInstance, externalRefs);
-  }
-
   try {
+    if (formats) {
+      for (const key of Object.keys(formats)) {
+        ajvInstance.addFormat(key, formats[key]);
+      }
+    }
+
+    if (externalRefs) {
+      addExternalRefs(ajvInstance, externalRefs);
+    }
+
     return ajvInstance.compile(schema);
   } catch (error) {
     throw new SchemaCompilationError('Failed to compile schema', {

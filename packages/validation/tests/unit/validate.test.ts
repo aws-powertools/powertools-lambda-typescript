@@ -162,6 +162,38 @@ describe('validate function', () => {
     expect(result).toEqual({ name: 'Alice', age: 25 });
   });
 
+  it('trims the envelope before extracting the data', () => {
+    // Prepare
+    const payload = { data: { user: 'Alice' } };
+    const params: ValidateParams = {
+      payload,
+      schema: { type: 'string' },
+      envelope: '  data.user  ',
+    };
+
+    // Act
+    const result = validate(params);
+
+    // Assess
+    expect(result).toBe('Alice');
+  });
+
+  it('ignores an envelope that only contains whitespace', () => {
+    // Prepare
+    const payload = { data: { user: 'Alice' } };
+    const params: ValidateParams = {
+      payload,
+      schema: { type: 'object' },
+      envelope: '   ',
+    };
+
+    // Act
+    const result = validate(params);
+
+    // Assess
+    expect(result).toBe(payload);
+  });
+
   it.each([
     {
       name: 'API_GATEWAY_REST',
@@ -375,7 +407,7 @@ describe('validate function', () => {
     expect(result).toEqual({ name: 'Jane' });
   });
 
-  it('throws when an ajv instance holds a different schema with the same id', () => {
+  it('throws a compilation error when an ajv instance holds a different schema with the same id', () => {
     // Prepare
     const schema = {
       type: 'object',
@@ -405,8 +437,37 @@ describe('validate function', () => {
         ajv: ajvInstance,
       })
     ).toThrow(
-      'schema with key or id "http://example.com/schemas/name.json" already exists'
+      new SchemaCompilationError('Failed to compile schema', {
+        cause: new Error(
+          'schema with key or id "http://example.com/schemas/name.json" already exists'
+        ),
+      })
     );
+  });
+
+  it('adds an external schema without an id to the ajv instance', () => {
+    // Prepare
+    const externalRefs = { type: 'string' };
+    const ajvInstance = new Ajv();
+
+    // Act
+    validate({ payload: 'a', schema: true, externalRefs, ajv: ajvInstance });
+
+    // Assess
+    expect(ajvInstance.schemas['']?.schema).toBe(externalRefs);
+  });
+
+  it('throws a compilation error when an external schema is invalid', () => {
+    // Prepare
+    const externalRefs = {
+      $id: 'https://example.com/invalid.json',
+      type: 'not-a-json-schema-type',
+    };
+
+    // Act & Assess
+    expect(() =>
+      validate({ payload: null, schema: true, externalRefs })
+    ).toThrow(SchemaCompilationError);
   });
 
   it.each([

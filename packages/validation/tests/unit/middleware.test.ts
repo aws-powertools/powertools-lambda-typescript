@@ -3,7 +3,10 @@ import middy from '@middy/core';
 import { Ajv } from 'ajv';
 import type { Context } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
-import { SchemaValidationError } from '../../src/errors.js';
+import {
+  SchemaCompilationError,
+  SchemaValidationError,
+} from '../../src/errors.js';
 import { validator } from '../../src/middleware.js';
 
 const inboundSchema = {
@@ -95,6 +98,56 @@ describe('Middleware: validator', () => {
           }),
         ],
       })
+    );
+  });
+
+  it('rejects the event when the inbound schema is false', async () => {
+    // Prepare
+    const handler = middy(baseHandler).use(validator({ inboundSchema: false }));
+
+    // Act & Assess
+    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+      new SchemaValidationError('Inbound schema validation failed', {
+        cause: [expect.objectContaining({ keyword: 'false schema' })],
+      })
+    );
+  });
+
+  it('rejects the response when the outbound schema is false', async () => {
+    // Prepare
+    const handler = middy(baseHandler).use(
+      validator({ outboundSchema: false })
+    );
+
+    // Act & Assess
+    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+      new SchemaValidationError('Outbound schema validation failed', {
+        cause: [expect.objectContaining({ keyword: 'false schema' })],
+      })
+    );
+  });
+
+  it('rethrows the compilation error when the inbound schema is invalid', async () => {
+    // Prepare
+    const handler = middy(baseHandler).use(
+      validator({ inboundSchema: { type: 'not-a-json-schema-type' } })
+    );
+
+    // Act & Assess
+    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+      SchemaCompilationError
+    );
+  });
+
+  it('rethrows the compilation error when the outbound schema is invalid', async () => {
+    // Prepare
+    const handler = middy(baseHandler).use(
+      validator({ outboundSchema: { type: 'not-a-json-schema-type' } })
+    );
+
+    // Act & Assess
+    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+      SchemaCompilationError
     );
   });
 

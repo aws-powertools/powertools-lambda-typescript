@@ -8,7 +8,9 @@ import type {
   ResSchema,
   RouteHandler,
   TypedRouteHandler,
+  ValidationConfig,
 } from '../types/http.js';
+import type { OpenAPIRouteOptions } from '../types/openapi.js';
 
 class Route<
   TReq extends ReqSchema = ReqSchema,
@@ -16,22 +18,47 @@ class Route<
   TRes extends ResSchema = ResSchema,
 > {
   readonly id: string;
-  readonly method: string;
+  readonly method: HttpMethod;
   readonly path: Path;
   readonly handler: RouteHandler | TypedRouteHandler<Env, TReq, TResBody, TRes>;
   readonly middleware: Middleware[];
+  /**
+   * The validation configuration of the route, used to describe it in the OpenAPI document.
+   */
+  readonly validation?: ValidationConfig;
+  /**
+   * The OpenAPI metadata of the route.
+   */
+  readonly openapi?: OpenAPIRouteOptions;
 
+  /**
+   * Creates a route.
+   *
+   * @param method - The HTTP method of the route
+   * @param path - The path of the route
+   * @param handler - The function that handles the requests
+   * @param middleware - The middleware applied to the route
+   * @param {Object} metadata - The metadata used to describe the route in the OpenAPI document
+   * @param {ValidationConfig} metadata.validation - The validation configuration of the route
+   * @param {OpenAPIRouteOptions} metadata.openapi - The OpenAPI metadata of the route
+   */
   constructor(
     method: HttpMethod,
     path: Path,
     handler: RouteHandler | TypedRouteHandler<Env, TReq, TResBody, TRes>,
-    middleware: Middleware[] = []
+    middleware: Middleware[] = [],
+    metadata: {
+      validation?: ValidationConfig;
+      openapi?: OpenAPIRouteOptions;
+    } = {}
   ) {
     this.id = `${method}:${path}`;
     this.method = method;
     this.path = path;
     this.handler = handler;
     this.middleware = middleware;
+    this.validation = metadata.validation;
+    this.openapi = metadata.openapi;
   }
 }
 

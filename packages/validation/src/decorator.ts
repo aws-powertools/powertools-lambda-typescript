@@ -127,7 +127,7 @@ import { validate } from './validate.js';
  * ```
  *
  * Additionally, you can provide an existing Ajv instance to reuse the same instance across multiple validations. If
- * you don't provide an Ajv instance, a new one will be created for each validation.
+ * you don't provide an Ajv instance, each compiled schema is cached and reused across invocations.
  *
  * @param options - The validation options
  * @param options.inboundSchema - The JSON schema for inbound validation.
@@ -135,7 +135,7 @@ import { validate } from './validate.js';
  * @param options.envelope - Optional JMESPath expression to use as envelope for the payload.
  * @param options.formats - Optional formats for validation.
  * @param options.externalRefs - Optional external references for validation.
- * @param options.ajv - Optional Ajv instance to use for validation; if omitted, a new instance with Ajv's default options is created.
+ * @param options.ajv - Optional Ajv instance to use for validation; if omitted, Ajv's default options are used.
  */
 function validator(options: ValidatorOptions) {
   return (

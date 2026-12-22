@@ -1,5 +1,5 @@
 import { Ajv } from 'ajv';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SchemaCompilationError,
   SchemaValidationError,
@@ -8,6 +8,10 @@ import type { ValidateParams } from '../../src/types.js';
 import { validate } from '../../src/validate.js';
 
 describe('validate function', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('returns validated data when payload is valid', () => {
     // Prepare
     const payload = { name: 'John', age: 30 };
@@ -306,5 +310,86 @@ describe('validate function', () => {
 
     // Act & Assess
     expect(() => validate(params)).toThrow(SchemaCompilationError);
+  });
+
+  it.each([
+    { case: 'only a schema', options: {} },
+    {
+      case: 'formats and external references',
+      options: {
+        formats: { custom: /^a/ },
+        externalRefs: [{ $id: 'https://example.com/a.json', type: 'string' }],
+      },
+    },
+  ])('compiles once when called repeatedly with $case', ({ options }) => {
+    // Prepare
+    const compileSpy = vi.spyOn(Ajv.prototype, 'compile');
+    const schema = { $id: 'https://example.com/b.json', type: 'string' };
+
+    // Act
+    validate({ payload: 'a', schema, ...options });
+    validate({ payload: 'b', schema, ...options });
+
+    // Assess
+    expect(compileSpy).toHaveBeenCalledTimes(1);
+    expect(() => validate({ payload: 1, schema, ...options })).toThrow(
+      SchemaValidationError
+    );
+  });
+
+  it.each([
+    {
+      case: 'formats',
+      schema: { type: 'string', format: 'custom' },
+      first: { formats: { custom: /^a/ } },
+      second: { formats: { custom: /^b/ } },
+    },
+    {
+      case: 'external references',
+      schema: { $ref: 'https://example.com/ref.json' },
+      first: {
+        externalRefs: { $id: 'https://example.com/ref.json', const: 'a' },
+      },
+      second: {
+        externalRefs: { $id: 'https://example.com/ref.json', const: 'b' },
+      },
+    },
+  ])(
+    'applies new $case to an already used schema',
+    ({ schema, first, second }) => {
+      // Prepare
+      validate({ payload: 'a', schema, ...first });
+
+      // Act
+      const result = validate({ payload: 'b', schema, ...second });
+
+      // Assess
+      expect(result).toBe('b');
+      expect(() => validate({ payload: 'a', schema, ...second })).toThrow(
+        SchemaValidationError
+      );
+    }
+  );
+
+  it('uses the provided ajv instance for an already used schema', () => {
+    // Prepare
+    const schema = { type: 'string' };
+    const ajv = new Ajv();
+    const compileSpy = vi.spyOn(ajv, 'compile');
+    validate({ payload: 'a', schema });
+
+    // Act
+    validate({ payload: 'a', schema, ajv });
+
+    // Assess
+    expect(compileSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a boolean schema', () => {
+    // Act
+    const result = validate({ payload: 'a', schema: true });
+
+    // Assess
+    expect(result).toBe('a');
   });
 });

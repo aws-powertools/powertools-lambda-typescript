@@ -3,7 +3,7 @@ import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from '@standard-schema/spec';
-import type { Path, ValidationConfig } from './http.js';
+import type { HttpMethod, Path, ValidationConfig } from './http.js';
 
 /**
  * Represents a JSON Schema object as it appears in an OpenAPI document.
@@ -276,8 +276,6 @@ type OpenAPIDocument = OpenAPIExtensions & {
 
 /**
  * Logs what the OpenAPI generator leaves out of the document.
- *
- * @internal
  */
 type OpenAPILogger = Pick<GenericLogger, 'debug' | 'warn'>;
 
@@ -288,7 +286,7 @@ type OpenAPIRoute = {
   /**
    * The HTTP method of the route.
    */
-  method: string;
+  method: HttpMethod;
   /**
    * The path of the route, including the prefix of an included router.
    */
@@ -328,9 +326,8 @@ type OpenAPIDocumentFnOptions = {
 type OpenAPIDocumentFn = (options: OpenAPIDocumentFnOptions) => OpenAPIDocument;
 
 /**
- * Represents a schema accepted by the OpenAPI generator.
- *
- * @internal
+ * Represents a schema accepted by the OpenAPI generator: a Standard Schema, ideally with Standard JSON Schema
+ * support, or a JSON Schema.
  */
 type OpenAPISchemaInput = StandardSchemaV1 | StandardJSONSchemaV1 | JSONSchema;
 

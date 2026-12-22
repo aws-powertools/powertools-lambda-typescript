@@ -726,10 +726,20 @@ class Router<TEnv extends Env = Env> {
    * const document = app.getOpenAPIDocument({ title: 'Todos API', version: '1.0.0' });
    * ```
    *
-   * @param config - Document-level configuration
-   * @param config.title - The title of the API
-   * @param config.version - The version of the API
-   * @param config.servers - The servers that host the API
+   * @param {Object} config - Document-level configuration
+   * @param {string} config.title - The title of the API
+   * @param {string} config.version - The version of the API, distinct from the OpenAPI specification version
+   * @param {string} config.summary - A short summary of the API
+   * @param {string} config.description - A description of the API
+   * @param {(string | OpenAPITag)[]} config.tags - The tags used by the operations, with additional metadata
+   * @param {OpenAPIServer[]} config.servers - The servers that host the API
+   * @param {string} config.termsOfService - A URL to the terms of service of the API
+   * @param {OpenAPIContact} config.contact - The contact information for the API
+   * @param {OpenAPILicense} config.license - The license of the API
+   * @param {Record<string, OpenAPISecurityScheme>} config.securitySchemes - The security schemes available to the operations
+   * @param {OpenAPISecurityRequirement[]} config.security - The security requirements applied to every operation
+   * @param {OpenAPIExternalDocumentation} config.externalDocs - A link to external documentation for the API
+   * @param {OpenAPIExtensions} config.extensions - The specification extensions added to the root of the document
    */
   public getOpenAPIDocument(config: OpenAPIConfig = {}): OpenAPIDocument {
     if (this.openAPIDocumentFn === undefined) {

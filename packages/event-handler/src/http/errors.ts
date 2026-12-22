@@ -291,6 +291,22 @@ class OpenAPIComponentConflictError extends Error {
   }
 }
 
+/**
+ * Signals that two operations have the same `operationId` in the OpenAPI document.
+ */
+class OpenAPIOperationIdConflictError extends Error {
+  constructor(
+    public readonly operationId: string,
+    public readonly firstRoute: string,
+    public readonly secondRoute: string
+  ) {
+    super(
+      `Two operations use the OpenAPI operationId '${operationId}', in routes ${firstRoute} and ${secondRoute}. Set a unique 'openapi.operationId' on one of them`
+    );
+    this.name = 'OpenAPIOperationIdConflictError';
+  }
+}
+
 export {
   BadRequestError,
   ForbiddenError,
@@ -303,6 +319,7 @@ export {
   normalizeIssuePath,
   OpenAPIComponentConflictError,
   OpenAPIDocumentFnNotSetError,
+  OpenAPIOperationIdConflictError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,

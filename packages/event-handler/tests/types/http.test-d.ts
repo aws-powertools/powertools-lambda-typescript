@@ -369,6 +369,19 @@ describe('Response validation typing', () => {
     );
   });
 
+  it('accepts handler returning the response types with a standard schema', () => {
+    const app = new Router();
+    const responseSchema = z.object({ id: z.string(), name: z.string() });
+
+    app.get(
+      '/users/:id',
+      () => {
+        return { id: '123', name: 'John' };
+      },
+      { validation: { res: { body: responseSchema } } }
+    );
+  });
+
   it('accepts handler returning pre-coercion types with z.coerce', () => {
     const app = new Router();
     const responseSchema = z.object({

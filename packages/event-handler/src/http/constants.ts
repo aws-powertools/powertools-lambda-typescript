@@ -221,6 +221,9 @@ const OPENAPI_DEFAULTS = {
   OPENAPI_VERSION: '3.1.0',
   CONTENT_TYPE: 'application/json',
   RESPONSE_DESCRIPTION: 'Successful Response',
+  VALIDATION_ERROR_DESCRIPTION: 'Validation Error',
+  SERVER_URL: '/',
+  JSON_SCHEMA_TARGET: 'draft-2020-12',
 } as const;
 
 /**

@@ -26,7 +26,10 @@ import {
   REQUEST_VALIDATION_ERROR_COMPONENT,
   REQUEST_VALIDATION_ERROR_SCHEMA,
 } from './constants.js';
-import { OpenAPIComponentConflictError } from './errors.js';
+import {
+  OpenAPIComponentConflictError,
+  OpenAPIOperationIdConflictError,
+} from './errors.js';
 
 /**
  * Checks whether a schema is a Standard Schema rather than a plain JSON Schema.
@@ -69,14 +72,15 @@ const rewriteSchemaRefs = (schema: JSONSchema): JSONSchema =>
 /**
  * Builds the default operation ID of a route from its method and path, for example `get_todos_todoId`.
  *
- * The handler name isn't used, because inline functions have none and minifiers rename functions.
+ * The handler name isn't used, because inline functions have none and minifiers rename functions. Different paths
+ * can build the same ID, for example `/todos/:id` and `/todos/id`, which the builder reports as a conflict.
  *
  * @param method - The HTTP method of the route
  * @param openapiPath - The path of the route, in the OpenAPI format
  * @internal
  */
 const toOperationId = (method: string, openapiPath: string): string =>
-  [method.toLowerCase(), ...openapiPath.split(/[^\dA-Za-z]+/)]
+  [method.toLowerCase(), ...openapiPath.split(/\W+/)]
     .filter((part) => part !== '')
     .join('_');
 
@@ -97,6 +101,10 @@ class OpenAPIDocumentBuilder {
    */
   readonly #componentRoutes = new Map<string, string>();
   /**
+   * The route that uses each operation ID, used to report conflicting operation IDs.
+   */
+  readonly #operationIdRoutes = new Map<string, string>();
+  /**
    * The route being described, as `METHOD /path`.
    */
   #currentRoute = '';
@@ -115,10 +123,12 @@ class OpenAPIDocumentBuilder {
   /**
    * Builds the OpenAPI document for the given routes.
    *
+   * Paths and operations are collected in maps and converted with `Object.fromEntries()`, which defines own
+   * properties, so a path such as `__proto__` can't change the prototype of the document objects.
+   *
    * @param routes - The routes to describe
    */
   public build(routes: readonly OpenAPIRoute[]): OpenAPIDocument {
-    // a map keeps paths such as `/__proto__` from changing the prototype of the paths object
     const paths = new Map<string, Record<string, OpenAPIOperation>>();
 
     for (const route of routes) {
@@ -168,7 +178,7 @@ class OpenAPIDocumentBuilder {
         ...(config.contact !== undefined && { contact: config.contact }),
         ...(config.license !== undefined && { license: config.license }),
       },
-      servers: config.servers ?? [{ url: '/' }],
+      servers: config.servers ?? [{ url: OPENAPI_DEFAULTS.SERVER_URL }],
       paths,
       ...((hasSchemas || config.securitySchemes !== undefined) && {
         components: {
@@ -209,6 +219,9 @@ class OpenAPIDocumentBuilder {
     const requestBody = validation?.req?.body;
     const bodySchema = requestBody ? this.#convert(requestBody) : null;
     const parameters = this.#buildParameters(route, path);
+    const operationId =
+      openapi.operationId ?? toOperationId(route.method, openapiPath);
+    this.#addOperationId(operationId);
 
     return {
       ...(openapi.tags !== undefined && { tags: openapi.tags }),
@@ -216,8 +229,7 @@ class OpenAPIDocumentBuilder {
       ...(openapi.description !== undefined && {
         description: openapi.description,
       }),
-      operationId:
-        openapi.operationId ?? toOperationId(route.method, openapiPath),
+      operationId,
       ...(parameters.length > 0 && { parameters }),
       ...(bodySchema !== null && {
         requestBody: {
@@ -235,43 +247,55 @@ class OpenAPIDocumentBuilder {
   /**
    * Describes the parameters of a route.
    *
+   * Path parameters come from the `:param` segments of the path, and are always required, as the OpenAPI
+   * specification requires. Each one uses the property of the `req.path` schema with the same name, or a string
+   * schema when there's none. Properties of the `req.path` schema without a matching segment are left out.
+   *
    * @param route - The route to describe
    * @param path - The path of the route, as registered
    */
   #buildParameters(route: OpenAPIRoute, path: string): OpenAPIParameter[] {
     const request = route.validation?.req;
-    const parameters = [
-      ...this.#toParameters('path', request?.path),
+    const describedPathParameters = new Map(
+      this.#toParameters('path', request?.path).map((parameter) => [
+        parameter.name,
+        parameter,
+      ])
+    );
+    const pathParameters = [...path.matchAll(PARAM_PATTERN)].map(
+      ([, name]): OpenAPIParameter =>
+        describedPathParameters.get(name) ?? {
+          name,
+          in: 'path',
+          required: true,
+          schema: { type: 'string' },
+        }
+    );
+
+    return [
+      ...pathParameters,
       ...this.#toParameters('query', request?.query),
       ...this.#toParameters('header', request?.headers),
     ];
-    const describedPathParameters = new Set(
-      parameters
-        .filter((parameter) => parameter.in === 'path')
-        .map((parameter) => parameter.name)
-    );
-
-    // path parameters without a schema are still required by the OpenAPI specification
-    for (const [, name] of path.matchAll(PARAM_PATTERN)) {
-      if (describedPathParameters.has(name)) continue;
-      parameters.push({
-        name,
-        in: 'path',
-        required: true,
-        schema: { type: 'string' },
-      });
-    }
-
-    return parameters;
   }
 
   /**
    * Describes the responses of a route.
    *
+   * A `422` response is added when the route validates at least one part of the request, unless the route
+   * documents its own `422`.
+   *
    * @param route - The route to describe
    */
   #buildResponses(route: OpenAPIRoute): OpenAPIOperation['responses'] {
     const { openapi = {}, validation } = route;
+    const request = validation?.req;
+    const validatesRequest =
+      request !== undefined &&
+      (request.body !== undefined ||
+        request.headers !== undefined ||
+        request.path !== undefined ||
+        request.query !== undefined);
     const configuredResponses = openapi.responses ?? {
       [HttpStatusCodes.OK]: {
         description:
@@ -295,13 +319,13 @@ class OpenAPIDocumentBuilder {
     }
 
     const unprocessable = HttpStatusCodes.UNPROCESSABLE_ENTITY;
-    if (validation?.req && responses[unprocessable] === undefined) {
+    if (validatesRequest && responses[unprocessable] === undefined) {
       this.#addComponent(
         REQUEST_VALIDATION_ERROR_COMPONENT,
         REQUEST_VALIDATION_ERROR_SCHEMA
       );
       responses[unprocessable] = {
-        description: 'Validation Error',
+        description: OPENAPI_DEFAULTS.VALIDATION_ERROR_DESCRIPTION,
         content: {
           [OPENAPI_DEFAULTS.CONTENT_TYPE]: {
             schema: {
@@ -343,6 +367,8 @@ class OpenAPIDocumentBuilder {
   /**
    * Expands an object schema into one OpenAPI parameter per property.
    *
+   * A property schema of `true`, which JSON Schema allows for a value of any type, is kept as is.
+   *
    * @param location - Where the parameters are sent
    * @param schema - The schema of the request part
    */
@@ -357,7 +383,6 @@ class OpenAPIDocumentBuilder {
     const requiredNames: unknown[] = Array.isArray(required) ? required : [];
 
     return Object.entries(properties).map(([name, property]) => {
-      // JSON Schema allows `true` as a schema that accepts any value
       const propertySchema = isRecord(property) ? property : true;
       const description =
         propertySchema === true ? undefined : propertySchema.description;
@@ -419,7 +444,9 @@ class OpenAPIDocumentBuilder {
 
     const standard = schema['~standard'];
     if ('jsonSchema' in standard) {
-      return standard.jsonSchema.input({ target: 'draft-2020-12' });
+      return standard.jsonSchema.input({
+        target: OPENAPI_DEFAULTS.JSON_SCHEMA_TARGET,
+      });
     }
 
     this.#logger.warn(
@@ -453,13 +480,33 @@ class OpenAPIDocumentBuilder {
       );
     }
   }
+
+  /**
+   * Records the operation ID of the route being described.
+   *
+   * OpenAPI requires operation IDs to be unique, so two operations can't use the same one, whether it's the
+   * default or set with `openapi.operationId`.
+   *
+   * @param operationId - The operation ID of the route
+   */
+  #addOperationId(operationId: string): void {
+    const firstRoute = this.#operationIdRoutes.get(operationId);
+    if (firstRoute !== undefined) {
+      throw new OpenAPIOperationIdConflictError(
+        operationId,
+        firstRoute,
+        this.#currentRoute
+      );
+    }
+    this.#operationIdRoutes.set(operationId, this.#currentRoute);
+  }
 }
 
 /**
  * Builds the OpenAPI 3.1 document of a router.
  *
  * Pass this function to the `Router` as `openAPIDocumentFn` to enable
- * {@link Router.getOpenAPIDocument | `getOpenAPIDocument()`}. It's exported separately, so functions that
+ * `Router.getOpenAPIDocument()`. It's exported separately, so functions that
  * don't generate a document don't bundle it.
  *
  * Request and response schemas come from the route `validation` options and are converted with
@@ -475,10 +522,10 @@ class OpenAPIDocumentBuilder {
  * const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
  * ```
  *
- * @param options - The routes to describe, the document-level configuration, and the logger
- * @param options.routes - The routes to describe
- * @param options.config - The document-level configuration
- * @param options.logger - The logger used to report what is left out of the document
+ * @param {Object} options - The routes to describe, the document-level configuration, and the logger
+ * @param {OpenAPIRoute[]} options.routes - The routes to describe
+ * @param {OpenAPIConfig} options.config - The document-level configuration
+ * @param {OpenAPILogger} options.logger - The logger used to report what is left out of the document
  */
 const buildOpenAPIDocument = ({
   routes,

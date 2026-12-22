@@ -326,7 +326,10 @@ type ExtendedAPIGatewayProxyResult<TBody = ExtendedAPIGatewayProxyResultBody> =
   };
 
 type HandlerResponse =
-  Response | JSONValue | ExtendedAPIGatewayProxyResult | BinaryResult;
+  | Response
+  | JSONValue
+  | ExtendedAPIGatewayProxyResult
+  | BinaryResult;
 
 type RouteHandler<TEnv extends Env = Env, TReturn = HandlerResponse> = (
   reqCtx: RequestContext<TEnv>
@@ -559,7 +562,9 @@ type WebResponseToProxyResultOptions = {
 };
 
 type RouterResponse =
-  APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult;
+  | APIGatewayProxyResult
+  | APIGatewayProxyStructuredResultV2
+  | ALBResult;
 
 /**
  * Configuration for request validation.

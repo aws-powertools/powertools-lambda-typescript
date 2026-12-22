@@ -9,6 +9,7 @@ import {
   HttpStatusCodes,
   OpenAPIComponentConflictError,
   OpenAPIDocumentFnNotSetError,
+  OpenAPIOperationIdConflictError,
   Router,
 } from '../../../../src/http/index.js';
 import { buildOpenAPIDocument } from '../../../../src/http/openapi.js';
@@ -706,10 +707,9 @@ describe('Class: Router - OpenAPI', () => {
       });
 
       // Act
-      const document = app.getOpenAPIDocument();
+      app.getOpenAPIDocument();
 
       // Assess
-      expect(document.openapi).toBe('3.1.0');
       expect(input).toHaveBeenCalledWith({ target: 'draft-2020-12' });
     });
 
@@ -717,7 +717,7 @@ describe('Class: Router - OpenAPI', () => {
       { path: '/', operationId: 'get' },
       { path: '/todos/', operationId: 'get_todos' },
       { path: '/todo-items/:itemId', operationId: 'get_todo_items_itemId' },
-      { path: '/todo__items__', operationId: 'get_todo_items' },
+      { path: '/todo_items/', operationId: 'get_todo_items' },
     ] as const)(
       'builds the operation ID $operationId from the path $path',
       ({ path, operationId }) => {
@@ -734,10 +734,10 @@ describe('Class: Router - OpenAPI', () => {
       }
     );
 
-    it('builds the operation ID of a path with many underscores in linear time', () => {
+    it('builds the operation ID of a path with many separators in linear time', () => {
       // Prepare
       const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
-      app.get(`/${'_'.repeat(100_000)}a`, () => ({}));
+      app.get(`/${'-'.repeat(100_000)}a`, () => ({}));
 
       // Act
       const start = performance.now();
@@ -776,6 +776,82 @@ describe('Class: Router - OpenAPI', () => {
       expect(Object.getPrototypeOf(document.components?.schemas)).toBe(
         Object.prototype
       );
+    });
+
+    it('keeps the prototype intact for a __proto__ path without a leading slash', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      // @ts-expect-error - the types require a leading slash, but JavaScript callers can register a path without one
+      app.get('__proto__', () => ({}));
+
+      // Act
+      const document = app.getOpenAPIDocument();
+
+      // Assess
+      expect(Object.hasOwn(document.paths, '__proto__')).toBe(true);
+      expect(Object.hasOwn(Object.prototype, 'get')).toBe(false);
+    });
+
+    it('throws when two paths build the same default operation ID', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.get('/todos/:id', () => ({}));
+      app.get('/todos/id', () => ({}));
+
+      // Act & Assess
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        new OpenAPIOperationIdConflictError(
+          'get_todos_id',
+          'GET /todos/id',
+          'GET /todos/:id'
+        )
+      );
+    });
+
+    it('throws when two routes set the same operation ID', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.get('/todos', () => ({}), { openapi: { operationId: 'listTodos' } });
+      app.get('/tasks', () => ({}), { openapi: { operationId: 'listTodos' } });
+
+      // Act & Assess
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        new OpenAPIOperationIdConflictError(
+          'listTodos',
+          'GET /todos',
+          'GET /tasks'
+        )
+      );
+    });
+
+    it('leaves out path schema properties without a matching path segment', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.get('/items', () => ({}), {
+        validation: { req: { path: z.object({ ghost: z.string() }) } },
+      });
+
+      // Act
+      const document = app.getOpenAPIDocument();
+
+      // Assess
+      expect(document.paths['/items'].get.parameters).toBeUndefined();
+    });
+
+    it('adds no 422 response when the request validation has no schema', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      // @ts-expect-error - the types require a schema in `req`, but JavaScript callers can pass an empty object
+      app.get('/todos', () => ({}), { validation: { req: {} } });
+
+      // Act
+      const document = app.getOpenAPIDocument();
+
+      // Assess
+      expect(document.paths['/todos'].get.responses).toEqual({
+        [HttpStatusCodes.OK]: { description: 'Successful Response' },
+      });
+      expect(document.components).toBeUndefined();
     });
 
     it('keeps the OpenAPI metadata of included routers', () => {

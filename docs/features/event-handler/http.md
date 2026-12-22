@@ -9,7 +9,7 @@ Event handler for Amazon API Gateway REST and HTTP APIs, Application Loader Bala
 
 * Lightweight routing to reduce boilerplate for API Gateway REST/HTTP API, ALB and Lambda Function URLs.
 * Built-in middleware engine for request/response transformation and validation.
-* OpenAPI document generation and Swagger UI from your routes and validation schemas.
+* OpenAPI document generation from your routes and validation schemas.
 * Works with micro function (one or a few routes) and monolithic functions (see [Considerations](#considerations)).
 
 ## Getting started
@@ -906,15 +906,21 @@ Parameters, request bodies, and responses come from the schemas you already pass
 
 Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4 and ArkType. Wrap Valibot schemas with `toStandardJsonSchema()` from `@valibot/to-json-schema`. Schemas from other libraries are left out of the document with a warning.
 
+=== "Valibot"
+
+    ```ts hl_lines="3 9-15"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_valibot.ts"
+    ```
+
 Event Handler generates the document as follows:
 
 * Every route with a string path is included, with or without `validation`. Routes registered with a regular expression path are left out.
-* Path, query, and header schemas become one parameter per property; path parameters without a schema are documented as strings.
+* Query and header schemas become one parameter per property. Path parameters come from the `:param` segments of the path, and use the matching property of the path schema, or a string schema when there's none.
 * The request body schema becomes the `application/json` request body.
 * The response body schema becomes the content of the `200` response. Your own `responses` replace the default `200`, and a `200` without `content` still gets the response body schema.
-* Routes with request validation document a `422` response with the validation error, unless they document their own `422`.
+* Routes that validate the request body, headers, path, or query document a `422` response with the validation error, unless they document their own `422`.
 * Schemas with an ID, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`. Two different schemas with the same ID throw an error.
-* The default `operationId` comes from the method and path, e.g. `get_todos_todoId`.
+* The default `operationId` comes from the method and path, e.g. `get_todos_todoId`. Two operations with the same `operationId` throw an error, so set `openapi.operationId` on one of them, e.g. for `/todos/:id` and `/todos/id`.
 
 Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, `responseDescription`, and `extensions`, or to exclude a route with `includeInDocument: false`. Then, call `getOpenAPIDocument()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
 

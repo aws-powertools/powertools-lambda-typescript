@@ -13,6 +13,7 @@ export {
   NotFoundError,
   OpenAPIComponentConflictError,
   OpenAPIDocumentFnNotSetError,
+  OpenAPIOperationIdConflictError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,

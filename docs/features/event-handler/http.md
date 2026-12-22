@@ -898,75 +898,73 @@ When an unhandled error occurs in your route handler or middleware, Event Handle
 
 ### OpenAPI
 
-Event Handler can generate an [OpenAPI](https://www.openapis.org/){target="_blank"} document from your routes, similar to [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
+Event Handler can generate an [OpenAPI 3.1](https://www.openapis.org/){target="_blank"} document from your routes, similar to [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
+
+The generator is a separate import: pass `buildOpenAPIDocument` from `@aws-lambda-powertools/event-handler/http/openapi` to the `Router` as `openAPIDocumentFn`, then call `getOpenAPIDocument()`. Functions that don't generate a document don't bundle it. Without `openAPIDocumentFn`, `getOpenAPIDocument()` throws an error.
 
 Parameters, request bodies, and responses come from the schemas you already pass to the [`validation` option](#data-validation).
 
-Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4.2+, Valibot (via `@valibot/to-json-schema`), and ArkType. Schemas from other libraries are left out of the document with a warning.
+Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4 and ArkType. Wrap Valibot schemas with `toStandardJsonSchema()` from `@valibot/to-json-schema`. Schemas from other libraries are left out of the document with a warning.
 
 Event Handler generates the document as follows:
 
+* Every route with a string path is included, with or without `validation`. Routes registered with a regular expression path are left out.
 * Path, query, and header schemas become one parameter per property; path parameters without a schema are documented as strings.
 * The request body schema becomes the `application/json` request body.
-* The response body schema becomes the `200` response, unless you provide your own `responses`.
-* Routes with request validation document a `422` response with the validation error.
-* Schemas with an id, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`.
-* Routes registered with a regular expression path are not included.
+* The response body schema becomes the content of the `200` response. Your own `responses` replace the default `200`, and a `200` without `content` still gets the response body schema.
+* Routes with request validation document a `422` response with the validation error, unless they document their own `422`.
+* Schemas with an ID, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`. Two different schemas with the same ID throw an error.
+* The default `operationId` comes from the method and path, e.g. `get_todos_todoId`.
 
-Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, and `extensions`, or to exclude a route with `includeInSchema: false`. Then, call `getOpenAPISchema()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
+Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, `responseDescription`, and `extensions`, or to exclude a route with `includeInDocument: false`. Then, call `getOpenAPIDocument()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
 
 === "index.ts"
 
-    ```ts hl_lines="16 30-37 42 46-50"
+    ```ts hl_lines="9 17 31-38 43"
     --8<-- "examples/snippets/event-handler/http/advanced_openapi_schema.ts"
     ```
 
-    1. Schemas with an id become reusable components, referenced with `$ref`
-    2. Route metadata goes in the `openapi` option
-    3. Exclude a route from the OpenAPI document
+    1. Pass the generator to enable `getOpenAPIDocument()`
+    2. Schemas with an ID become reusable components, referenced with `$ref`
+    3. Route metadata goes in the `openapi` option
+    4. Exclude a route from the OpenAPI document
 
-#### Swagger UI
+`getOpenAPIDocument()` builds the document on every call. Generate it at build time with a script that imports your router, for example to publish it or to generate clients, or build it once on a route of your own, as shown in the next section.
 
-Call `enableSwagger()` to serve the OpenAPI document with [Swagger UI](https://swagger.io/tools/swagger-ui/){target="_blank"}. It registers a `GET` route, `/swagger` by default, which returns the Swagger UI page, or the OpenAPI document as JSON when called with `?format=json`.
+=== "generate-openapi.ts"
 
-`enableSwagger()` accepts the same document-level configuration as `getOpenAPISchema()`, plus `path`, `swaggerBaseUrl`, `persistAuthorization`, `oauth2Config`, and `middleware` for the Swagger UI route. When you don't configure `servers`, the server URL includes the API Gateway stage if the request path does.
+    ```ts
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_build.ts"
+    ```
 
-=== "index.ts"
+    1. Import the router without resolving any event
 
-    ```ts hl_lines="12-20"
+#### Serving the document with a viewer
+
+Event Handler doesn't include a viewer for the document. Serve the document and a viewer, such as [Swagger UI](https://swagger.io/tools/swagger-ui/){target="_blank"} or [Scalar](https://github.com/scalar/scalar){target="_blank"}, from your own routes.
+
+This way, you choose the viewer and its version, where its assets come from, your Content Security Policy, and how the routes are protected.
+
+=== "Swagger UI"
+
+    ```ts hl_lines="10-20 24-48"
     --8<-- "examples/snippets/event-handler/http/advanced_openapi_swagger.ts"
     ```
 
-    1. The Swagger UI route is not included in the OpenAPI document
+    1. The document is built on the first request and reused while the execution environment lives
+    2. Pin the version and keep the `integrity` hashes in sync with it
+    3. Leave the routes that serve the document out of it
 
-To keep Event Handler small, the Swagger UI assets (about 1.7 MB) aren't part of the package. They come from, in order:
+=== "Scalar"
 
-1. `swaggerBaseUrl`, when set: the page loads `swagger-ui-bundle.js` and `swagger-ui.css` from that URL.
-2. The [`swagger-ui-dist`](https://www.npmjs.com/package/swagger-ui-dist){target="_blank"} package, when installed: the assets are included in the page, so it works without internet access.
-3. The [jsDelivr CDN](https://www.jsdelivr.com/package/npm/swagger-ui-dist){target="_blank"} otherwise.
+    ```ts hl_lines="10-20 22-44"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_scalar.ts"
+    ```
 
-```bash
-npm install swagger-ui-dist
-```
+The viewer loads the document from the relative URL `./openapi.json`, so the page also works when API Gateway includes the stage in the path. To serve the viewer without internet access, host its assets yourself, for example in an S3 bucket, and change the URLs.
 
-!!! note "Bundling with swagger-ui-dist"
-    Event Handler reads the asset files from the `swagger-ui-dist` package directory at runtime. When the package can't be found, Swagger UI falls back to the CDN.
-
-    When you bundle your function, for example with esbuild, keep `swagger-ui-dist` as an external module and deploy it in `node_modules`, e.g. with `nodeModules: ['swagger-ui-dist']` in the AWS CDK `NodejsFunction` bundling options.
-
-#### OAuth2 with Swagger UI
-
-To try routes protected by an OAuth2 security scheme from Swagger UI, pass `oauth2Config` with the options of the Swagger UI [`initOAuth` method](https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/){target="_blank"}, like `appName`, `clientId`, `scopes`, and `usePkceWithAuthorizationCodeGrant`.
-
-Register `<your swagger path>?format=oauth2-redirect`, e.g. `https://api.example.com/swagger?format=oauth2-redirect`, as a redirect URL in your identity provider: Event Handler serves the page that completes the authorization there.
-
-!!! danger "Client secrets"
-    Swagger UI sends `clientSecret` to every browser that opens the page, so `enableSwagger()` throws an error when you set it, unless [`POWERTOOLS_DEV`](#debug-mode) is enabled. Use PKCE (`usePkceWithAuthorizationCodeGrant: true`) without a client secret instead.
-
-!!! warning "Protect the Swagger UI route"
-    The Swagger UI route exposes the description of every route in the router. Use the `middleware` option to require authentication when your API is not public.
-
-Call `enableSwagger()` on the router you resolve events with, so the document describes the routes of every included router.
+!!! warning "Protect the document routes"
+    The document describes every route in the router. Add [middleware](#middleware), for example to require authentication, when your API is not public.
 
 ### Split routers
 

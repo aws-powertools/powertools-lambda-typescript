@@ -1,24 +1,21 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { isRecord, isRegExp } from '@aws-lambda-powertools/commons/typeutils';
 import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from '@standard-schema/spec';
-import type { RequestContext } from '../types/http.js';
 import type {
   JSONSchema,
   OpenAPIConfig,
   OpenAPIDocument,
   OpenAPIDocumentContent,
+  OpenAPIDocumentFnOptions,
   OpenAPIDocumentResponse,
   OpenAPILogger,
   OpenAPIOperation,
   OpenAPIParameter,
   OpenAPIResponse,
+  OpenAPIRoute,
   OpenAPISchemaInput,
-  SwaggerAssets,
-  SwaggerOAuth2Config,
 } from '../types/openapi.js';
 import {
   COMPONENTS_REF_PREFIX,
@@ -29,7 +26,7 @@ import {
   REQUEST_VALIDATION_ERROR_COMPONENT,
   REQUEST_VALIDATION_ERROR_SCHEMA,
 } from './constants.js';
-import type { Route } from './Route.js';
+import { OpenAPIComponentConflictError } from './errors.js';
 
 /**
  * Checks whether a schema is a Standard Schema rather than a plain JSON Schema.
@@ -70,25 +67,40 @@ const rewriteSchemaRefs = (schema: JSONSchema): JSONSchema =>
   );
 
 /**
- * Builds an OpenAPI document from routes and their validation schemas.
+ * Builds the default operation ID of a route from its method and path, for example `get_todos_todoId`.
  *
- * Schemas are converted with the Standard JSON Schema interface, so any validation library implementing it
- * works without extra dependencies. Plain JSON Schema objects are used as-is.
+ * The handler name isn't used, because inline functions have none and minifiers rename functions.
  *
- * Nested definitions (`$defs`/`definitions`) are moved to `components.schemas` and references are rewritten,
- * so named schemas (for example Zod schemas with `.meta({ id })`) become reusable components.
+ * @param method - The HTTP method of the route
+ * @param openapiPath - The path of the route, in the OpenAPI format
+ * @internal
+ */
+const toOperationId = (method: string, openapiPath: string): string =>
+  `${method.toLowerCase()}${openapiPath}`
+    .replaceAll(/[{}]/g, '')
+    .replaceAll(/\W+/g, '_')
+    .replace(/_+$/, '');
+
+/**
+ * Builds an OpenAPI 3.1 document from routes and their validation schemas.
  *
  * @internal
  */
-class OpenAPISchemaGenerator {
+class OpenAPIDocumentBuilder {
   readonly #config: OpenAPIConfig;
   readonly #logger: OpenAPILogger;
-  readonly #openapiVersion: string;
-  readonly #target: StandardJSONSchemaV1.Target;
   readonly #components: Record<string, unknown> = {};
+  /**
+   * The route that first added each component, used to report conflicting components.
+   */
+  readonly #componentRoutes = new Map<string, string>();
+  /**
+   * The route being described, as `METHOD /path`.
+   */
+  #currentRoute = '';
 
   /**
-   * Creates a generator for a single document.
+   * Creates a builder for a single document.
    *
    * @param config - The document-level configuration
    * @param logger - The logger used to report what is left out of the document
@@ -96,29 +108,25 @@ class OpenAPISchemaGenerator {
   public constructor(config: OpenAPIConfig, logger: OpenAPILogger) {
     this.#config = config;
     this.#logger = logger;
-    this.#openapiVersion =
-      config.openapiVersion ?? OPENAPI_DEFAULTS.OPENAPI_VERSION;
-    this.#target = this.#openapiVersion.startsWith('3.0')
-      ? 'openapi-3.0'
-      : 'draft-2020-12';
   }
 
   /**
-   * Generates the OpenAPI document for the given routes.
+   * Builds the OpenAPI document for the given routes.
    *
    * @param routes - The routes to describe
    */
-  public generate(routes: Route[]): OpenAPIDocument {
+  public build(routes: readonly OpenAPIRoute[]): OpenAPIDocument {
     const paths: OpenAPIDocument['paths'] = {};
 
     for (const route of routes) {
-      if (route.openapi?.includeInSchema === false) continue;
+      if (route.openapi?.includeInDocument === false) continue;
       if (isRegExp(route.path)) {
         this.#logger.debug(
-          `Route ${route.method} ${route.path} uses a regular expression and was left out of the OpenAPI schema`
+          `Route ${route.method} ${route.path} uses a regular expression and was left out of the OpenAPI document`
         );
         continue;
       }
+      this.#currentRoute = `${route.method} ${route.path}`;
       const openapiPath = route.path.replace(PARAM_PATTERN, '{$1}');
       paths[openapiPath] ??= {};
       paths[openapiPath][route.method.toLowerCase()] = this.#buildOperation(
@@ -141,13 +149,11 @@ class OpenAPISchemaGenerator {
     const hasSchemas = Object.keys(this.#components).length > 0;
 
     return {
-      openapi: this.#openapiVersion,
+      openapi: OPENAPI_DEFAULTS.OPENAPI_VERSION,
       info: {
         title: config.title ?? OPENAPI_DEFAULTS.TITLE,
         version: config.version ?? OPENAPI_DEFAULTS.VERSION,
-        // `info.summary` was introduced in OpenAPI 3.1
-        ...(config.summary !== undefined &&
-          this.#target !== 'openapi-3.0' && { summary: config.summary }),
+        ...(config.summary !== undefined && { summary: config.summary }),
         ...(config.description !== undefined && {
           description: config.description,
         }),
@@ -188,7 +194,7 @@ class OpenAPISchemaGenerator {
    * @param openapiPath - The path of the route, in the OpenAPI format
    */
   #buildOperation(
-    route: Route,
+    route: OpenAPIRoute,
     path: string,
     openapiPath: string
   ): OpenAPIOperation {
@@ -196,7 +202,6 @@ class OpenAPISchemaGenerator {
     const requestBody = validation?.req?.body;
     const bodySchema = requestBody ? this.#convert(requestBody) : null;
     const parameters = this.#buildParameters(route, path);
-    const defaultOperationId = `${route.handler.name}${openapiPath}_${route.method.toLowerCase()}`;
 
     return {
       ...(openapi.tags !== undefined && { tags: openapi.tags }),
@@ -205,7 +210,7 @@ class OpenAPISchemaGenerator {
         description: openapi.description,
       }),
       operationId:
-        openapi.operationId ?? defaultOperationId.replaceAll(/\W/g, '_'),
+        openapi.operationId ?? toOperationId(route.method, openapiPath),
       ...(parameters.length > 0 && { parameters }),
       ...(bodySchema !== null && {
         requestBody: {
@@ -226,7 +231,7 @@ class OpenAPISchemaGenerator {
    * @param route - The route to describe
    * @param path - The path of the route, as registered
    */
-  #buildParameters(route: Route, path: string): OpenAPIParameter[] {
+  #buildParameters(route: OpenAPIRoute, path: string): OpenAPIParameter[] {
     const request = route.validation?.req;
     const parameters = [
       ...this.#toParameters('path', request?.path),
@@ -258,7 +263,7 @@ class OpenAPISchemaGenerator {
    *
    * @param route - The route to describe
    */
-  #buildResponses(route: Route): OpenAPIOperation['responses'] {
+  #buildResponses(route: OpenAPIRoute): OpenAPIOperation['responses'] {
     const { openapi = {}, validation } = route;
     const configuredResponses = openapi.responses ?? {
       [HttpStatusCodes.OK]: {
@@ -282,8 +287,10 @@ class OpenAPISchemaGenerator {
 
     const unprocessable = HttpStatusCodes.UNPROCESSABLE_ENTITY;
     if (validation?.req && responses[unprocessable] === undefined) {
-      this.#components[REQUEST_VALIDATION_ERROR_COMPONENT] ??=
-        REQUEST_VALIDATION_ERROR_SCHEMA;
+      this.#addComponent(
+        REQUEST_VALIDATION_ERROR_COMPONENT,
+        REQUEST_VALIDATION_ERROR_SCHEMA
+      );
       responses[unprocessable] = {
         description: 'Validation Error',
         content: {
@@ -378,7 +385,10 @@ class OpenAPISchemaGenerator {
 
     const { $schema: _, $defs, definitions, ...rest } = jsonSchema;
     for (const nested of [definitions, $defs]) {
-      if (isRecord(nested)) this.#addComponents(nested);
+      if (!isRecord(nested)) continue;
+      for (const [name, definition] of Object.entries(nested)) {
+        this.#addComponent(name, rewriteRefs(definition));
+      }
     }
 
     return rewriteSchemaRefs(rest);
@@ -394,189 +404,70 @@ class OpenAPISchemaGenerator {
 
     const standard = schema['~standard'];
     if ('jsonSchema' in standard) {
-      return standard.jsonSchema.input({ target: this.#target });
+      return standard.jsonSchema.input({ target: 'draft-2020-12' });
     }
 
     this.#logger.warn(
-      `A schema from '${standard.vendor}' does not implement Standard JSON Schema and was left out of the OpenAPI schema`
+      `A schema from '${standard.vendor}' in route ${this.#currentRoute} does not implement Standard JSON Schema and was left out of the OpenAPI document`
     );
     return null;
   }
 
   /**
-   * Adds schema definitions to the document components.
+   * Adds a schema to the document components.
    *
-   * @param definitions - The definitions to add, by name
+   * The same schema can be added by several routes, but two different schemas can't share a name.
+   *
+   * @param name - The name of the component
+   * @param component - The schema of the component
    */
-  #addComponents(definitions: Record<string, unknown>): void {
-    for (const [name, definition] of Object.entries(definitions)) {
-      const component = rewriteRefs(definition);
-      const existing = this.#components[name];
-      if (
-        existing !== undefined &&
-        JSON.stringify(existing) !== JSON.stringify(component)
-      ) {
-        this.#logger.warn(
-          `Two different schemas share the name '${name}', the last one is used in the OpenAPI schema`
-        );
-      }
+  #addComponent(name: string, component: unknown): void {
+    const firstRoute = this.#componentRoutes.get(name);
+    if (firstRoute === undefined) {
       this.#components[name] = component;
+      this.#componentRoutes.set(name, this.#currentRoute);
+      return;
+    }
+    if (JSON.stringify(this.#components[name]) !== JSON.stringify(component)) {
+      throw new OpenAPIComponentConflictError(
+        name,
+        firstRoute,
+        this.#currentRoute
+      );
     }
   }
 }
 
 /**
- * Returns the stage prefix of the request path, if the API is reached through its stage URL.
+ * Builds the OpenAPI 3.1 document of a router.
  *
- * API Gateway includes the stage in the path when called through the default endpoint, but not when
- * called through a custom domain or with SAM local, so the prefix is only returned when the path starts with it.
+ * Pass this function to the `Router` as `openAPIDocumentFn` to enable
+ * {@link Router.getOpenAPIDocument | `getOpenAPIDocument()`}. It's exported separately, so functions that
+ * don't generate a document don't bundle it.
  *
- * @param reqCtx - The request context
- * @internal
+ * Request and response schemas come from the route `validation` options and are converted with
+ * [Standard JSON Schema](https://standardschema.dev/json-schema), which Zod 4 and ArkType schemas implement.
+ * Valibot schemas need the `toStandardJsonSchema` wrapper from `@valibot/to-json-schema`. Schemas with an ID,
+ * such as Zod schemas with `.meta({ id })`, become reusable `components.schemas`.
+ *
+ * @example
+ * ```typescript
+ * import { Router } from '@aws-lambda-powertools/event-handler/http';
+ * import { buildOpenAPIDocument } from '@aws-lambda-powertools/event-handler/http/openapi';
+ *
+ * const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+ * ```
+ *
+ * @param options - The routes to describe, the document-level configuration, and the logger
+ * @param options.routes - The routes to describe
+ * @param options.config - The document-level configuration
+ * @param options.logger - The logger used to report what is left out of the document
  */
-const getBasePath = (reqCtx: RequestContext): string => {
-  // ALB events and Web Requests carry no stage
-  if (reqCtx.responseType === 'ALB' || reqCtx.responseType === 'WebFunction') {
-    return '';
-  }
-  const { stage } = reqCtx.event.requestContext;
-  const path =
-    reqCtx.responseType === 'ApiGatewayV1'
-      ? reqCtx.event.requestContext.path
-      : reqCtx.event.requestContext.http.path;
-  if (stage && stage !== '$default' && path?.startsWith(`/${stage}`)) {
-    return `/${stage}`;
-  }
-  return '';
-};
+const buildOpenAPIDocument = ({
+  routes,
+  config,
+  logger,
+}: OpenAPIDocumentFnOptions): OpenAPIDocument =>
+  new OpenAPIDocumentBuilder(config, logger).build(routes);
 
-/**
- * Serializes a value to JSON that can be embedded in a script tag.
- *
- * Escaping `<` keeps the JSON valid and prevents it from closing the script tag.
- *
- * @param value - The value to serialize
- * @internal
- */
-const toScriptJson = (value: unknown): string =>
-  JSON.stringify(value).replaceAll('<', '\\u003c');
-
-/**
- * Reads the Swagger UI assets from the `swagger-ui-dist` package, when it's installed.
- *
- * The package is an optional peer dependency resolved through a non-literal specifier, so bundlers
- * don't try to include it, and its assets are served inline as Powertools for AWS Lambda (Python) does.
- * Returns `null` when the package or its files can't be found, for example when it's not installed.
- *
- * @param logger - The logger used to report why the assets couldn't be loaded
- * @internal
- */
-const loadSwaggerAssets = async (
-  logger: OpenAPILogger
-): Promise<SwaggerAssets | null> => {
-  try {
-    const moduleName = 'swagger-ui-dist/absolute-path.js';
-    const { default: getAbsoluteFSPath }: { default: () => string } =
-      await import(moduleName);
-    const directory = getAbsoluteFSPath();
-    const [js, css] = await Promise.all([
-      readFile(join(directory, 'swagger-ui-bundle.js'), 'utf8'),
-      readFile(join(directory, 'swagger-ui.css'), 'utf8'),
-    ]);
-    return { js, css };
-  } catch (error) {
-    logger.debug(
-      `Could not load the Swagger UI assets from swagger-ui-dist, loading them from ${OPENAPI_DEFAULTS.SWAGGER_BASE_URL}: ${error}`
-    );
-    return null;
-  }
-};
-
-/**
- * Builds the tags that add the Swagger UI assets to the page.
- *
- * @param assets - The Swagger UI assets to inline, or the base URL to load them from
- * @internal
- */
-const buildAssetTags = (
-  assets: SwaggerAssets | string
-): { styles: string; script: string } => {
-  if (typeof assets === 'string') {
-    const baseUrl = assets.replace(/\/+$/, '');
-    return {
-      styles: `<link rel="stylesheet" type="text/css" href="${baseUrl}/swagger-ui.css">`,
-      script: `<script src="${baseUrl}/swagger-ui-bundle.js"></script>`,
-    };
-  }
-  // a closing tag in the assets would end the inline element early
-  return {
-    styles: `<style>${assets.css.replaceAll(/<\/style/gi, String.raw`<\/style`)}</style>`,
-    script: `<script>${assets.js.replaceAll(/<\/script/gi, String.raw`<\/script`)}</script>`,
-  };
-};
-
-/**
- * Generates the Swagger UI page for an OpenAPI document.
- *
- * @param document - The OpenAPI document
- * @param options - The Swagger UI options
- * @param options.assets - The Swagger UI assets to inline, or the base URL to load them from
- * @param options.persistAuthorization - Whether to keep authorization data across browser sessions
- * @param options.oauth2Config - The OAuth2 configuration passed to Swagger UI
- * @internal
- */
-const generateSwaggerHtml = (
-  document: OpenAPIDocument,
-  options: {
-    assets: SwaggerAssets | string;
-    persistAuthorization: boolean;
-    oauth2Config?: SwaggerOAuth2Config;
-  }
-): string => {
-  const tags = buildAssetTags(options.assets);
-  const initOAuth = options.oauth2Config
-    ? `ui.initOAuth(${toScriptJson(options.oauth2Config)});`
-    : '';
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Swagger UI</title>
-  <meta http-equiv="Cache-control" content="no-cache, no-store, must-revalidate" />
-  ${tags.styles}
-</head>
-<body>
-  <div id="swagger-ui">Loading...</div>
-  ${tags.script}
-  <script>
-    var currentUrl = new URL(window.location.href);
-    var baseUrl = currentUrl.protocol + '//' + currentUrl.host + currentUrl.pathname;
-    var ui = SwaggerUIBundle({
-      dom_id: '#swagger-ui',
-      docExpansion: 'list',
-      deepLinking: true,
-      filter: true,
-      layout: 'BaseLayout',
-      showExtensions: true,
-      showCommonExtensions: true,
-      spec: ${toScriptJson(document)},
-      presets: [SwaggerUIBundle.presets.apis],
-      plugins: [SwaggerUIBundle.plugins.DownloadUrl],
-      withCredentials: true,
-      persistAuthorization: ${options.persistAuthorization},
-      oauth2RedirectUrl: baseUrl + '?format=oauth2-redirect',
-    });
-    ui.specActions.updateUrl(currentUrl.pathname + '?format=json');
-    ${initOAuth}
-  </script>
-</body>
-</html>`;
-};
-
-export {
-  generateSwaggerHtml,
-  getBasePath,
-  loadSwaggerAssets,
-  OpenAPISchemaGenerator,
-};
+export { buildOpenAPIDocument };

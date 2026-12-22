@@ -11,6 +11,8 @@ export {
   InternalServerError,
   MethodNotAllowedError,
   NotFoundError,
+  OpenAPIComponentConflictError,
+  OpenAPIDocumentFnNotSetError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,
@@ -18,7 +20,6 @@ export {
   ResponseValidationError,
   RouteMatchingError,
   ServiceUnavailableError,
-  SwaggerConfigurationError,
   UnauthorizedError,
 } from './errors.js';
 export { Router } from './Router.js';

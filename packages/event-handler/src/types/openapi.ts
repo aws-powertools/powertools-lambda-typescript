@@ -3,7 +3,7 @@ import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from '@standard-schema/spec';
-import type { Middleware } from './http.js';
+import type { Path, ValidationConfig } from './http.js';
 
 /**
  * Represents a JSON Schema object as it appears in an OpenAPI document.
@@ -110,13 +110,6 @@ type OpenAPIConfig = {
    */
   version?: string;
   /**
-   * The version of the OpenAPI specification the document uses.
-   *
-   * A `3.0.x` version converts schemas with the `openapi-3.0` target, any other version with `draft-2020-12`.
-   * @default '3.1.0'
-   */
-  openapiVersion?: string;
-  /**
    * A short summary of the API.
    */
   summary?: string;
@@ -182,7 +175,7 @@ type OpenAPIRouteOptions = {
   /**
    * A unique identifier for the operation.
    *
-   * Defaults to an identifier built from the path and the method, e.g. `_todos__todoId__get`.
+   * Defaults to an identifier built from the method and the path, e.g. `get_todos_todoId`.
    */
   operationId?: string;
   /**
@@ -205,100 +198,14 @@ type OpenAPIRouteOptions = {
    */
   responseDescription?: string;
   /**
-   * Whether the route appears in the OpenAPI schema.
+   * Whether the route appears in the OpenAPI document.
    * @default true
    */
-  includeInSchema?: boolean;
+  includeInDocument?: boolean;
   /**
    * Specification extensions added to the operation.
    */
   extensions?: OpenAPIExtensions;
-};
-
-/**
- * Configures the OAuth2 authorization of Swagger UI.
- *
- * @see {@link https://swagger.io/docs/open-source-tools/swagger-ui/usage/oauth2/}
- */
-type SwaggerOAuth2Config = {
-  /**
-   * The name of the OAuth2 application.
-   */
-  appName: string;
-  /**
-   * The client ID of the OAuth2 application.
-   */
-  clientId?: string;
-  /**
-   * The client secret of the OAuth2 application.
-   *
-   * The secret is sent to every browser that opens Swagger UI, so it's only accepted when
-   * `POWERTOOLS_DEV` is enabled. Never use it outside local development.
-   */
-  clientSecret?: string;
-  /**
-   * The realm in which the OAuth2 application is registered.
-   */
-  realm?: string;
-  /**
-   * The scopes the OAuth2 application requests.
-   */
-  scopes?: string[];
-  /**
-   * Additional query string parameters added to the authorization request.
-   */
-  additionalQueryStringParams?: Record<string, string>;
-  /**
-   * Whether to use basic authentication with the access code grant type.
-   * @default false
-   */
-  useBasicAuthenticationWithAccessCodeGrant?: boolean;
-  /**
-   * Whether to use PKCE with the authorization code grant type.
-   * @default false
-   */
-  usePkceWithAuthorizationCodeGrant?: boolean;
-};
-
-/**
- * Holds the Swagger UI assets served inline in the Swagger UI page.
- *
- * @internal
- */
-type SwaggerAssets = {
-  js: string;
-  css: string;
-};
-
-/**
- * Configures how Swagger UI serves the OpenAPI document.
- */
-type SwaggerOptions = OpenAPIConfig & {
-  /**
-   * The path of the Swagger UI route.
-   * @default '/swagger'
-   */
-  path?: `/${string}`;
-  /**
-   * The base URL from which the Swagger UI `swagger-ui-bundle.js` and `swagger-ui.css` assets are loaded.
-   *
-   * When omitted, the assets of the `swagger-ui-dist` package are served inline if the package is installed,
-   * otherwise they're loaded from `https://cdn.jsdelivr.net/npm/swagger-ui-dist@5`.
-   */
-  swaggerBaseUrl?: string;
-  /**
-   * Whether Swagger UI keeps authorization data when the browser is closed or refreshed.
-   * @default false
-   */
-  persistAuthorization?: boolean;
-  /**
-   * The OAuth2 configuration of Swagger UI, used to authorize requests with an OAuth2 security scheme.
-   */
-  oauth2Config?: SwaggerOAuth2Config;
-  /**
-   * Middleware applied to the Swagger UI route, for example to require authentication.
-   */
-  middleware?: Middleware[];
 };
 
 /**
@@ -368,11 +275,57 @@ type OpenAPIDocument = OpenAPIExtensions & {
 };
 
 /**
- * Logs what the OpenAPI generator leaves out and where the Swagger UI assets come from.
+ * Logs what the OpenAPI generator leaves out of the document.
  *
  * @internal
  */
 type OpenAPILogger = Pick<GenericLogger, 'debug' | 'warn'>;
+
+/**
+ * Describes a route as the OpenAPI generator sees it.
+ */
+type OpenAPIRoute = {
+  /**
+   * The HTTP method of the route.
+   */
+  method: string;
+  /**
+   * The path of the route, including the prefix of an included router.
+   */
+  path: Path;
+  /**
+   * The validation configuration of the route.
+   */
+  validation?: ValidationConfig;
+  /**
+   * The OpenAPI metadata of the route.
+   */
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Holds what the OpenAPI generator needs to build the document of a router.
+ */
+type OpenAPIDocumentFnOptions = {
+  /**
+   * The routes of the router.
+   */
+  routes: readonly OpenAPIRoute[];
+  /**
+   * The document-level configuration.
+   */
+  config: OpenAPIConfig;
+  /**
+   * The logger of the router.
+   */
+  logger: OpenAPILogger;
+};
+
+/**
+ * Builds the OpenAPI document of a router, such as `buildOpenAPIDocument` from
+ * `@aws-lambda-powertools/event-handler/http/openapi`.
+ */
+type OpenAPIDocumentFn = (options: OpenAPIDocumentFnOptions) => OpenAPIDocument;
 
 /**
  * Represents a schema accepted by the OpenAPI generator.
@@ -387,6 +340,8 @@ export type {
   OpenAPIContact,
   OpenAPIDocument,
   OpenAPIDocumentContent,
+  OpenAPIDocumentFn,
+  OpenAPIDocumentFnOptions,
   OpenAPIDocumentResponse,
   OpenAPIExtensions,
   OpenAPIExternalDocumentation,
@@ -396,13 +351,11 @@ export type {
   OpenAPIOperation,
   OpenAPIParameter,
   OpenAPIResponse,
+  OpenAPIRoute,
   OpenAPIRouteOptions,
   OpenAPISchemaInput,
   OpenAPISecurityRequirement,
   OpenAPISecurityScheme,
   OpenAPIServer,
   OpenAPITag,
-  SwaggerAssets,
-  SwaggerOAuth2Config,
-  SwaggerOptions,
 };

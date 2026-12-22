@@ -60,15 +60,9 @@ import type { HandlerResponse, ResolveOptions } from '../types/index.js';
 import type {
   OpenAPIConfig,
   OpenAPIDocument,
-  SwaggerAssets,
-  SwaggerOptions,
+  OpenAPIDocumentFn,
 } from '../types/openapi.js';
-import {
-  HttpStatusCodes,
-  HttpVerbs,
-  OPENAPI_DEFAULTS,
-  SWAGGER_OAUTH2_REDIRECT_HTML,
-} from './constants.js';
+import { HttpStatusCodes, HttpVerbs } from './constants.js';
 import {
   classifiedEventToWebRequest,
   classifyEvent,
@@ -82,15 +76,9 @@ import {
   InvalidHttpMethodError,
   MethodNotAllowedError,
   NotFoundError,
-  SwaggerConfigurationError,
+  OpenAPIDocumentFnNotSetError,
 } from './errors.js';
 import { validate } from './middleware/validation.js';
-import {
-  generateSwaggerHtml,
-  getBasePath,
-  loadSwaggerAssets,
-  OpenAPISchemaGenerator,
-} from './openapi.js';
 import { Route } from './Route.js';
 import { RouteHandlerRegistry } from './RouteHandlerRegistry.js';
 import {
@@ -160,6 +148,10 @@ class Router<TEnv extends Env = Env> {
    * The base prefix to be used for all routes registered using this Router.
    */
   protected readonly prefix?: Path;
+  /**
+   * The function that builds the OpenAPI document, when set.
+   */
+  protected readonly openAPIDocumentFn?: OpenAPIDocumentFn;
 
   public constructor(options?: HttpRouterOptions) {
     this.context = {};
@@ -178,6 +170,7 @@ class Router<TEnv extends Env = Env> {
     });
     this.isDev = isDevMode();
     this.prefix = options?.prefix;
+    this.openAPIDocumentFn = options?.openAPIDocumentFn;
     this.shared = new Store<SharedStoreOf<TEnv>>();
   }
 
@@ -708,134 +701,45 @@ class Router<TEnv extends Env = Env> {
   }
 
   /**
-   * Generates an OpenAPI document describing the routes registered on this router.
+   * Returns the OpenAPI 3.1 document describing the routes registered on this router.
    *
-   * Request and response schemas come from the route `validation` options and must implement
-   * [Standard JSON Schema](https://standardschema.dev/json-schema), as Zod 4.2+ and ArkType schemas do.
-   * Valibot schemas need the `toStandardJsonSchema` wrapper from `@valibot/to-json-schema`.
-   * Plain JSON Schema objects are accepted in custom `responses`. Route metadata, such as summary and tags,
-   * comes from the route `openapi` option.
+   * The document is built by the `openAPIDocumentFn` passed to the router, such as `buildOpenAPIDocument` from
+   * `@aws-lambda-powertools/event-handler/http/openapi`. Request and response schemas come from the route
+   * `validation` options, and route metadata, such as summary and tags, from the route `openapi` option.
+   *
+   * The document is built on every call. Call this method on the router you resolve events with, so the document
+   * describes the routes of every included router.
    *
    * @example
    * ```typescript
    * import { Router } from '@aws-lambda-powertools/event-handler/http';
+   * import { buildOpenAPIDocument } from '@aws-lambda-powertools/event-handler/http/openapi';
    * import { z } from 'zod';
    *
-   * const app = new Router();
+   * const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
    *
    * app.get('/todos/:todoId', ({ valid }) => ({ id: valid.req.path.todoId }), {
    *   validation: { req: { path: z.object({ todoId: z.string() }) } },
    *   openapi: { summary: 'Get a todo', tags: ['todos'] },
    * });
    *
-   * const schema = app.getOpenAPISchema({ title: 'Todos API', version: '1.0.0' });
+   * const document = app.getOpenAPIDocument({ title: 'Todos API', version: '1.0.0' });
    * ```
    *
    * @param config - Document-level configuration
    * @param config.title - The title of the API
    * @param config.version - The version of the API
-   * @param config.openapiVersion - The version of the OpenAPI specification the document uses
    * @param config.servers - The servers that host the API
    */
-  public getOpenAPISchema(config: OpenAPIConfig = {}): OpenAPIDocument {
-    return new OpenAPISchemaGenerator(config, this.logger).generate(
-      this.routeRegistry.getRoutes()
-    );
-  }
-
-  /**
-   * Registers a `GET` route that serves the OpenAPI schema of this router with Swagger UI.
-   *
-   * The route returns the Swagger UI page, the OpenAPI schema as JSON when called with `?format=json`, or the
-   * OAuth2 redirect page when called with `?format=oauth2-redirect`. Call this method on the router you resolve
-   * events with, so the schema describes the routes of every included router. The Swagger UI route itself is
-   * not part of the schema.
-   *
-   * Swagger UI assets come from, in order:
-   * - `swaggerBaseUrl`, when set
-   * - the optional `swagger-ui-dist` package, served inline so the page works without internet access
-   * - a public CDN
-   *
-   * When no `servers` are configured, the server URL includes the API Gateway stage, if the request path does.
-   *
-   * @example
-   * ```typescript
-   * import { Router } from '@aws-lambda-powertools/event-handler/http';
-   *
-   * const app = new Router();
-   *
-   * app.enableSwagger({ path: '/docs', title: 'Todos API' });
-   * ```
-   *
-   * @param options - Swagger UI options and document-level OpenAPI configuration
-   * @param options.path - The path of the Swagger UI route
-   * @param options.swaggerBaseUrl - The base URL of the Swagger UI assets
-   * @param options.persistAuthorization - Whether to keep authorization data across browser sessions
-   * @param options.oauth2Config - The OAuth2 configuration passed to Swagger UI
-   * @param options.middleware - The middleware applied to the Swagger UI route
-   */
-  public enableSwagger(options: SwaggerOptions = {}): void {
-    const {
-      path = OPENAPI_DEFAULTS.SWAGGER_PATH,
-      swaggerBaseUrl,
-      persistAuthorization = false,
-      oauth2Config,
-      middleware = [],
-      ...config
-    } = options;
-
-    if (oauth2Config?.clientSecret) {
-      if (!isDevMode()) {
-        throw new SwaggerConfigurationError(
-          'The Swagger UI OAuth2 client secret is sent to every browser and is only allowed when POWERTOOLS_DEV is enabled'
-        );
-      }
-      this.logger.warn(
-        'The Swagger UI OAuth2 configuration exposes the client secret, do not use it outside local development'
-      );
+  public getOpenAPIDocument(config: OpenAPIConfig = {}): OpenAPIDocument {
+    if (this.openAPIDocumentFn === undefined) {
+      throw new OpenAPIDocumentFnNotSetError();
     }
-
-    const resolveAssets = async (): Promise<SwaggerAssets | string> =>
-      swaggerBaseUrl ??
-      (await loadSwaggerAssets(this.logger)) ??
-      OPENAPI_DEFAULTS.SWAGGER_BASE_URL;
-    let assets: Promise<SwaggerAssets | string> | undefined;
-
-    this.#registerRoute(
-      async (reqCtx: RequestContext<TEnv>) => {
-        const format = new URL(reqCtx.req.url).searchParams.get('format');
-        if (format === 'oauth2-redirect') {
-          return new Response(SWAGGER_OAUTH2_REDIRECT_HTML, {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-          });
-        }
-
-        const document = this.getOpenAPISchema({
-          ...config,
-          servers: config.servers ?? [{ url: getBasePath(reqCtx) || '/' }],
-        });
-        if (format === 'json') {
-          return Response.json(document);
-        }
-
-        assets ??= resolveAssets();
-
-        return new Response(
-          generateSwaggerHtml(document, {
-            assets: await assets,
-            persistAuthorization,
-            oauth2Config,
-          }),
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-        );
-      },
-      {
-        method: HttpVerbs.GET,
-        path,
-        middleware,
-        openapi: { includeInSchema: false },
-      }
-    );
+    return this.openAPIDocumentFn({
+      routes: this.routeRegistry.getRoutes(),
+      config,
+      logger: this.logger,
+    });
   }
 
   /**

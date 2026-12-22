@@ -17,7 +17,7 @@ import type { HttpStatusCodes, HttpVerbs } from '../http/constants.js';
 import type { Route } from '../http/Route.js';
 import type { IStore } from '../store/Store.js';
 import type { ResolveOptions } from './common.js';
-import type { OpenAPIRouteOptions } from './openapi.js';
+import type { OpenAPIDocumentFn, OpenAPIRouteOptions } from './openapi.js';
 
 type ResponseType = 'ApiGatewayV1' | 'ApiGatewayV2' | 'ALB';
 
@@ -296,6 +296,13 @@ type HttpRouterOptions = {
    * The base prefix to be used for all routes registered using this Router.
    */
   prefix?: Path;
+  /**
+   * The function that builds the OpenAPI document returned by `getOpenAPIDocument()`.
+   *
+   * Pass `buildOpenAPIDocument` from `@aws-lambda-powertools/event-handler/http/openapi` to generate the
+   * document. It's a separate import, so functions that don't generate a document don't bundle it.
+   */
+  openAPIDocumentFn?: OpenAPIDocumentFn;
 };
 
 interface CompiledRoute {
@@ -319,10 +326,7 @@ type ExtendedAPIGatewayProxyResult<TBody = ExtendedAPIGatewayProxyResultBody> =
   };
 
 type HandlerResponse =
-  | Response
-  | JSONValue
-  | ExtendedAPIGatewayProxyResult
-  | BinaryResult;
+  Response | JSONValue | ExtendedAPIGatewayProxyResult | BinaryResult;
 
 type RouteHandler<TEnv extends Env = Env, TReturn = HandlerResponse> = (
   reqCtx: RequestContext<TEnv>
@@ -361,7 +365,7 @@ type HttpRouteOptions = {
   middleware?: Middleware[];
   validation?: ValidationConfig;
   /**
-   * OpenAPI metadata used to describe the route in the generated OpenAPI schema.
+   * OpenAPI metadata used to describe the route in the generated OpenAPI document.
    */
   openapi?: OpenAPIRouteOptions;
 };
@@ -555,9 +559,7 @@ type WebResponseToProxyResultOptions = {
 };
 
 type RouterResponse =
-  | APIGatewayProxyResult
-  | APIGatewayProxyStructuredResultV2
-  | ALBResult;
+  APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult;
 
 /**
  * Configuration for request validation.

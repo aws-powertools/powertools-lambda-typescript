@@ -2,10 +2,11 @@ import {
   HttpStatusCodes,
   Router,
 } from '@aws-lambda-powertools/event-handler/http';
+import { buildOpenAPIDocument } from '@aws-lambda-powertools/event-handler/http/openapi';
 import type { Context } from 'aws-lambda';
 import { z } from 'zod';
 
-const app = new Router();
+export const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument }); // (1)!
 
 const Todo = z
   .object({
@@ -13,7 +14,7 @@ const Todo = z
     title: z.string(),
     completed: z.boolean(),
   })
-  .meta({ id: 'Todo' }); // (1)!
+  .meta({ id: 'Todo' }); // (2)!
 
 app.get(
   '/todos/:todoId',
@@ -28,7 +29,7 @@ app.get(
       res: { body: Todo },
     },
     openapi: {
-      summary: 'Get a todo', // (2)!
+      summary: 'Get a todo', // (3)!
       tags: ['todos'],
       responses: {
         [HttpStatusCodes.OK]: { description: 'The todo' },
@@ -39,16 +40,8 @@ app.get(
 );
 
 app.get('/health', () => ({ status: 'ok' }), {
-  openapi: { includeInSchema: false }, // (3)!
+  openapi: { includeInDocument: false }, // (4)!
 });
 
-export const handler = async (event: unknown, context: Context) => {
-  const schema = app.getOpenAPISchema({
-    title: 'Todos API',
-    version: '1.0.0',
-    servers: [{ url: 'https://api.example.com' }],
-  });
-  console.log(JSON.stringify(schema));
-
-  return app.resolve(event, context);
-};
+export const handler = async (event: unknown, context: Context) =>
+  app.resolve(event, context);

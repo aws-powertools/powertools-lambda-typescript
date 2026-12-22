@@ -263,12 +263,31 @@ class InvalidHttpMethodError extends Error {
 }
 
 /**
- * Signals that the options passed to {@link Router.enableSwagger | `Router.enableSwagger()`} are not allowed.
+ * Signals that {@link Router.getOpenAPIDocument | `getOpenAPIDocument()`} was called on a router created
+ * without an `openAPIDocumentFn`.
  */
-class SwaggerConfigurationError extends Error {
-  constructor(message?: string) {
-    super(message);
-    this.name = 'SwaggerConfigurationError';
+class OpenAPIDocumentFnNotSetError extends Error {
+  constructor() {
+    super(
+      "Pass 'buildOpenAPIDocument' from '@aws-lambda-powertools/event-handler/http/openapi' as the 'openAPIDocumentFn' option of the Router to generate the OpenAPI document"
+    );
+    this.name = 'OpenAPIDocumentFnNotSetError';
+  }
+}
+
+/**
+ * Signals that two different schemas use the same component name in the OpenAPI document.
+ */
+class OpenAPIComponentConflictError extends Error {
+  constructor(
+    public readonly component: string,
+    public readonly firstRoute: string,
+    public readonly secondRoute: string
+  ) {
+    super(
+      `Two different schemas use the OpenAPI component name '${component}', in routes ${firstRoute} and ${secondRoute}`
+    );
+    this.name = 'OpenAPIComponentConflictError';
   }
 }
 
@@ -282,6 +301,8 @@ export {
   MethodNotAllowedError,
   NotFoundError,
   normalizeIssuePath,
+  OpenAPIComponentConflictError,
+  OpenAPIDocumentFnNotSetError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,
@@ -289,6 +310,5 @@ export {
   ResponseValidationError,
   RouteMatchingError,
   ServiceUnavailableError,
-  SwaggerConfigurationError,
   UnauthorizedError,
 };

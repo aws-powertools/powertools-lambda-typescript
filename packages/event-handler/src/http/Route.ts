@@ -23,7 +23,7 @@ class Route<
   readonly handler: RouteHandler | TypedRouteHandler<Env, TReq, TResBody, TRes>;
   readonly middleware: Middleware[];
   /**
-   * The validation configuration of the route, used to describe it in the OpenAPI schema.
+   * The validation configuration of the route, used to describe it in the OpenAPI document.
    */
   readonly validation?: ValidationConfig;
   /**
@@ -38,7 +38,7 @@ class Route<
    * @param path - The path of the route
    * @param handler - The function that handles the requests
    * @param middleware - The middleware applied to the route
-   * @param metadata - The metadata used to describe the route in the OpenAPI schema
+   * @param metadata - The metadata used to describe the route in the OpenAPI document
    * @param metadata.validation - The validation configuration of the route
    * @param metadata.openapi - The OpenAPI metadata of the route
    */

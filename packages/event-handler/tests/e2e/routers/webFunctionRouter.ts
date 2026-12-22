@@ -75,6 +75,18 @@ webFunctionRouter.get('/isolation/:id', async ({ params, context }) => {
   }
 });
 
+webFunctionRouter.get('/logger', ({ req }) => {
+  const webRequestId = req.headers.get('lambda-web-request-id');
+  logger.info('logging without a Lambda context');
+
+  return {
+    webRequestId,
+    logs: capturedStdout.filter(
+      (log) => log.function_request_id === webRequestId
+    ),
+  };
+});
+
 webFunctionRouter.get(
   '/metrics',
   [returnEmfBlobs, metricsMiddleware(metrics)],

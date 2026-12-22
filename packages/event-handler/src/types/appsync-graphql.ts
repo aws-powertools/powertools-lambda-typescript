@@ -82,8 +82,7 @@ type ResolverHandlerFn<TParams = Record<string, unknown>> = (
 ) => Promise<unknown>;
 
 type ResolverHandler<TParams = Record<string, unknown>> =
-  | ResolverSyncHandlerFn<TParams>
-  | ResolverHandlerFn<TParams>;
+  ResolverSyncHandlerFn<TParams> | ResolverHandlerFn<TParams>;
 
 //#endregion
 
@@ -193,8 +192,7 @@ type ExceptionSyncHandlerFn<T extends Error> = (error: T) => unknown;
 type ExceptionHandlerFn<T extends Error> = (error: T) => Promise<unknown>;
 
 type ExceptionHandler<T extends Error = Error> =
-  | ExceptionSyncHandlerFn<T>
-  | ExceptionHandlerFn<T>;
+  ExceptionSyncHandlerFn<T> | ExceptionHandlerFn<T>;
 
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type ErrorClass<T extends Error> = new (...args: any[]) => T;

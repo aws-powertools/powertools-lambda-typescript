@@ -346,7 +346,7 @@ export const stripTrailingSlashes = (input: string): string => {
  * slash is collapsed so the route id is canonical (`/api`, not `/api/`).
  * Incoming request paths are normalized the same way at lookup time, so a
  * route registered with path `/` under prefix `/api` matches both `/api` and
- * `/api/`.
+ * `/api/`. A `/` prefix with a `/` path resolves to `/`.
  *
  * Returns a `RegExp` if either argument is a `RegExp`; otherwise a
  * `/${string}` typed value.
@@ -363,7 +363,8 @@ export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
     return new RegExp(`${prefixStr}${sep}${pathStr}`);
   }
   const joined = `${prefixStr}${path}`;
-  return (joined.endsWith('/') ? joined.slice(0, -1) : joined) as Path;
+  const resolved = joined.endsWith('/') ? joined.slice(0, -1) : joined;
+  return (resolved || '/') as Path;
 };
 
 export const HttpResponseStream =

@@ -4,10 +4,11 @@ import { setTimeout } from 'node:timers/promises';
  * Tees `process.stdout` and collects every chunk that parses as a JSON object,
  * passing all chunks through to the original stream.
  *
- * On Lambda Managed Instances the Invoke API does not support Tail logs and
- * CloudWatch delivery is asynchronous, so a handler that returns its captured
- * output in the response payload is the only fully deterministic way for an
- * e2e test to read what the utility under test wrote. Powertools utilities
+ * CloudWatch delivery is asynchronous, and functions that aren't invoked
+ * through the Invoke API, like Lambda Web Functions, or that don't support
+ * Tail logs, like Lambda Managed Instances, can't return their logs to the
+ * caller. Returning the captured output in the response is the only fully
+ * deterministic way for an e2e test to read what the utility under test wrote. Powertools utilities
  * write each log line or EMF payload as a single write to `process.stdout`
  * through their own `Console` instance, bypassing Lambda's patched global
  * console, so intercepting the stream captures the real production write path.

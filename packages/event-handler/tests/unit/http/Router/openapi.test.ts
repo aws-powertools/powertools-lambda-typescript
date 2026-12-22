@@ -780,12 +780,18 @@ describe('Class: Router - OpenAPI', () => {
 
     it('keeps the prototype intact for a __proto__ path without a leading slash', () => {
       // Prepare
-      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
-      // @ts-expect-error - the types require a leading slash, but JavaScript callers can register a path without one
-      app.get('__proto__', () => ({}));
+      // A router rejects this path at registration, so pass the route straight to the document
+      // function; the cast stands in for a JavaScript caller that skips the leading slash
+      const routes = [
+        { method: 'GET' as const, path: '__proto__' as `/${string}` },
+      ];
 
       // Act
-      const document = app.getOpenAPIDocument();
+      const document = buildOpenAPIDocument({
+        routes,
+        config: {},
+        logger: console,
+      });
 
       // Assess
       expect(Object.hasOwn(document.paths, '__proto__')).toBe(true);

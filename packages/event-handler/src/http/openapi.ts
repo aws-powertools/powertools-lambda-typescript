@@ -76,10 +76,9 @@ const rewriteSchemaRefs = (schema: JSONSchema): JSONSchema =>
  * @internal
  */
 const toOperationId = (method: string, openapiPath: string): string =>
-  `${method.toLowerCase()}${openapiPath}`
-    .replaceAll(/[{}]/g, '')
-    .replaceAll(/\W+/g, '_')
-    .replace(/_+$/, '');
+  [method.toLowerCase(), ...openapiPath.split(/[^\dA-Za-z]+/)]
+    .filter((part) => part !== '')
+    .join('_');
 
 /**
  * Builds an OpenAPI 3.1 document from routes and their validation schemas.
@@ -89,7 +88,10 @@ const toOperationId = (method: string, openapiPath: string): string =>
 class OpenAPIDocumentBuilder {
   readonly #config: OpenAPIConfig;
   readonly #logger: OpenAPILogger;
-  readonly #components: Record<string, unknown> = {};
+  /**
+   * The reusable schemas of the document, in a map because their names come from the validation schemas.
+   */
+  readonly #components = new Map<string, unknown>();
   /**
    * The route that first added each component, used to report conflicting components.
    */
@@ -116,7 +118,8 @@ class OpenAPIDocumentBuilder {
    * @param routes - The routes to describe
    */
   public build(routes: readonly OpenAPIRoute[]): OpenAPIDocument {
-    const paths: OpenAPIDocument['paths'] = {};
+    // a map keeps paths such as `/__proto__` from changing the prototype of the paths object
+    const paths = new Map<string, Record<string, OpenAPIOperation>>();
 
     for (const route of routes) {
       if (route.openapi?.includeInDocument === false) continue;
@@ -128,15 +131,17 @@ class OpenAPIDocumentBuilder {
       }
       this.#currentRoute = `${route.method} ${route.path}`;
       const openapiPath = route.path.replace(PARAM_PATTERN, '{$1}');
-      paths[openapiPath] ??= {};
-      paths[openapiPath][route.method.toLowerCase()] = this.#buildOperation(
-        route,
-        route.path,
-        openapiPath
-      );
+      paths.set(openapiPath, {
+        ...paths.get(openapiPath),
+        [route.method.toLowerCase()]: this.#buildOperation(
+          route,
+          route.path,
+          openapiPath
+        ),
+      });
     }
 
-    return this.#buildDocument(paths);
+    return this.#buildDocument(Object.fromEntries(paths));
   }
 
   /**
@@ -146,7 +151,7 @@ class OpenAPIDocumentBuilder {
    */
   #buildDocument(paths: OpenAPIDocument['paths']): OpenAPIDocument {
     const config = this.#config;
-    const hasSchemas = Object.keys(this.#components).length > 0;
+    const hasSchemas = this.#components.size > 0;
 
     return {
       openapi: OPENAPI_DEFAULTS.OPENAPI_VERSION,
@@ -167,7 +172,9 @@ class OpenAPIDocumentBuilder {
       paths,
       ...((hasSchemas || config.securitySchemes !== undefined) && {
         components: {
-          ...(hasSchemas && { schemas: this.#components }),
+          ...(hasSchemas && {
+            schemas: Object.fromEntries(this.#components),
+          }),
           ...(config.securitySchemes !== undefined && {
             securitySchemes: config.securitySchemes,
           }),
@@ -271,10 +278,12 @@ class OpenAPIDocumentBuilder {
           openapi.responseDescription ?? OPENAPI_DEFAULTS.RESPONSE_DESCRIPTION,
       },
     };
-    const responses: OpenAPIOperation['responses'] = {};
-    for (const [status, response] of Object.entries(configuredResponses)) {
-      responses[status] = this.#convertResponse(response);
-    }
+    const responses: OpenAPIOperation['responses'] = Object.fromEntries(
+      Object.entries(configuredResponses).map(([status, response]) => [
+        status,
+        this.#convertResponse(response),
+      ])
+    );
 
     const okResponse = responses[HttpStatusCodes.OK];
     const responseBody = validation?.res?.body;
@@ -315,15 +324,19 @@ class OpenAPIDocumentBuilder {
     const { content: configuredContent, ...rest } = response;
     if (configuredContent === undefined) return rest;
 
-    const content: OpenAPIDocumentContent = {};
-    for (const [name, mediaType] of Object.entries(configuredContent)) {
-      const { schema, ...mediaTypeRest } = mediaType;
-      const converted = schema ? this.#convert(schema) : null;
-      content[name] = {
-        ...mediaTypeRest,
-        ...(converted !== null && { schema: converted }),
-      };
-    }
+    const content: OpenAPIDocumentContent = Object.fromEntries(
+      Object.entries(configuredContent).map(([name, mediaType]) => {
+        const { schema, ...mediaTypeRest } = mediaType;
+        const converted = schema ? this.#convert(schema) : null;
+        return [
+          name,
+          {
+            ...mediaTypeRest,
+            ...(converted !== null && { schema: converted }),
+          },
+        ];
+      })
+    );
     return { ...rest, content };
   }
 
@@ -368,7 +381,9 @@ class OpenAPIDocumentBuilder {
     if (typeof ref !== 'string' || !ref.startsWith(COMPONENTS_REF_PREFIX)) {
       return schema;
     }
-    const component = this.#components[ref.slice(COMPONENTS_REF_PREFIX.length)];
+    const component = this.#components.get(
+      ref.slice(COMPONENTS_REF_PREFIX.length)
+    );
     return isRecord(component) ? component : schema;
   }
 
@@ -424,11 +439,13 @@ class OpenAPIDocumentBuilder {
   #addComponent(name: string, component: unknown): void {
     const firstRoute = this.#componentRoutes.get(name);
     if (firstRoute === undefined) {
-      this.#components[name] = component;
+      this.#components.set(name, component);
       this.#componentRoutes.set(name, this.#currentRoute);
       return;
     }
-    if (JSON.stringify(this.#components[name]) !== JSON.stringify(component)) {
+    if (
+      JSON.stringify(this.#components.get(name)) !== JSON.stringify(component)
+    ) {
       throw new OpenAPIComponentConflictError(
         name,
         firstRoute,

@@ -717,6 +717,7 @@ describe('Class: Router - OpenAPI', () => {
       { path: '/', operationId: 'get' },
       { path: '/todos/', operationId: 'get_todos' },
       { path: '/todo-items/:itemId', operationId: 'get_todo_items_itemId' },
+      { path: '/todo__items__', operationId: 'get_todo_items' },
     ] as const)(
       'builds the operation ID $operationId from the path $path',
       ({ path, operationId }) => {
@@ -732,6 +733,50 @@ describe('Class: Router - OpenAPI', () => {
         expect(operation.get.operationId).toBe(operationId);
       }
     );
+
+    it('builds the operation ID of a path with many underscores in linear time', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.get(`/${'_'.repeat(100_000)}a`, () => ({}));
+
+      // Act
+      const start = performance.now();
+      const document = app.getOpenAPIDocument();
+      const duration = performance.now() - start;
+
+      // Assess
+      const [operation] = Object.values(document.paths);
+      expect(operation.get.operationId).toBe('get_a');
+      expect(duration).toBeLessThan(1000);
+    });
+
+    it('keeps a __proto__ path and component as own properties', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.get('/__proto__', () => ({}), {
+        validation: {
+          res: {
+            body: withJsonSchema({
+              $ref: '#/$defs/__proto__',
+              $defs: JSON.parse('{"__proto__": {"type": "object"}}'),
+            }),
+          },
+        },
+      });
+
+      // Act
+      const document = app.getOpenAPIDocument();
+
+      // Assess
+      expect(Object.hasOwn(document.paths, '/__proto__')).toBe(true);
+      expect(Object.getPrototypeOf(document.paths)).toBe(Object.prototype);
+      expect(
+        Object.hasOwn(document.components?.schemas ?? {}, '__proto__')
+      ).toBe(true);
+      expect(Object.getPrototypeOf(document.components?.schemas)).toBe(
+        Object.prototype
+      );
+    });
 
     it('keeps the OpenAPI metadata of included routers', () => {
       // Prepare

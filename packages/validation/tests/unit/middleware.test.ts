@@ -1,3 +1,4 @@
+import { SQS } from '@aws-lambda-powertools/jmespath/envelopes';
 import middy from '@middy/core';
 import { Ajv } from 'ajv';
 import type { Context } from 'aws-lambda';
@@ -41,6 +42,23 @@ describe('Middleware: validator', () => {
 
     // Assess
     expect(result).toEqual({ outputValue: 10 });
+  });
+
+  it('passes the unwrapped event to the handler when using an envelope', async () => {
+    // Prepare
+    const handler = middy((event: unknown) => event).use(
+      validator({
+        inboundSchema: { type: 'array', items: inboundSchema },
+        envelope: SQS,
+      })
+    );
+    const event = { Records: [{ body: JSON.stringify({ inputValue: 10 }) }] };
+
+    // Act
+    const result = await handler(event, {} as Context);
+
+    // Assess
+    expect(result).toEqual([{ inputValue: 10 }]);
   });
 
   it('throws an error on inbound validation failure', async () => {

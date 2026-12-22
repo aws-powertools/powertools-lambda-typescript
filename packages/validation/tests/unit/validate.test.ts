@@ -1,3 +1,17 @@
+import { gzipSync } from 'node:zlib';
+import {
+  API_GATEWAY_HTTP,
+  API_GATEWAY_REST,
+  CLOUDWATCH_LOGS,
+  KINESIS_DATA_STREAM,
+  S3_EVENTBRIDGE_SQS,
+  S3_KINESIS_FIREHOSE,
+  S3_SNS_KINESIS_FIREHOSE,
+  S3_SNS_SQS,
+  S3_SQS,
+  SNS,
+  SQS,
+} from '@aws-lambda-powertools/jmespath/envelopes';
 import { Ajv } from 'ajv';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -6,6 +20,27 @@ import {
 } from '../../src/errors.js';
 import type { ValidateParams } from '../../src/types.js';
 import { validate } from '../../src/validate.js';
+
+const data = { userId: '123' };
+const dataSchema = {
+  type: 'object',
+  properties: { userId: { type: 'string' } },
+  required: ['userId'],
+  additionalProperties: false,
+};
+const dataArraySchema = { type: 'array', items: dataSchema };
+const json = JSON.stringify(data);
+const s3Json = JSON.stringify({ Records: [data] });
+const s3SnsJson = JSON.stringify({ Message: s3Json });
+
+/**
+ * Encodes an event payload as Base64.
+ *
+ * @param value - The string or buffer to encode.
+ * @internal
+ */
+const toBase64 = (value: string | Buffer) =>
+  Buffer.from(value).toString('base64');
 
 describe('validate function', () => {
   afterEach(() => {
@@ -125,6 +160,109 @@ describe('validate function', () => {
 
     // Assess
     expect(result).toEqual({ name: 'Alice', age: 25 });
+  });
+
+  it.each([
+    {
+      name: 'API_GATEWAY_REST',
+      envelope: API_GATEWAY_REST,
+      payload: { body: json },
+    },
+    {
+      name: 'API_GATEWAY_HTTP',
+      envelope: API_GATEWAY_HTTP,
+      payload: { body: json },
+    },
+    {
+      name: 'SNS',
+      envelope: SNS,
+      payload: { Records: [{ Sns: { Message: json } }] },
+    },
+  ])(
+    'unwraps a single item with the $name envelope',
+    ({ envelope, payload }) => {
+      // Prepare
+      const params = { payload, schema: dataSchema, envelope };
+
+      // Act
+      const result = validate(params);
+
+      // Assess
+      expect(result).toEqual(data);
+    }
+  );
+
+  it.each([
+    { name: 'SQS', envelope: SQS, payload: { Records: [{ body: json }] } },
+    {
+      name: 'S3_SQS',
+      envelope: S3_SQS,
+      payload: { Records: [{ body: s3Json }] },
+    },
+    {
+      name: 'S3_SNS_SQS',
+      envelope: S3_SNS_SQS,
+      payload: { Records: [{ body: s3SnsJson }] },
+    },
+    {
+      name: 'S3_EVENTBRIDGE_SQS',
+      envelope: S3_EVENTBRIDGE_SQS,
+      payload: { Records: [{ body: JSON.stringify({ detail: data }) }] },
+    },
+    {
+      name: 'KINESIS_DATA_STREAM',
+      envelope: KINESIS_DATA_STREAM,
+      payload: { Records: [{ kinesis: { data: toBase64(json) } }] },
+    },
+    {
+      name: 'S3_KINESIS_FIREHOSE',
+      envelope: S3_KINESIS_FIREHOSE,
+      payload: { records: [{ data: toBase64(s3Json) }] },
+    },
+    {
+      name: 'S3_SNS_KINESIS_FIREHOSE',
+      envelope: S3_SNS_KINESIS_FIREHOSE,
+      payload: { records: [{ data: toBase64(s3SnsJson) }] },
+    },
+    {
+      name: 'CLOUDWATCH_LOGS',
+      envelope: CLOUDWATCH_LOGS,
+      payload: {
+        awslogs: {
+          data: toBase64(gzipSync(JSON.stringify({ logEvents: [data] }))),
+        },
+      },
+    },
+  ])(
+    'unwraps a list of items with the $name envelope',
+    ({ envelope, payload }) => {
+      // Prepare
+      const params = { payload, schema: dataArraySchema, envelope };
+
+      // Act
+      const result = validate(params);
+
+      // Assess
+      expect(result).toEqual([data]);
+    }
+  );
+
+  it('rejects an SQS batch with an invalid second message', () => {
+    // Prepare
+    const payload = {
+      Records: [{ body: json }, { body: JSON.stringify({ userId: 456 }) }],
+    };
+    const params = { payload, schema: dataArraySchema, envelope: SQS };
+
+    // Act
+    const act = () => validate(params);
+
+    // Assess
+    expect(act).toThrow(
+      new SchemaValidationError('Schema validation failed', {
+        cause: [expect.objectContaining({ instancePath: '/1/userId' })],
+      })
+    );
   });
 
   it('uses provided ajv instance and custom formats', () => {

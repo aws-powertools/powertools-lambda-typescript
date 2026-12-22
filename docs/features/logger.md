@@ -152,6 +152,12 @@ In each case, the printed log will look like this:
     }
     ```
 
+#### Lambda Web Functions and Managed Instances
+
+On [Lambda Web Functions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html){target="_blank"} there is no Lambda context to add.
+On Web Functions and [Lambda Managed Instances](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances.html){target="_blank"}, if you don't add the context, Logger takes `function_request_id` and `tenant_id` from the runtime for each request, and `cold_start` is `true` for the first request in the execution environment.
+`function_name` and `function_memory_size` are only included when the runtime sets them in the environment, and `function_arn` is never included. A context that you add takes precedence.
+
 ### Log incoming event
 
 When debugging in non-production environments, you can log the incoming event using the `logEventIfEnabled()` method or by setting the `logEvent` option in the `injectLambdaContext()` Middy.js middleware or class method decorator.

@@ -486,6 +486,25 @@ describe.skipIf(
       expect(overlapped).toBe(true);
     }, 60_000);
 
+    it('adds the request ID to Logger output without a Lambda context', async () => {
+      // Act
+      const response = await fetch(`${baseUrl}/web-function/logger`);
+      const { webRequestId, logs } = (await response.json()) as {
+        webRequestId: string;
+        logs: Record<string, unknown>[];
+      };
+
+      // Assess
+      expect(response.status).toBe(200);
+      expect(logs).toEqual([
+        expect.objectContaining({
+          message: 'logging without a Lambda context',
+          function_request_id: webRequestId,
+          cold_start: expect.any(Boolean),
+        }),
+      ]);
+    });
+
     it('emits webRequestId and the client IP in the metrics metadata', async () => {
       // Prepare
       const spoofedIp = '203.0.113.7';

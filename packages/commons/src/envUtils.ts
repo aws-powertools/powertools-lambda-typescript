@@ -253,7 +253,7 @@ const isDevMode = (): boolean => {
  * Check if the code is running inside an actual AWS Lambda execution environment.
  *
  * This is determined by the `AWS_LAMBDA_INITIALIZATION_TYPE` environment variable,
- * which is set by the Lambda runtime to either `on-demand` or `provisioned-concurrency`.
+ * which the Lambda runtime sets to `on-demand`, `provisioned-concurrency`, or `native-http` on Lambda Web Functions.
  *
  * When the variable is not set, or when running in development mode - see {@link isDevMode | `isDevMode()`} -
  * the function returns `false`, e.g. during local development or in tests.

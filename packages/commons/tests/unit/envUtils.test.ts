@@ -342,7 +342,7 @@ describe('Functions: envUtils', () => {
   });
 
   describe('Function: isRunningInLambda', () => {
-    it.each(['on-demand', 'provisioned-concurrency'])(
+    it.each(['on-demand', 'provisioned-concurrency', 'native-http'])(
       'returns true when the initialization type is %s',
       (initializationType) => {
         // Prepare

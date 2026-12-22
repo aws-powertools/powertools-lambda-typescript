@@ -218,21 +218,28 @@ class RouteHandlerRegistry {
     routeHandlerRegistry: RouteHandlerRegistry,
     options?: { prefix: Path }
   ): void {
-    const routes = [
-      ...routeHandlerRegistry.#staticRoutes.values(),
-      ...routeHandlerRegistry.#dynamicRoutes,
-      ...routeHandlerRegistry.#regexRoutes.values(),
-    ];
-    for (const route of routes) {
+    for (const route of routeHandlerRegistry.getRoutes()) {
       this.register(
         new Route(
           route.method as HttpMethod,
           resolvePrefixedPath(route.path, options?.prefix),
           route.handler,
-          route.middleware
+          route.middleware,
+          { validation: route.validation, openapi: route.openapi }
         )
       );
     }
+  }
+
+  /**
+   * Returns every registered route: static routes first, then dynamic routes, then regex routes.
+   */
+  public getRoutes(): Route[] {
+    return [
+      ...this.#staticRoutes.values(),
+      ...this.#dynamicRoutes,
+      ...this.#regexRoutes.values(),
+    ];
   }
 
   #processRoute(route: DynamicRoute, method: HttpMethod, path: Path) {

@@ -1,4 +1,8 @@
-import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import {
+  Architecture,
+  Runtime,
+  WebFunctionRuntime,
+} from 'aws-cdk-lib/aws-lambda';
 
 /**
  * The default AWS Lambda runtime to use when none is provided.
@@ -13,6 +17,16 @@ const TEST_RUNTIMES = {
   nodejs24x: Runtime.NODEJS_24_X,
   [defaultRuntime]: Runtime.NODEJS_26_X,
 } as const;
+
+/**
+ * The runtimes that Lambda Web Functions support, keyed like {@link TEST_RUNTIMES | `TEST_RUNTIMES`}.
+ */
+const TEST_WEB_FUNCTION_RUNTIMES: Partial<
+  Record<keyof typeof TEST_RUNTIMES, WebFunctionRuntime>
+> = {
+  nodejs24x: WebFunctionRuntime.NODEJS_24_X,
+  [defaultRuntime]: WebFunctionRuntime.NODEJS_26_X,
+};
 
 /**
  * The default AWS Lambda architecture to use when none is provided.
@@ -43,4 +57,5 @@ export {
   LogLevel,
   TEST_ARCHITECTURES,
   TEST_RUNTIMES,
+  TEST_WEB_FUNCTION_RUNTIMES,
 };

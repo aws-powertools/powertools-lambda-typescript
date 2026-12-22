@@ -240,9 +240,10 @@ Release complete : milestone, m9
 
 `.github/workflows/release-drafter.yml` keeps a draft release ready on the [Releases page](https://github.com/aws-powertools/powertools-lambda-typescript/releases) — open it with the edit pencil.
 
-Check that the `tag` field is the version you're releasing, the target branch is `main`, and the release title matches the tag, e.g. `v2.28.0`. Changes are grouped by label according to the `categories` in `.github/release-drafter.yml`.
+Check that the `tag` field is the version you're releasing, the target branch is `main`, and the release title matches the tag, e.g. `v2.28.0`. Changes are grouped by the Conventional Commits type in the PR title, such as `feat` or `fix`, according to the `categories` in `.github/release-drafter.yml`.
+A `!` after the type, like `feat!:`, puts the PR under breaking changes, and PRs with the `skip-changelog` label are left out.
 
-**I spotted a typo or incorrect grouping — how do I fix it?** Edit the PR title and labels, then re-run the [Release Drafter workflow](https://github.com/aws-powertools/powertools-lambda-typescript/actions/workflows/release-drafter.yml) to regenerate the draft.
+**I spotted a typo or incorrect grouping — how do I fix it?** Edit the PR title, then re-run the [Release Drafter workflow](https://github.com/aws-powertools/powertools-lambda-typescript/actions/workflows/release-drafter.yml) to regenerate the draft.
 
 This won't change the changelog, since the merge commit is immutable — that's fine. We'd only ever rewrite git history if it could genuinely confuse customers, and we'd pair with another maintainer to do it.
 

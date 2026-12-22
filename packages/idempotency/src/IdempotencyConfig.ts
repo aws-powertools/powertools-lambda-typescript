@@ -1,4 +1,5 @@
 import { getBooleanFromEnv } from '@aws-lambda-powertools/commons/utils/env';
+import { InvocationScoped } from '@aws-lambda-powertools/commons/utils/invocation-scoped';
 import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
 import type { JMESPathParsingOptions } from '@aws-lambda-powertools/jmespath/types';
 import type { Context } from 'aws-lambda';
@@ -36,10 +37,6 @@ class IdempotencyConfig {
    */
   public jmesPathOptions: JMESPathParsingOptions;
   /**
-   * The lambda context object.
-   */
-  public lambdaContext?: Context;
-  /**
    * The maximum number of items to store in the local cache.
    * @default 1000
    */
@@ -65,6 +62,12 @@ class IdempotencyConfig {
    */
   public useLocalCache: boolean;
   readonly #enabled: boolean = true;
+  /**
+   * The Lambda context, kept per invocation when invocations run concurrently
+   * in the same execution environment, so that they don't overwrite each
+   * other's context.
+   */
+  readonly #lambdaContext: InvocationScoped<Context | undefined>;
 
   public constructor(config: IdempotencyConfigOptions) {
     this.eventKeyJmesPath = config.eventKeyJmesPath ?? '';
@@ -77,7 +80,10 @@ class IdempotencyConfig {
     this.useLocalCache = config.useLocalCache ?? false;
     this.maxLocalCacheSize = config.maxLocalCacheSize ?? 1000;
     this.hashFunction = config.hashFunction ?? 'md5';
-    this.lambdaContext = config.lambdaContext;
+    this.#lambdaContext = new InvocationScoped(
+      'powertools.idempotency.lambdaContext',
+      { initial: config.lambdaContext }
+    );
     this.responseHook = config.responseHook;
     this.#enabled = !getBooleanFromEnv({
       key: 'POWERTOOLS_IDEMPOTENCY_DISABLED',
@@ -95,6 +101,28 @@ class IdempotencyConfig {
     return this.#enabled;
   }
 
+  /**
+   * The Lambda context of the current invocation.
+   *
+   * On Lambda Web Functions and Lambda Managed Instances, where invocations
+   * run concurrently, each invocation sees the context it registered.
+   */
+  public get lambdaContext(): Context | undefined {
+    return this.#lambdaContext.get();
+  }
+
+  public set lambdaContext(context: Context | undefined) {
+    this.#lambdaContext.set(context);
+  }
+
+  /**
+   * Register the Lambda context of the current invocation.
+   *
+   * It's used to set the in-progress expiry of idempotency records to the
+   * invocation's remaining time.
+   *
+   * @param context - The Lambda context of the current invocation
+   */
   public registerLambdaContext(context: Context): void {
     this.lambdaContext = context;
   }

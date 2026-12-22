@@ -297,4 +297,26 @@ describe('Boolean tests', () => {
       expect(result).toStrictEqual(expected);
     }
   );
+
+  it('negates an expression reference to false', () => {
+    // Prepare
+    const data = { foo: 'bar' };
+
+    // Act
+    const result = search('!&foo', data);
+
+    // Assess
+    expect(result).toBe(false);
+  });
+
+  it('treats an expression reference as truthy in an or expression', () => {
+    // Prepare
+    const data = { foo: 'bar' };
+
+    // Act
+    const result = search("&foo || 'fallback'", data);
+
+    // Assess
+    expect(result).not.toBe('fallback');
+  });
 });

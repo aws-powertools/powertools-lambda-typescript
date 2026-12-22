@@ -9,6 +9,7 @@ import {
   getServiceName,
   getStringFromEnv,
   getXRayTraceIdFromEnv,
+  getXrayTraceDataFromEnv,
   isDevMode,
   isRequestXRaySampled,
   isRunningInLambda,
@@ -442,6 +443,54 @@ describe('Functions: envUtils', () => {
 
       // Assess
       expect(result).toBe(16 * 1024 * 1024);
+    });
+  });
+
+  describe('Function: getXrayTraceDataFromEnv', () => {
+    it('trims the whitespace around keys and values', () => {
+      // Prepare
+      vi.stubEnv(
+        '_X_AMZN_TRACE_ID',
+        'Root=1-5759e988-bd862e3fe1be46a994272793; Parent=557abcec3ee5a047 ; Sampled=1'
+      );
+
+      // Act
+      const value = getXrayTraceDataFromEnv();
+
+      // Assess
+      expect(value).toEqual({
+        Root: '1-5759e988-bd862e3fe1be46a994272793',
+        Parent: '557abcec3ee5a047',
+        Sampled: '1',
+      });
+    });
+
+    it('splits each field on its first equals sign only', () => {
+      // Prepare
+      vi.stubEnv(
+        '_X_AMZN_TRACE_ID',
+        'Root=1-5759e988-bd862e3fe1be46a994272793;Extra=left=right'
+      );
+
+      // Act
+      const value = getXrayTraceDataFromEnv();
+
+      // Assess
+      expect(value?.Extra).toBe('left=right');
+    });
+
+    it('returns a field named __proto__ as an own property', () => {
+      // Prepare
+      vi.stubEnv(
+        '_X_AMZN_TRACE_ID',
+        'Root=1-5759e988-bd862e3fe1be46a994272793;__proto__=extra'
+      );
+
+      // Act
+      const value = getXrayTraceDataFromEnv();
+
+      // Assess
+      expect(Object.hasOwn(value ?? {}, '__proto__')).toBe(true);
     });
   });
 

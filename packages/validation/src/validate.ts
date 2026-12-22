@@ -1,4 +1,4 @@
-import { search } from '@aws-lambda-powertools/jmespath';
+import { extractDataFromEnvelope } from '@aws-lambda-powertools/jmespath/envelopes';
 import { Ajv, type AnySchema, type ValidateFunction } from 'ajv';
 import { SchemaCompilationError, SchemaValidationError } from './errors.js';
 import type { ValidateParams } from './types.js';
@@ -215,7 +215,10 @@ const validate = <T = unknown>(params: ValidateParams): T => {
 
   const trimmedEnvelope = envelope?.trim();
   const dataToValidate = trimmedEnvelope
-    ? search(trimmedEnvelope, payload as Record<string, unknown>)
+    ? extractDataFromEnvelope(
+        payload as Record<string, unknown>,
+        trimmedEnvelope
+      )
     : payload;
 
   const valid = validateFn(dataToValidate);

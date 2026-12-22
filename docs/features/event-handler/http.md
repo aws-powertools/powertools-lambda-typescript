@@ -882,6 +882,7 @@ Handlers and middleware work the same way as with other integrations, with these
 
 * **Request data.** Read the request from `reqCtx.req`; `reqCtx.responseType` is `'WebFunction'`. There is no Lambda event: `reqCtx.event` is a deprecated view with only the request headers and query string parameters, and its `body` is always `undefined`.
 * **Lambda context.** `serve` creates `reqCtx.context` for each request. Its `awsRequestId` is the `lambda-web-request-id` that Lambda assigned. Web Functions don't expose the function name, version, or log group, so those fields are empty. Set `timeoutSeconds` to your revision's timeout so that `getRemainingTimeInMillis()` is accurate.
+  Logger adds the request ID to your logs without `addContext()`, see [Logger](../logger.md#lambda-web-functions-and-managed-instances).
 * **Concurrency.** One execution environment serves many requests at the same time. Logger, Metrics, and the other Powertools utilities keep their state per request automatically, but your own code shouldn't keep per-request state in module scope.
 * **Client disconnects.** `reqCtx.req.signal` aborts when the client disconnects. On Web Functions, a disconnect only reaches your code while the handler is writing a streaming response; otherwise the signal aborts when the request times out.
 * **Middleware.** The client IP used by the Metrics and Tracer middleware is the last `X-Forwarded-For` address, which Lambda adds. The Metrics middleware adds `webRequestId` metadata. Web Functions don't create AWS X-Ray segments for requests.

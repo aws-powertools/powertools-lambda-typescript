@@ -333,6 +333,9 @@ const getMaxDecompressedSize = (): number => {
  * Checks the async context first and if that returns undefined, falls back to the environment variable
  *
  * The method parses the value and returns an object with the key-value pairs.
+ *
+ * Fields are separated by `;` and may carry surrounding whitespace, and each field
+ * is split on its first `=` so that values containing `=` are kept whole.
  */
 const getXrayTraceDataFromEnv = (): Record<string, string> | undefined => {
   const xRayTraceEnv =
@@ -349,15 +352,14 @@ const getXrayTraceDataFromEnv = (): Record<string, string> | undefined => {
       Root: xRayTraceEnv,
     };
   }
-  const xRayTraceData: Record<string, string> = {};
 
-  for (const field of xRayTraceEnv.split(';')) {
-    const [key, value] = field.split('=');
+  return Object.fromEntries(
+    xRayTraceEnv.split(';').map((field) => {
+      const [key, ...value] = field.split('=');
 
-    xRayTraceData[key] = value;
-  }
-
-  return xRayTraceData;
+      return [key.trim(), value.join('=').trim()];
+    })
+  );
 };
 
 /**

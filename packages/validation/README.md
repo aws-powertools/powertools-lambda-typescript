@@ -220,7 +220,7 @@ const payload = {
 const validatedData = validate({
   payload,
   schema,
-  externalRefs: [definitionSchema],
+  externalRefs: definitionSchema,
   formats,
 });
 ```

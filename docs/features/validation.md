@@ -90,6 +90,11 @@ The `validate` function gives you more control over the validation process, and 
 
 You can also gracefully handle schema validation errors by catching `SchemaValidationError` errors.
 
+!!! tip "Define your schemas outside the handler"
+    Compiling a schema is slow, so we compile it once and reuse the result as long as you pass the same `schema`, `formats`, and `externalRefs` objects.
+
+    If you create these objects inside the handler, the schema is compiled again on every invocation. If you modify them after the first call, the changes are ignored; create a new object instead.
+
 === "gettingStartedStandalone.ts"
 
     ```typescript hl_lines="2 3 10-13 19"

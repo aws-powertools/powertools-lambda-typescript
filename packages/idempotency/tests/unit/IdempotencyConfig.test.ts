@@ -1,8 +1,10 @@
+import { InvokeStore } from '@aws/lambda-invoke-store';
 import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import {
   Functions,
   PowertoolsFunctions,
 } from '@aws-lambda-powertools/jmespath/functions';
+import { sequence } from '@aws-lambda-powertools/testing-utils';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { IdempotencyConfig } from '../../src/index.js';
@@ -13,6 +15,7 @@ describe('Class: IdempotencyConfig', () => {
 
   beforeEach(() => {
     process.env = { ...ENVIRONMENT_VARIABLES };
+    InvokeStore._testing?.reset();
   });
 
   afterAll(() => {
@@ -100,6 +103,79 @@ describe('Class: IdempotencyConfig', () => {
           lambdaContext: context,
         })
       );
+    });
+
+    it.each([
+      {
+        description: 'without InvokeStore',
+        useInvokeStore: false,
+        expected: ['req-2', 'req-2'],
+      },
+      {
+        description: 'with InvokeStore',
+        useInvokeStore: true,
+        expected: ['req-1', 'req-2'],
+      },
+    ])(
+      'keeps the context of each concurrent invocation $description',
+      async ({ useInvokeStore, expected }) => {
+        // Prepare
+        if (useInvokeStore) {
+          process.env.AWS_LAMBDA_MAX_CONCURRENCY = '10';
+        }
+        await InvokeStore.getInstanceAsync();
+        const config = new IdempotencyConfig({});
+
+        // Act
+        const requestIds = await sequence(
+          {
+            sideEffects: [
+              () =>
+                config.registerLambdaContext({
+                  ...context,
+                  awsRequestId: 'req-1',
+                }),
+              () => {},
+            ],
+            return: () => config.lambdaContext?.awsRequestId,
+          },
+          {
+            sideEffects: [
+              () => {},
+              () =>
+                config.registerLambdaContext({
+                  ...context,
+                  awsRequestId: 'req-2',
+                }),
+            ],
+            return: () => config.lambdaContext?.awsRequestId,
+          },
+          { useInvokeStore }
+        );
+
+        // Assess
+        expect(requestIds).toEqual(expected);
+      }
+    );
+
+    it('falls back to the context passed to the constructor', async () => {
+      // Prepare
+      process.env.AWS_LAMBDA_MAX_CONCURRENCY = '10';
+      await InvokeStore.getInstanceAsync();
+      const config = new IdempotencyConfig({ lambdaContext: context });
+
+      // Act
+      const [requestId] = await sequence(
+        {
+          sideEffects: [() => {}],
+          return: () => config.lambdaContext?.awsRequestId,
+        },
+        { sideEffects: [() => {}], return: () => undefined },
+        { useInvokeStore: true }
+      );
+
+      // Assess
+      expect(requestId).toBe(context.awsRequestId);
     });
   });
 });

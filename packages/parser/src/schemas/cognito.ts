@@ -64,7 +64,7 @@ const PreSignupTriggerSchema = CognitoTriggerBaseSchema.extend({
   request: z.object({
     userAttributes: z.record(z.string(), z.string()),
     validationData: z.record(z.string(), z.string()).nullable(),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
     userNotFound: z.boolean().optional(),
   }),
   response: z.object({
@@ -111,7 +111,7 @@ const PostConfirmationTriggerSchema = CognitoTriggerBaseSchema.extend({
   ]),
   request: z.object({
     userAttributes: z.record(z.string(), z.string()),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
   }),
   response: z.object({}),
 });
@@ -188,7 +188,7 @@ const PostAuthenticationTriggerSchema = CognitoTriggerBaseSchema.extend({
   request: z.object({
     userAttributes: z.record(z.string(), z.string()),
     newDeviceUsed: z.boolean().optional(),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
   }),
 });
 
@@ -211,7 +211,7 @@ const PreTokenGenerationTriggerGroupConfigurationSchema = z.object({
 const PreTokenGenerationTriggerRequestSchema = z.object({
   userAttributes: z.record(z.string(), z.string()),
   groupConfiguration: PreTokenGenerationTriggerGroupConfigurationSchema,
-  clientMetadata: z.record(z.string(), z.string()).optional(),
+  clientMetadata: z.record(z.string(), z.string()).nullish(),
 });
 
 /**
@@ -323,7 +323,7 @@ const MigrateUserTriggerSchema = CognitoTriggerBaseSchema.extend({
   request: z.object({
     password: z.string(),
     validationData: z.record(z.string(), z.string()).optional(),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
   }),
   response: z.object({
     userAttributes: z.record(z.string(), z.string()).nullable(),
@@ -376,7 +376,7 @@ const CustomMessageTriggerSchema = CognitoTriggerBaseSchema.extend({
     codeParameter: z.string(),
     linkParameter: z.string().nullable(),
     usernameParameter: z.string().nullable(),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
   }),
   response: z.object({
     smsMessage: z.string().nullable(),
@@ -543,7 +543,7 @@ const DefineAuthChallengeTriggerSchema = CognitoTriggerBaseSchema.extend({
     userAttributes: z.record(z.string(), z.string()),
     // Empty on the first call of a custom auth flow without SRP
     session: z.array(ChallengeResultSchema),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
     userNotFound: z.boolean().optional(),
   }),
   response: z.object({
@@ -594,7 +594,7 @@ const CreateAuthChallengeTriggerSchema = CognitoTriggerBaseSchema.extend({
     challengeName: z.string(),
     // Empty on the first call of a custom auth flow without SRP
     session: z.array(ChallengeResultSchema),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
     userNotFound: z.boolean().optional(),
   }),
   response: z.object({
@@ -640,7 +640,7 @@ const VerifyAuthChallengeTriggerSchema = CognitoTriggerBaseSchema.extend({
     userAttributes: z.record(z.string(), z.string()),
     privateChallengeParameters: z.record(z.string(), z.string()),
     challengeAnswer: z.string(),
-    clientMetadata: z.record(z.string(), z.string()).optional(),
+    clientMetadata: z.record(z.string(), z.string()).nullish(),
     userNotFound: z.boolean().optional(),
   }),
   response: z.object({

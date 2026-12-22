@@ -7,6 +7,10 @@ import type { ParseError } from '../../src/errors.js';
 import { JSONStringified } from '../../src/helpers/index.js';
 import { parser } from '../../src/middleware/index.js';
 import { parse } from '../../src/parser.js';
+import type {
+  ParsedResultError,
+  ParserOutput,
+} from '../../src/types/parser.js';
 
 describe('Parser types', () => {
   const userSchema = z.object({
@@ -64,6 +68,26 @@ describe('Parser types', () => {
       expectTypeOf(result.error).toEqualTypeOf<Error>();
       expectTypeOf(result.originalEvent).toEqualTypeOf<unknown>();
     }
+  });
+
+  it('requires the original event on a failed parsing result', () => {
+    // Act & Assess
+    expectTypeOf<ParsedResultError<string>>().toEqualTypeOf<{
+      success: false;
+      error: Error;
+      originalEvent: string;
+    }>();
+  });
+
+  it('types the original event of a failed result with the schema input type', () => {
+    // Prepare
+    const transformSchema = z.string().transform((value) => value.length);
+    type Result = ParserOutput<typeof transformSchema, undefined, true>;
+
+    // Act & Assess
+    expectTypeOf<
+      Extract<Result, { success: false }>['originalEvent']
+    >().toEqualTypeOf<string>();
   });
 
   it('infers the return type when using parse middleware', () => {

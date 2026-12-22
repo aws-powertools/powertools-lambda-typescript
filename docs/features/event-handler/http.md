@@ -967,7 +967,28 @@ This way, you choose the viewer and its version, where its assets come from, you
     --8<-- "examples/snippets/event-handler/http/advanced_openapi_scalar.ts"
     ```
 
-The viewer loads the document from the relative URL `./openapi.json`, so the page also works when API Gateway includes the stage in the path. To serve the viewer without internet access, host its assets yourself, for example in an S3 bucket, and change the URLs.
+The viewer loads the document from the relative URL `./openapi.json`, so the page also works when API Gateway includes the stage in the path.
+
+If your users can't reach a CDN, for example on a restricted network, serve the viewer's files from your function instead. Install the `swagger-ui-dist` package, copy `swagger-ui.css` and `swagger-ui-bundle.js` next to your bundled handler, and add a route for each file.
+
+=== "index.ts"
+
+    ```ts hl_lines="24-40 51 55 60"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_swagger_bundled.ts"
+    ```
+
+    1. `LAMBDA_TASK_ROOT` is the directory that contains your function code
+    2. `validatorUrl: null` stops Swagger UI from sending the document URL to its online validator
+
+=== "CDK"
+
+    ```ts hl_lines="15-23"
+    --8<-- "examples/snippets/event-handler/http/templates/openapiSwaggerCdk.ts"
+    ```
+
+    1. `inputDir` is the directory that contains your lock file
+
+The two files add about 2 MB to the deployment package, before compression. If your function is behind an Application Load Balancer, which limits responses to 1 MB, add the [`compress`](#compress) middleware to the route that serves `swagger-ui-bundle.js`.
 
 !!! warning "Protect the document routes"
     The document describes every route in the router. Add [middleware](#middleware), for example to require authentication, when your API is not public.

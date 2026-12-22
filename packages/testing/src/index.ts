@@ -4,6 +4,7 @@ export {
   LogLevel,
   TEST_ARCHITECTURES,
   TEST_RUNTIMES,
+  TEST_WEB_FUNCTION_RUNTIMES,
 } from './constants.js';
 export {
   getDurableExecutionHistory,

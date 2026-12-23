@@ -106,6 +106,36 @@ describe('Log levels', () => {
     expect(logger.getLevelName()).toBe(LogLevel.CRITICAL);
   });
 
+  it.each([{ variable: 'POWERTOOLS_LOG_LEVEL' }, { variable: 'LOG_LEVEL' }])(
+    'sets the correct log level when $variable is set to a lowercase log level',
+    ({ variable }) => {
+      // Prepare
+      vi.stubEnv('POWERTOOLS_LOG_LEVEL', undefined);
+      vi.stubEnv('LOG_LEVEL', undefined);
+      vi.stubEnv(variable, 'debug');
+
+      // Act
+      const logger = new Logger();
+
+      // Assess
+      expect(logger.level).toBe(LogLevelThreshold.DEBUG);
+      expect(logger.getLevelName()).toBe(LogLevel.DEBUG);
+    }
+  );
+
+  it('sets the correct log level when only LOG_LEVEL is set', () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_LOG_LEVEL', undefined);
+    vi.stubEnv('LOG_LEVEL', LogLevel.ERROR);
+
+    // Act
+    const logger = new Logger();
+
+    // Assess
+    expect(logger.level).toBe(LogLevelThreshold.ERROR);
+    expect(logger.getLevelName()).toBe(LogLevel.ERROR);
+  });
+
   it('sets the log level to CRITICAL when AWS_LAMBDA_LOG_LEVEL is FATAL', () => {
     // Prepare
     vi.stubEnv('AWS_LAMBDA_LOG_LEVEL', 'FATAL');

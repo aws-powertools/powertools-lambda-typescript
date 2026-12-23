@@ -163,6 +163,7 @@ describe('Buffer logs', () => {
       expect.objectContaining({
         message: expect.stringContaining('Unable to buffer log: Item too big'),
         level: LogLevel.WARN,
+        error: expect.objectContaining({ message: 'Item too big' }),
       })
     );
   });
@@ -237,6 +238,25 @@ describe('Buffer logs', () => {
     // Arrange
     logger.debug('This is a log message');
     logger.clearBuffer();
+    logger.flushBuffer();
+
+    // Assess
+    expect(console.debug).not.toBeCalled();
+  });
+
+  it('clears the logs buffered by an earlier request', () => {
+    // Prepare
+    vi.stubEnv('_X_AMZN_TRACE_ID', '1-aaaaaaaa-111111111111111111111111');
+    const logger = new Logger({
+      logLevel: LogLevel.ERROR,
+      logBufferOptions: { enabled: true, bufferAtVerbosity: LogLevel.DEBUG },
+    });
+    logger.debug('This is a log message of the earlier request');
+
+    // Act
+    vi.stubEnv('_X_AMZN_TRACE_ID', '1-bbbbbbbb-222222222222222222222222');
+    logger.clearBuffer();
+    vi.stubEnv('_X_AMZN_TRACE_ID', '1-aaaaaaaa-111111111111111111111111');
     logger.flushBuffer();
 
     // Assess
@@ -403,7 +423,7 @@ describe('Buffer logs', () => {
       const logger = new Logger({ logBufferOptions: { enabled: true } });
       const handler = handlerFactory(logger);
 
-      // Act & Assess
+      // Act
       await expect(() =>
         handler(
           {
@@ -412,10 +432,66 @@ describe('Buffer logs', () => {
           context
         )
       ).rejects.toThrow(new Error('This is an error'));
+      logger.flushBuffer();
 
       // Assess
-      expect(console.debug).not.toBeCalled;
-      expect(console.info).not.toBeCalled;
+      expect(console.debug).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
     }
   );
+
+  it.each([
+    {
+      handlerFactory: (logger: Logger) =>
+        middy()
+          .use(injectLambdaContext(logger))
+          .handler(() => {
+            logger.debug('This is a log message');
+          }),
+      case: 'middleware',
+    },
+    {
+      handlerFactory: (logger: Logger) => {
+        class TestClass {
+          @logger.injectLambdaContext()
+          async handler(_event: unknown, _context: Context) {
+            logger.debug('This is a log message');
+          }
+        }
+        const lambda = new TestClass();
+        return lambda.handler.bind(lambda);
+      },
+      case: 'decorator',
+    },
+  ])(
+    'clears the buffer at the end of a successful invocation ($case)',
+    async ({ handlerFactory }) => {
+      // Prepare
+      const logger = new Logger({ logBufferOptions: { enabled: true } });
+      const handler = handlerFactory(logger);
+
+      // Act
+      await handler({ foo: 'bar' }, context);
+      logger.flushBuffer();
+
+      // Assess
+      expect(console.debug).not.toHaveBeenCalled();
+    }
+  );
+
+  it('drops the logs of an earlier request when a new request buffers a log', () => {
+    // Prepare
+    vi.stubEnv('_X_AMZN_TRACE_ID', '1-aaaaaaaa-111111111111111111111111');
+    const logger = new Logger({ logBufferOptions: { enabled: true } });
+    logger.debug('This is a log message of the earlier request');
+
+    // Act
+    vi.stubEnv('_X_AMZN_TRACE_ID', '1-bbbbbbbb-222222222222222222222222');
+    logger.debug('This is a log message of the new request');
+    vi.stubEnv('_X_AMZN_TRACE_ID', '1-aaaaaaaa-111111111111111111111111');
+    logger.flushBuffer();
+
+    // Assess
+    expect(console.debug).not.toHaveBeenCalled();
+  });
 });

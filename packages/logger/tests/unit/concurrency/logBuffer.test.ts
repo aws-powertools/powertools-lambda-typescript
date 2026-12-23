@@ -140,4 +140,52 @@ describe('Log buffer concurrent invocation isolation', () => {
       expect.objectContaining({ message: 'B buffered debug log' })
     );
   });
+
+  it('keeps the buffer of a concurrent invocation when another one clears its own', async () => {
+    // Prepare
+    const logger = new Logger({
+      logLevel: 'INFO',
+      logBufferOptions: { enabled: true },
+    });
+
+    // Act
+    // Invocation A buffers a debug log, invocation B clears its own buffer,
+    // then A flushes
+    await sequence(
+      {
+        sideEffects: [
+          () => {
+            logger.debug('A buffered debug log');
+          },
+          () => {}, // Wait for inv2 to clear its buffer
+          () => {
+            logger.flushBuffer();
+          },
+        ],
+        return: () => {},
+        context: {
+          [XRAY_TRACE_ID_KEY]: '1-aaaaaaaa-111111111111111111111111',
+        },
+      },
+      {
+        sideEffects: [
+          () => {}, // Wait for inv1 to buffer
+          () => {
+            logger.clearBuffer();
+          },
+          () => {},
+        ],
+        return: () => {},
+        context: {
+          [XRAY_TRACE_ID_KEY]: '1-bbbbbbbb-222222222222222222222222',
+        },
+      },
+      { useInvokeStore: true }
+    );
+
+    // Assess
+    expect(console.debug).toHaveLogged(
+      expect.objectContaining({ message: 'A buffered debug log' })
+    );
+  });
 });

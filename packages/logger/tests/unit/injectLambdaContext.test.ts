@@ -1,3 +1,5 @@
+import { LOGGER_KEY } from '@aws-lambda-powertools/commons';
+import type { MiddyLikeRequest } from '@aws-lambda-powertools/commons/types';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import middy from '@middy/core';
 import type { Context } from 'aws-lambda';
@@ -443,6 +445,75 @@ describe('Inject Lambda Context', () => {
     expect(logger.getCorrelationId()).toBe(numericId);
   });
 
+  it.each([
+    {
+      case: 'middleware',
+      getHandler: (logger: Logger) =>
+        middy(async () => {
+          logger.info('Hello, world!');
+        }).use(
+          injectLambdaContext(logger, {
+            correlationIdPath: 'headers."x-correlation-id"',
+          })
+        ),
+    },
+    {
+      case: 'decorator',
+      getHandler: (logger: Logger) => {
+        class Lambda {
+          @logger.injectLambdaContext({
+            correlationIdPath: 'headers."x-correlation-id"',
+          })
+          public async handler(
+            _event: unknown,
+            _context: Context
+          ): Promise<void> {
+            logger.info('Hello, world!');
+          }
+        }
+        const lambda = new Lambda();
+        return lambda.handler.bind(lambda);
+      },
+    },
+  ])(
+    'removes the correlation ID of a previous invocation when the event has none through $case',
+    async ({ getHandler }) => {
+      // Prepare
+      const logger = new Logger({ correlationIdSearchFn: search });
+      const handler = getHandler(logger);
+
+      // Act
+      await handler(
+        { headers: { 'x-correlation-id': '12345-test-id' } },
+        context
+      );
+      await handler({ headers: {} }, context);
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        2,
+        expect.not.objectContaining({ correlation_id: expect.anything() })
+      );
+      expect(logger.getCorrelationId()).toBeUndefined();
+    }
+  );
+
+  it.each([{ correlationId: 0 }, { correlationId: false }])(
+    'sets the correlation ID extracted from the event when it is $correlationId',
+    ({ correlationId }) => {
+      // Prepare
+      const logger = new Logger({
+        correlationIdSearchFn: () => correlationId,
+      });
+
+      // Act
+      logger.setCorrelationId({ some: 'event' }, 'some.path');
+
+      // Assess
+      expect(logger.getCorrelationId()).toBe(correlationId);
+    }
+  );
+
   it('uses the API_GATEWAY_REST predefined path to extract correlation ID', async () => {
     // Prepare
     const logger = new Logger({ correlationIdSearchFn: search });
@@ -587,6 +658,58 @@ describe('Inject Lambda Context', () => {
         message: 'Processing event',
         id: 1,
       })
+    );
+  });
+
+  it.each([
+    { resetKeys: true, registered: true },
+    { resetKeys: false, registered: false },
+  ])(
+    'registers a cleanup function for middlewares returning early when resetKeys is $resetKeys',
+    ({ resetKeys, registered }) => {
+      // Prepare
+      const logger = new Logger();
+      const middleware = injectLambdaContext(logger, { resetKeys });
+      const request: MiddyLikeRequest = {
+        event: {},
+        context,
+        response: undefined,
+        error: undefined,
+        internal: {},
+      };
+
+      // Act
+      middleware.before?.(request);
+
+      // Assess
+      expect(LOGGER_KEY in request.internal).toBe(registered);
+    }
+  );
+
+  it('resets the temporary keys when the cleanup function of an early-returning middleware runs', async () => {
+    // Prepare
+    const logger = new Logger();
+    const middleware = injectLambdaContext(logger, { resetKeys: true });
+    const request: MiddyLikeRequest = {
+      event: {},
+      context,
+      response: undefined,
+      error: undefined,
+      internal: {},
+    };
+
+    // Act
+    middleware.before?.(request);
+    logger.appendKeys({ id: 1 });
+    const cleanup = request.internal[LOGGER_KEY];
+    if (typeof cleanup === 'function') await cleanup();
+    logger.info('Processing event');
+
+    // Assess
+    expect(cleanup).toBeTypeOf('function');
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.not.objectContaining({ id: 1 })
     );
   });
 });

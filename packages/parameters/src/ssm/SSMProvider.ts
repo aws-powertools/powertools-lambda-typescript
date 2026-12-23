@@ -152,7 +152,8 @@ import type {
  * };
  * ```
  *
- * Likewise, you can use the `forceFetch` parameter with the `getParametersByName` method both for individual parameters and for all parameters.
+ * The `getParametersByName` method does not support `forceFetch`: it always serves the values it finds in cache.
+ * Retrieve a parameter that must be fresh with `get` and `forceFetch` instead.
  *
  * **Decryption**
  *
@@ -324,6 +325,9 @@ class SSMProvider extends BaseProvider {
   /**
    * Sets a parameter in AWS Systems Manager (SSM).
    *
+   * Once the parameter is written, every value cached for that name is dropped, so the next
+   * {@link SSMProvider.get | `get`} of the same name returns the value that was just written.
+   *
    * @example
    * ```typescript
    * import { SSMProvider } from '@aws-lambda-powertools/parameters/ssm';
@@ -373,6 +377,8 @@ class SSMProvider extends BaseProvider {
         cause: error,
       });
     }
+
+    this.invalidateCache(name);
 
     return result.Version as number;
   }
@@ -614,7 +620,7 @@ class SSMProvider extends BaseProvider {
     paginationOptions.pageSize =
       sdkOptions.MaxResults !== undefined ? sdkOptions.MaxResults : undefined;
 
-    const parameters: Record<string, string | undefined> = {};
+    const parameters = new Map<string, string | undefined>();
     for await (const page of paginateGetParametersByPath(
       paginationOptions,
       sdkOptions
@@ -633,15 +639,19 @@ class SSMProvider extends BaseProvider {
         if (name.startsWith('/')) {
           name = name.replace('/', '');
         }
-        parameters[name] = parameter.Value;
+        parameters.set(name, parameter.Value);
       }
     }
 
-    return parameters;
+    return Object.fromEntries(parameters);
   }
 
   /**
    * Retrieve multiple items by name from AWS Systems Manager.
+   *
+   * When the `GetParameters` call itself fails, every name of the batch is reported: as a
+   * {@link GetParameterError | `GetParameterError`} when `throwOnError` is set, or under the
+   * returned errors otherwise.
    *
    * @param parameters - An object of parameter names and their options
    * @param throwOnError - Whether to throw an error if any of the parameters' retrieval throws an error or handle them gracefully
@@ -652,27 +662,45 @@ class SSMProvider extends BaseProvider {
     throwOnError: boolean,
     decrypt: boolean
   ): Promise<SSMGetParametersByNameOutputInterface> {
+    const parameterNames = Object.keys(parameters);
     const sdkOptions: GetParametersCommandInput = {
-      Names: Object.keys(parameters),
+      Names: parameterNames,
     };
     if (decrypt) {
       sdkOptions.WithDecryption = true;
     }
 
-    const result = await this.client.send(new GetParametersCommand(sdkOptions));
+    let result: GetParametersCommandOutput;
+    try {
+      result = await this.client.send(new GetParametersCommand(sdkOptions));
+    } catch (error) {
+      if (throwOnError) {
+        throw new GetParameterError(
+          `Failed to fetch parameters: ${parameterNames.join(', ')}`,
+          { cause: error }
+        );
+      }
+
+      return {
+        response: {},
+        errors: parameterNames,
+      };
+    }
+
     const errors = SSMProvider.handleAnyInvalidGetParameterErrors(
       result,
       throwOnError
     );
-    const response = this.transformAndCacheGetParametersResponse(
-      result,
-      parameters,
-      throwOnError
-    );
+    const { response, errors: transformErrors } =
+      this.transformAndCacheGetParametersResponse(
+        result,
+        parameters,
+        throwOnError
+      );
 
     return {
       response,
-      errors,
+      errors: [...errors, ...transformErrors],
     };
   }
 
@@ -722,8 +750,8 @@ class SSMProvider extends BaseProvider {
   protected getParametersByNameFromCache(
     parameters: Record<string, SSMGetParametersByNameOptions>
   ): SSMGetParametersByNameFromCacheOutputType {
-    const cached: Record<string, string | Record<string, unknown>> = {};
-    const toFetch: Record<string, SSMGetParametersByNameOptions> = {};
+    const cached = new Map<string, string | Record<string, unknown>>();
+    const toFetch = new Map<string, SSMGetParametersByNameOptions>();
 
     for (const [parameterName, parameterOptions] of Object.entries(
       parameters
@@ -733,23 +761,24 @@ class SSMProvider extends BaseProvider {
         parameterName,
         parameterOptions
       );
-      if (
+      const cachedValue =
         (parameterOptions.maxAge ?? DEFAULT_MAX_AGE_SECS) > 0 &&
         !this.hasKeyExpiredInCache(cacheKey)
-      ) {
-        // biome-ignore lint/style/noNonNullAssertion: Since we know the key exists in the cache, we can safely use the non-null assertion operator
-        cached[parameterName] = this.store.get(cacheKey)!.value as Record<
-          string,
-          string | Record<string, unknown>
-        >;
+          ? this.store.get(cacheKey)
+          : undefined;
+      if (cachedValue) {
+        cached.set(
+          parameterName,
+          cachedValue.value as Record<string, string | Record<string, unknown>>
+        );
       } else {
-        toFetch[parameterName] = parameterOptions;
+        toFetch.set(parameterName, parameterOptions);
       }
     }
 
     return {
-      cached,
-      toFetch,
+      cached: Object.fromEntries(cached),
+      toFetch: Object.fromEntries(toFetch),
     };
   }
 
@@ -773,19 +802,23 @@ class SSMProvider extends BaseProvider {
       (acc, [parameterName, parameterOptions], index) => {
         const chunkIndex = Math.floor(index / this.maxGetParametersItems);
         if (!acc[chunkIndex]) {
-          acc[chunkIndex] = {};
+          acc[chunkIndex] = new Map();
         }
-        acc[chunkIndex][parameterName] = parameterOptions;
+        acc[chunkIndex].set(parameterName, parameterOptions);
 
         return acc;
       },
-      [] as Record<string, SSMGetParametersByNameOptions>[]
+      [] as Map<string, SSMGetParametersByNameOptions>[]
     );
 
     // Fetch each chunk and merge results
     for (const chunk of chunks) {
       const { response: chunkResponse, errors: chunkErrors } =
-        await this._getParametersByName(chunk, throwOnError, decrypt);
+        await this._getParametersByName(
+          Object.fromEntries(chunk),
+          throwOnError,
+          decrypt
+        );
 
       response = { ...response, ...chunkResponse };
       errors = [...errors, ...chunkErrors];
@@ -809,16 +842,16 @@ class SSMProvider extends BaseProvider {
     parameters: Record<string, SSMGetParametersByNameOptions>,
     throwOnError: boolean
   ): Promise<SSMGetParametersByNameOutputInterface> {
-    const response: Record<string, unknown> = {};
+    const response = new Map<string, unknown>();
     const errors: string[] = [];
 
     for (const [parameterName, parameterOptions] of Object.entries(
       parameters
     )) {
       try {
-        response[parameterName] = await this.get(
+        response.set(
           parameterName,
-          parameterOptions
+          await this.get(parameterName, parameterOptions)
         );
       } catch (error) {
         if (throwOnError) {
@@ -829,7 +862,7 @@ class SSMProvider extends BaseProvider {
     }
 
     return {
-      response,
+      response: Object.fromEntries(response),
       errors,
     };
   }
@@ -886,12 +919,14 @@ class SSMProvider extends BaseProvider {
     parameters: Record<string, SSMGetParametersByNameOptions>,
     configs: SSMGetParametersByNameOptions
   ): SSMSplitBatchAndDecryptParametersOutputType {
-    const parametersToFetchInBatch: Record<
+    const parametersToFetchInBatch = new Map<
       string,
       SSMGetParametersByNameOptions
-    > = {};
-    const parametersToDecrypt: Record<string, SSMGetParametersByNameOptions> =
-      {};
+    >();
+    const parametersToDecrypt = new Map<
+      string,
+      SSMGetParametersByNameOptions
+    >();
 
     for (const [parameterName, parameterOptions] of Object.entries(
       parameters
@@ -905,15 +940,15 @@ class SSMProvider extends BaseProvider {
         overrides.maxAge !== undefined ? overrides.maxAge : configs.maxAge;
 
       if (overrides.decrypt) {
-        parametersToDecrypt[parameterName] = overrides;
+        parametersToDecrypt.set(parameterName, overrides);
       } else {
-        parametersToFetchInBatch[parameterName] = overrides;
+        parametersToFetchInBatch.set(parameterName, overrides);
       }
     }
 
     return {
-      parametersToFetchInBatch,
-      parametersToDecrypt,
+      parametersToFetchInBatch: Object.fromEntries(parametersToFetchInBatch),
+      parametersToDecrypt: Object.fromEntries(parametersToDecrypt),
     };
   }
 
@@ -939,6 +974,15 @@ class SSMProvider extends BaseProvider {
   /**
    * Transform and cache the response from GetParameters API call
    *
+   * For a name that carries a version or label selector (`/my-parameter:production`), the API returns the
+   * bare name in `Name` and the selector in `Selector`, so the two are joined back together to match the
+   * name the caller asked for.
+   *
+   * When a transform is set it is applied before caching, to reduce the number of operations. A value that
+   * fails to transform is left out of the response and is not cached, otherwise a corrected parameter would
+   * keep returning the failure until the entry expires: its name is returned among the errors when
+   * `throwOnError` is disabled, otherwise the `TransformParameterError` is thrown.
+   *
    * @param response - The response from the GetParameters API call
    * @param parameters - An object of parameter names and their options
    * @param throwOnError - Whether to throw an error if any of the parameters' retrieval throws an error or handle them gracefully
@@ -947,30 +991,34 @@ class SSMProvider extends BaseProvider {
     response: Partial<GetParametersCommandOutput>,
     parameters: Record<string, SSMGetParametersByNameOptions>,
     throwOnError: boolean
-  ): Record<string, unknown> {
-    const processedParameters: Record<string, unknown> = {};
+  ): SSMGetParametersByNameOutputInterface {
+    const processedParameters = new Map<string, unknown>();
+    const errors: string[] = [];
 
     for (const parameter of response.Parameters || []) {
-      // biome-ignore lint/style/noNonNullAssertion: If the parameter is present in the response, then it has a Name
-      const parameterName = parameter.Name!;
+      const parameterName = `${parameter.Name}${parameter.Selector ?? ''}`;
       const parameterValue = parameter.Value;
       const parameterOptions = parameters[parameterName];
 
       let value: string | JSONValue | Uint8Array | undefined;
-      // NOTE: if transform is set, we do it before caching to reduce number of operations
-      /* v8 ignore else -- @preserve */
       if (parameterValue && parameterOptions.transform) {
-        value = transformValue(
-          parameterValue,
-          parameterOptions.transform,
-          throwOnError,
-          parameterName
-        );
+        try {
+          value = transformValue(
+            parameterValue,
+            parameterOptions.transform,
+            true,
+            parameterName
+          );
+        } catch (error) {
+          if (throwOnError) throw error;
+
+          errors.push(parameterName);
+          continue;
+        }
       } else if (parameterValue) {
         value = parameterValue;
       }
 
-      /* v8 ignore else -- @preserve */
       if (value) {
         const cacheKey = this.buildCacheKey(
           CacheKeyKind.GET,
@@ -984,10 +1032,13 @@ class SSMProvider extends BaseProvider {
         );
       }
 
-      processedParameters[parameterName] = value;
+      processedParameters.set(parameterName, value);
     }
 
-    return processedParameters;
+    return {
+      response: Object.fromEntries(processedParameters),
+      errors,
+    };
   }
 }
 

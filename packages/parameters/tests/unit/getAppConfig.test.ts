@@ -14,6 +14,8 @@ describe('Function: getAppConfig', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    client.reset();
+    delete DEFAULT_PROVIDERS.appconfig;
   });
 
   it('instantiates a new client and returns the value when no default provider exists', async () => {
@@ -67,5 +69,60 @@ describe('Function: getAppConfig', () => {
 
     // Assess
     expect(result).toBe(mockData);
+  });
+
+  it('creates the default provider with the application and the environment it is called with', async () => {
+    // Prepare
+    client
+      .on(StartConfigurationSessionCommand)
+      .resolves({
+        InitialConfigurationToken: 'abcdefg',
+      })
+      .on(GetLatestConfigurationCommand)
+      .resolves({
+        Configuration: Uint8ArrayBlobAdapter.fromString('myAppConfiguration'),
+        NextPollConfigurationToken: 'hijklmn',
+      });
+
+    // Act
+    await getAppConfig('my-config', {
+      application: 'my-app',
+      environment: 'prod',
+    });
+
+    // Assess
+    expect(client).toReceiveCommandWith(StartConfigurationSessionCommand, {
+      ApplicationIdentifier: 'my-app',
+      ConfigurationProfileIdentifier: 'my-config',
+      EnvironmentIdentifier: 'prod',
+    });
+  });
+
+  it('reuses the default provider it created on the first call', async () => {
+    // Prepare
+    client
+      .on(StartConfigurationSessionCommand)
+      .resolves({
+        InitialConfigurationToken: 'abcdefg',
+      })
+      .on(GetLatestConfigurationCommand)
+      .resolves({
+        Configuration: Uint8ArrayBlobAdapter.fromString('myAppConfiguration'),
+        NextPollConfigurationToken: 'hijklmn',
+      });
+
+    // Act
+    await getAppConfig('my-config', {
+      application: 'my-app',
+      environment: 'prod',
+    });
+    const provider = DEFAULT_PROVIDERS.appconfig;
+    await getAppConfig('my-other-config', {
+      application: 'my-app',
+      environment: 'prod',
+    });
+
+    // Assess
+    expect(DEFAULT_PROVIDERS.appconfig).toBe(provider);
   });
 });

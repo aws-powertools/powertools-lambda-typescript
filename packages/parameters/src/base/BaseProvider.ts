@@ -73,7 +73,6 @@ abstract class BaseProvider implements BaseProviderInterface {
     awsSdkV3ClientPrototype,
   }: BaseProviderConstructorOptions) {
     this.store = new Map();
-    /* v8 ignore else -- @preserve */
     if (awsSdkV3Client) {
       if (!isSdkClient(awsSdkV3Client) && awsSdkV3ClientPrototype) {
         console.warn(
@@ -132,7 +131,43 @@ abstract class BaseProvider implements BaseProviderInterface {
       if (!CACHE_KEY_IGNORED_OPTIONS.has(key)) significant[key] = value;
     }
 
-    return JSON.stringify([kind, name, significant], sortObjectKeys);
+    return `${BaseProvider.buildCacheKeyPrefix(kind, name)}${JSON.stringify(
+      significant,
+      sortObjectKeys
+    )}]`;
+  }
+
+  /**
+   * Build the leading part of a cache key, the one that identifies the kind of request and the name.
+   *
+   * Every key built by {@link BaseProvider.buildCacheKey | `buildCacheKey`} for a kind and a name starts
+   * with it, whatever the options, so it also selects the entries to drop when a name is invalidated.
+   *
+   * @param kind - Whether the request is for a single value or multiple values
+   * @param name - Parameter name or path
+   */
+  private static buildCacheKeyPrefix(
+    kind: CacheKeyKindOptions,
+    name: string
+  ): string {
+    return `${JSON.stringify([kind, name]).slice(0, -1)},`;
+  }
+
+  /**
+   * Remove from the cache every single-value entry for a parameter name.
+   *
+   * A name has one entry per set of request options, so all of them are removed. Entries created by
+   * {@link BaseProvider.getMultiple | `getMultiple`} hold the values of several names under the key of
+   * their path, so they are left untouched to avoid evicting unrelated values: pass `forceFetch` to the
+   * next call to refresh those.
+   *
+   * @param name - Parameter name whose cached values are removed
+   */
+  protected invalidateCache(name: string): void {
+    const prefix = BaseProvider.buildCacheKeyPrefix(CacheKeyKind.GET, name);
+    for (const key of this.store.keys()) {
+      if (key.startsWith(prefix)) this.store.delete(key);
+    }
   }
 
   /**
@@ -238,7 +273,6 @@ abstract class BaseProvider implements BaseProviderInterface {
             entryKey
           );
         } catch (error) {
-          /* v8 ignore else -- @preserve */
           if (configs.throwOnTransformError) {
             if (error instanceof TransformParameterError) {
               throw error;

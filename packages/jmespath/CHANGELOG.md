@@ -1,5 +1,15 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Improvements
+
+- avoid re-scanning functions on every search ([#6187](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6187)) ([232fa0d](https://github.com/aws-powertools/powertools-lambda-typescript/commit/232fa0d02cde504d62750620a6e6a5d24623a7e2))
+
+### Bug Fixes
+
+- fix parser and interpreter bugs found by auditing the package ([#6150](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6150)) ([9898aa4](https://github.com/aws-powertools/powertools-lambda-typescript/commit/9898aa4931b7989e87c841a6e69278921a883be4))
+- unescape every escaped delimiter in literals ([#6044](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6044)) ([1bf93ba](https://github.com/aws-powertools/powertools-lambda-typescript/commit/1bf93ba656073f9c5ddc425e1e63698c8fd30d03))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

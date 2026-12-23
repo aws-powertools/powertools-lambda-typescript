@@ -1,5 +1,20 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix edge cases found by auditing the package ([#6173](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6173)) ([76425af](https://github.com/aws-powertools/powertools-lambda-typescript/commit/76425affdab3d7c17a6de316b653e8b5295560f5))
+- don't evict buffered logs at exactly maxBytes ([#6098](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6098)) ([c1a5cda](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c1a5cda47afc0de7ef81590c8f676ce2d0283793))
+- format negative half-hour timezone offsets correctly ([#6058](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6058)) ([db2d491](https://github.com/aws-powertools/powertools-lambda-typescript/commit/db2d491a9235f7998d170cb684928e8c0627613e))
+
+### Features
+
+- log the request ID from the InvokeStore ([#6147](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6147)) ([e269858](https://github.com/aws-powertools/powertools-lambda-typescript/commit/e269858c069b71ac34b0e4b1c98296bf1910b4af))
+
+### Improvements
+
+- cache `Intl.DateTimeFormat` for non-UTC timestamps ([#6069](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6069)) ([31a6109](https://github.com/aws-powertools/powertools-lambda-typescript/commit/31a6109f40fbf4ca707f30996a3e5a32f0e9f200))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 **Note:** Version bump only for this package

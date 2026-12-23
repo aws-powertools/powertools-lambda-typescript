@@ -1,5 +1,10 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix edge cases found by auditing the package ([#6177](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6177)) ([f2955c1](https://github.com/aws-powertools/powertools-lambda-typescript/commit/f2955c1bbbb6442e2073b2aeb1fb569a244ad2ec))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

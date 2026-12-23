@@ -346,6 +346,13 @@ When handlers are registered for several classes in the error's hierarchy, the r
     --8<-- "examples/snippets/event-handler/http/gettingStarted_error_handling_decorators.ts"
     ```
 
+!!! note "Unhandled errors are logged"
+    Errors that reach the default `500 Internal Server Error` response are logged at error level with their stack trace. This happens when no error handler matches the error, or when an error handler throws an error that is not an [HTTP error](#throwing-http-errors).
+
+    HTTP errors, such as `BadRequestError` or `NotFoundError`, are not logged at error level. This also applies to 5xx errors that you throw, such as `InternalServerError`.
+
+    To take full control of the response and logging, register a catch-all error handler, for example for `Error`. This handler also receives HTTP errors that have no handler for their exact class, so handle or rethrow them.
+
 ### Built-in Error Handlers
 
 We provide built-in error handlers for common routing errors so you don't have to specify the Error type explicitly.
@@ -1018,6 +1025,7 @@ Event Handler generates the document as follows:
 * The response body schema becomes the content of the `200` response. Your own `responses` replace the default `200`, and a `200` without `content` still gets the response body schema.
 * Routes that validate the request body, headers, path, or query document a `422` response with the validation error, unless they document their own `422`.
 * Schemas with an ID, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`. Two different schemas with the same ID throw an error.
+* Give recursive schemas an ID, e.g. `.meta({ id: 'Category' })`, so they can refer to themselves as a component. Without one, a schema that refers to its own root throws an error, and Zod names the recursive part `__schema0` in every schema it converts, so two different recursive schemas conflict.
 * The default `operationId` comes from the method and path, e.g. `get_todos_todoId`. Two operations with the same `operationId` throw an error, so set `openapi.operationId` on one of them, e.g. for `/todos/:id` and `/todos/id`.
 
 Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, `responseDescription`, and `extensions`, or to exclude a route with `includeInDocument: false`. Then, call `getOpenAPIDocument()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.

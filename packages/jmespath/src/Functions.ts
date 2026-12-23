@@ -44,9 +44,9 @@ import { arityCheck, typeCheck, typeCheckSortKeys } from './utils.js';
  *   }
  * }
  *
- * const myFunctions = new MyFunctions();
+ * const customFunctions = new MyFunctions();
  *
- * search('myMethod(@)', {}, { customFunctions: new MyFunctions() });
+ * search('myMethod(@)', {}, { customFunctions });
  * ```
  */
 class Functions {

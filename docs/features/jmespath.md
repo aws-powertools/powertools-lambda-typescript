@@ -202,7 +202,7 @@ Here is an example of how to decompress messages compressed using the [Brotli co
 
 === "PowertoolsCustomFunction.ts"
 
-    ```ts hl_lines="3 9 25-26"
+    ```ts hl_lines="3 9 22 27-28"
     --8<--
      examples/snippets/jmespath/powertoolsCustomFunction.ts::8
      examples/snippets/jmespath/powertoolsCustomFunction.ts:10:

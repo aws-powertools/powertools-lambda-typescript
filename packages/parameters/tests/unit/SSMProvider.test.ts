@@ -407,6 +407,28 @@ describe('Class: SSMProvider', () => {
   });
 
   describe('Method: getParametersByName (against the SDK)', () => {
+    it.each([
+      { value: 'false', expected: false },
+      { value: '0', expected: 0 },
+      { value: 'null', expected: null },
+      { value: '""', expected: '' },
+    ])('caches the transformed value $value', async ({ value, expected }) => {
+      // Prepare
+      const client = mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({ Parameters: [{ Name: '/foo', Value: value }] });
+      const provider = new SSMProvider();
+      const parameters = { '/foo': { transform: 'json' as const } };
+
+      // Act
+      await provider.getParametersByName(parameters);
+      const result = await provider.getParametersByName(parameters);
+
+      // Assess
+      expect(result).toStrictEqual({ '/foo': expected });
+      expect(client.commandCalls(GetParametersCommand)).toHaveLength(1);
+    });
+
     it('joins the selector the API returns separately back to the requested name', async () => {
       // Prepare
       mockClient(SSMClient)

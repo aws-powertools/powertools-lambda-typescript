@@ -978,7 +978,8 @@ class SSMProvider extends BaseProvider {
    * bare name in `Name` and the selector in `Selector`, so the two are joined back together to match the
    * name the caller asked for.
    *
-   * When a transform is set it is applied before caching, to reduce the number of operations. A value that
+   * When a transform is set it is applied before caching, to reduce the number of operations. Every transformed
+   * value is cached, falsy ones such as `false` or `0` included. A value that
    * fails to transform is left out of the response and is not cached, otherwise a corrected parameter would
    * keep returning the failure until the entry expires: its name is returned among the errors when
    * `throwOnError` is disabled, otherwise the `TransformParameterError` is thrown.
@@ -1019,7 +1020,7 @@ class SSMProvider extends BaseProvider {
         value = parameterValue;
       }
 
-      if (value) {
+      if (value !== undefined) {
         const cacheKey = this.buildCacheKey(
           CacheKeyKind.GET,
           parameterName,

@@ -1025,6 +1025,7 @@ Event Handler generates the document as follows:
 * The response body schema becomes the content of the `200` response. Your own `responses` replace the default `200`, and a `200` without `content` still gets the response body schema.
 * Routes that validate the request body, headers, path, or query document a `422` response with the validation error, unless they document their own `422`.
 * Schemas with an ID, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`. Two different schemas with the same ID throw an error.
+* Give recursive schemas an ID, e.g. `.meta({ id: 'Category' })`, so they can refer to themselves as a component. Without one, a schema that refers to its own root throws an error, and Zod names the recursive part `__schema0` in every schema it converts, so two different recursive schemas conflict.
 * The default `operationId` comes from the method and path, e.g. `get_todos_todoId`. Two operations with the same `operationId` throw an error, so set `openapi.operationId` on one of them, e.g. for `/todos/:id` and `/todos/id`.
 
 Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, `responseDescription`, and `extensions`, or to exclude a route with `includeInDocument: false`. Then, call `getOpenAPIDocument()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.

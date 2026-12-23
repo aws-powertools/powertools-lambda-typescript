@@ -28,6 +28,7 @@ import {
 } from './constants.js';
 import {
   OpenAPIComponentConflictError,
+  OpenAPILocalReferenceError,
   OpenAPIOperationIdConflictError,
 } from './errors.js';
 
@@ -45,28 +46,44 @@ const isStandardSchema = (
  * Points local `$defs` and `definitions` references to the document components.
  *
  * @param value - The part of a JSON Schema to rewrite
+ * @param route - The route the schema belongs to, as `METHOD /path`
  * @internal
  */
-const rewriteRefs = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(rewriteRefs);
-  if (isRecord(value)) return rewriteSchemaRefs(value);
+const rewriteRefs = (value: unknown, route: string): unknown => {
+  if (Array.isArray(value))
+    return value.map((item) => rewriteRefs(item, route));
+  if (isRecord(value)) return rewriteSchemaRefs(value, route);
   return value;
 };
 
 /**
  * Points the references of a JSON Schema object to the document components.
  *
+ * Any other local reference, such as `#` for the root of the schema, would point to a part of the document instead,
+ * so it throws. References to the document components are kept.
+ *
  * @param schema - The JSON Schema to rewrite
+ * @param route - The route the schema belongs to, as `METHOD /path`
  * @internal
  */
-const rewriteSchemaRefs = (schema: JSONSchema): JSONSchema =>
+const rewriteSchemaRefs = (schema: JSONSchema, route: string): JSONSchema =>
   Object.fromEntries(
-    Object.entries(schema).map(([key, value]) => [
-      key,
-      key === '$ref' && typeof value === 'string'
-        ? value.replace(LOCAL_DEFINITIONS_REF_REGEX, COMPONENTS_REF_PREFIX)
-        : rewriteRefs(value),
-    ])
+    Object.entries(schema).map(([key, value]) => {
+      if (key !== '$ref' || typeof value !== 'string') {
+        return [key, rewriteRefs(value, route)];
+      }
+      if (
+        value.startsWith('#') &&
+        !LOCAL_DEFINITIONS_REF_REGEX.test(value) &&
+        !value.startsWith(COMPONENTS_REF_PREFIX)
+      ) {
+        throw new OpenAPILocalReferenceError(value, route);
+      }
+      return [
+        key,
+        value.replace(LOCAL_DEFINITIONS_REF_REGEX, COMPONENTS_REF_PREFIX),
+      ];
+    })
   );
 
 /**
@@ -427,11 +444,11 @@ class OpenAPIDocumentBuilder {
     for (const nested of [definitions, $defs]) {
       if (!isRecord(nested)) continue;
       for (const [name, definition] of Object.entries(nested)) {
-        this.#addComponent(name, rewriteRefs(definition));
+        this.#addComponent(name, rewriteRefs(definition, this.#currentRoute));
       }
     }
 
-    return rewriteSchemaRefs(rest);
+    return rewriteSchemaRefs(rest, this.#currentRoute);
   }
 
   /**

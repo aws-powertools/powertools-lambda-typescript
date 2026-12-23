@@ -134,4 +134,85 @@ describe('ColdStart metric', () => {
     // Assess
     expect(console.log).toHaveBeenCalledTimes(1);
   });
+
+  it('trims the function name set in the constructor', () => {
+    // Prepare
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+      functionName: '  my-function  ',
+    });
+
+    // Act
+    metrics.captureColdStartMetric();
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ function_name: 'my-function' })
+    );
+  });
+
+  it('trims the function name passed to captureColdStartMetric', () => {
+    // Prepare
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    metrics.captureColdStartMetric('  my-function  ');
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ function_name: 'my-function' })
+    );
+  });
+
+  it('falls back to the environment variable when the constructor function name is blank', () => {
+    // Prepare
+    process.env.POWERTOOLS_METRICS_FUNCTION_NAME = 'env-function';
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+      functionName: '   ',
+    });
+
+    // Act
+    metrics.captureColdStartMetric('context-function');
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ function_name: 'env-function' })
+    );
+  });
+
+  it('falls back to the function name passed to captureColdStartMetric when nothing else is set', () => {
+    // Prepare
+    process.env.POWERTOOLS_METRICS_FUNCTION_NAME = '   ';
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+      functionName: '   ',
+    });
+
+    // Act
+    metrics.captureColdStartMetric('context-function');
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ function_name: 'context-function' })
+    );
+  });
+
+  it('uses the function name set with the deprecated setter', () => {
+    // Prepare
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    metrics.setFunctionName('setter-function');
+    metrics.captureColdStartMetric('context-function');
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ function_name: 'setter-function' })
+    );
+  });
 });

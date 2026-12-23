@@ -1,11 +1,9 @@
-import { isIntegerNumber } from '@aws-lambda-powertools/commons/typeutils';
 import { InvocationScoped } from '@aws-lambda-powertools/commons/utils/invocation-scoped';
 import { MetricResolution as MetricResolutions } from './constants.js';
 import type {
   MetricResolution,
   MetricUnit,
   StoredMetric,
-  StoredMetrics,
 } from './types/index.js';
 
 /**
@@ -15,28 +13,33 @@ import type {
  * choosing between AsyncLocalStorage (when in async context) and a fallback
  * object (when outside async context). The decision is made at runtime on
  * every method call to support Lambda's transition to async contexts.
+ *
+ * Metrics are kept in a `Map` so that names that match a property inherited
+ * from `Object.prototype`, like `constructor` or `toString`, are stored and
+ * emitted like any other name.
  */
 class MetricsStore {
-  readonly #storedMetrics = new InvocationScoped<StoredMetrics>(
+  readonly #storedMetrics = new InvocationScoped<Map<string, StoredMetric>>(
     'powertools.metrics.storedMetrics',
-    { fresh: () => ({}) }
+    { fresh: () => new Map() }
   );
   readonly #timestamp = new InvocationScoped<number | undefined>(
     'powertools.metrics.timestamp',
     { initial: undefined }
   );
 
-  #getStorage(): StoredMetrics {
+  #getStorage(): Map<string, StoredMetric> {
     return this.#storedMetrics.get();
   }
 
   public getMetric(name: string): StoredMetric | undefined {
-    return this.#getStorage()[name];
+    return this.#getStorage().get(name);
   }
 
   /**
    * Adds a metric value to storage. If a metric with the same name already exists,
-   * the value is appended to an array. Validates that the unit matches any existing metric.
+   * the value is appended to an array. Validates that the unit and the resolution match
+   * any existing metric.
    *
    * @example
    * ```typescript
@@ -50,9 +53,9 @@ class MetricsStore {
    * @param name - The metric name
    * @param unit - The metric unit (must match existing metric if present)
    * @param value - The metric value to add
-   * @param resolution - The metric resolution (defaults to Standard)
+   * @param resolution - The metric resolution (defaults to Standard, must match existing metric if present)
    * @returns The stored metric with updated values
-   * @throws Error if unit doesn't match existing metric
+   * @throws Error if the unit or the resolution don't match the existing metric
    */
   public setMetric(
     name: string,
@@ -61,7 +64,7 @@ class MetricsStore {
     resolution: MetricResolution = MetricResolutions.Standard
   ): StoredMetric {
     const storage = this.#getStorage();
-    const existingMetric = storage[name];
+    const existingMetric = storage.get(name);
 
     if (existingMetric === undefined) {
       const newMetric: StoredMetric = {
@@ -70,7 +73,7 @@ class MetricsStore {
         value,
         resolution,
       };
-      storage[name] = newMetric;
+      storage.set(name, newMetric);
       return { ...newMetric };
     }
 
@@ -78,6 +81,13 @@ class MetricsStore {
       const currentUnit = existingMetric.unit;
       throw new Error(
         `Metric "${name}" has already been added with unit "${currentUnit}", but we received unit "${unit}". Did you mean to use metric unit "${currentUnit}"?`
+      );
+    }
+
+    if (existingMetric.resolution !== resolution) {
+      const currentResolution = existingMetric.resolution;
+      throw new Error(
+        `Metric "${name}" has already been added with resolution "${currentResolution}", but we received resolution "${resolution}". Did you mean to use metric resolution "${currentResolution}"?`
       );
     }
 
@@ -89,45 +99,57 @@ class MetricsStore {
   }
 
   public getMetricNames(): string[] {
-    return Object.keys(this.#getStorage());
+    return [...this.#getStorage().keys()];
   }
 
   public getAllMetrics(): StoredMetric[] {
-    return Object.values(this.#getStorage());
+    return [...this.#getStorage().values()];
   }
 
+  /**
+   * Discards the stored metrics and the timestamp set for the invocation.
+   */
   public clearMetrics(): void {
-    this.#storedMetrics.reset();
+    this.clearMetricsPreservingTimestamp();
     this.#timestamp.set(undefined);
   }
 
+  /**
+   * Discards the stored metrics, keeping the timestamp set for the invocation.
+   *
+   * This is what the automatic flush uses, so that the metrics added later in the same
+   * invocation are emitted with the timestamp that invocation asked for.
+   */
+  public clearMetricsPreservingTimestamp(): void {
+    this.#storedMetrics.reset();
+  }
+
   public hasMetrics(): boolean {
-    return this.getMetricNames().length > 0;
+    return this.getMetricsCount() > 0;
   }
 
   public getMetricsCount(): number {
-    return this.getMetricNames().length;
+    return this.#getStorage().size;
   }
 
   public getTimestamp(): number | undefined {
     return this.#timestamp.get();
   }
 
+  /**
+   * Stores the timestamp to emit with the metrics of the invocation.
+   *
+   * The caller is expected to have validated the timestamp, see
+   * {@link https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html | Amazon CloudWatch Embedded Metric Format Specification}.
+   *
+   * @param timestamp - The timestamp to store, either a `Date` object or an epoch time in milliseconds
+   */
   public setTimestamp(timestamp: number | Date): number {
-    const timestampMs = this.#convertTimestampToEmfFormat(timestamp);
+    const timestampMs =
+      timestamp instanceof Date ? timestamp.getTime() : timestamp;
 
     this.#timestamp.set(timestampMs);
     return timestampMs;
-  }
-
-  #convertTimestampToEmfFormat(timestamp: number | Date): number {
-    if (isIntegerNumber(timestamp)) {
-      return timestamp;
-    }
-    if (timestamp instanceof Date) {
-      return timestamp.getTime();
-    }
-    return 0;
   }
 }
 

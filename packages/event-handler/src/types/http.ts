@@ -17,6 +17,7 @@ import type { HttpStatusCodes, HttpVerbs } from '../http/constants.js';
 import type { Route } from '../http/Route.js';
 import type { IStore } from '../store/Store.js';
 import type { ResolveOptions } from './common.js';
+import type { OpenAPIDocumentFn, OpenAPIRouteOptions } from './openapi.js';
 
 type ResponseType = 'ApiGatewayV1' | 'ApiGatewayV2' | 'ALB';
 
@@ -143,6 +144,47 @@ type ResponseTypeMap = {
 };
 
 type Headers = Record<string, string | number | boolean>;
+
+/**
+ * Options for how the Lambda Web Function server shuts down on `SIGTERM`.
+ */
+type WebFunctionShutdownOptions = {
+  /**
+   * How long to wait for in-flight requests to finish before running
+   * `onShutdown`, in milliseconds. Lambda kills the process about one second
+   * after `SIGTERM`, so this and `onShutdown` together must stay under that.
+   *
+   * @default 500
+   */
+  timeoutMs?: number;
+  /**
+   * Runs once in-flight requests have finished or `timeoutMs` has elapsed, for
+   * example to flush buffered metrics or close database connections.
+   */
+  onShutdown?: () => Promise<void> | void;
+};
+
+/**
+ * Options for the Lambda Web Function server started by `serve()`.
+ */
+type WebFunctionServeOptions = {
+  /**
+   * The request timeout of the Web Function revision, in seconds. Used to
+   * compute `context.getRemainingTimeInMillis()`.
+   *
+   * @default 60
+   */
+  timeoutSeconds?: number;
+  /**
+   * Reference to `this` instance of the class that registered the routes,
+   * used to bind route decorators to your class instance.
+   */
+  scope?: unknown;
+  /**
+   * How to shut down on `SIGTERM`, or `false` to not handle `SIGTERM`.
+   */
+  shutdown?: WebFunctionShutdownOptions | false;
+};
 
 /**
  * Request validation type parameters
@@ -295,6 +337,13 @@ type HttpRouterOptions = {
    * The base prefix to be used for all routes registered using this Router.
    */
   prefix?: Path;
+  /**
+   * The function that builds the OpenAPI document returned by `getOpenAPIDocument()`.
+   *
+   * Pass `buildOpenAPIDocument` from `@aws-lambda-powertools/event-handler/http/openapi` to generate the
+   * document. It's a separate import, so functions that don't generate a document don't bundle it.
+   */
+  openAPIDocumentFn?: OpenAPIDocumentFn;
 };
 
 interface CompiledRoute {
@@ -318,10 +367,7 @@ type ExtendedAPIGatewayProxyResult<TBody = ExtendedAPIGatewayProxyResultBody> =
   };
 
 type HandlerResponse =
-  | Response
-  | JSONValue
-  | ExtendedAPIGatewayProxyResult
-  | BinaryResult;
+  Response | JSONValue | ExtendedAPIGatewayProxyResult | BinaryResult;
 
 type RouteHandler<TEnv extends Env = Env, TReturn = HandlerResponse> = (
   reqCtx: RequestContext<TEnv>
@@ -359,6 +405,10 @@ type HttpRouteOptions = {
   path: Path;
   middleware?: Middleware[];
   validation?: ValidationConfig;
+  /**
+   * OpenAPI metadata used to describe the route in the generated OpenAPI document.
+   */
+  openapi?: OpenAPIRouteOptions;
 };
 
 // biome-ignore lint/suspicious/noConfusingVoidType: To ensure next function is awaited
@@ -550,9 +600,7 @@ type WebResponseToProxyResultOptions = {
 };
 
 type RouterResponse =
-  | APIGatewayProxyResult
-  | APIGatewayProxyStructuredResultV2
-  | ALBResult;
+  APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult;
 
 /**
  * Configuration for request validation.
@@ -685,7 +733,34 @@ type MiddlewareOrHandler<
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>;
 
 /**
- * Union type for route handler or validation options
+ * Configures a route registered with validation and, optionally, OpenAPI metadata.
+ */
+type ValidatedRouteOptions<V extends ValidationConfig> = {
+  validation: V;
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Configures a route registered with OpenAPI metadata and without validation.
+ */
+type DescribedRouteOptions = {
+  validation?: never;
+  openapi: OpenAPIRouteOptions;
+};
+
+/**
+ * Configures a route registered through any overload of the HTTP method helpers.
+ */
+type MethodRouteOptions<
+  TReq extends ReqSchema = ReqSchema,
+  TResBody extends HandlerResponse = HandlerResponse,
+> = {
+  validation?: ValidationConfig<TReq, TResBody>;
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Union type for route handler or route options
  */
 type HandlerOrOptions<
   TEnv extends Env = Env,
@@ -695,7 +770,7 @@ type HandlerOrOptions<
 > =
   | RouteHandler<TEnv>
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>
-  | { validation: ValidationConfig<TReq, TResBody> };
+  | MethodRouteOptions<TReq, TResBody>;
 
 export type {
   BinaryResult,
@@ -703,6 +778,7 @@ export type {
   CompiledRoute,
   CompressionOptions,
   CorsOptions,
+  DescribedRouteOptions,
   DynamicRoute,
   Env,
   ErrorConstructor,
@@ -726,6 +802,7 @@ export type {
   InferResSchema,
   IntersectAll,
   MergeEnv,
+  MethodRouteOptions,
   Middleware,
   MiddlewareOrHandler,
   NextFunction,
@@ -752,9 +829,12 @@ export type {
   V1Headers,
   ValidatedRequest,
   ValidatedResponse,
+  ValidatedRouteOptions,
   ValidationConfig,
   ValidationErrorDetail,
   ValidationResult,
+  WebFunctionServeOptions,
+  WebFunctionShutdownOptions,
   WebRequestEvent,
   WebResponseToProxyResultOptions,
 };

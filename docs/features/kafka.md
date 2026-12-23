@@ -151,6 +151,11 @@ The Kafka consumer utility transforms raw Kafka events into an intuitive format 
     --8<-- "examples/snippets/kafka/gettingStartedJson.ts"
     ```
 
+???+ note "Avro union fields"
+    A field declared as a union, like `{"name": "email", "type": ["null", "string"]}`, is decoded to the value of the branch it was encoded with, so `record.value.email` is a string or `null`. This matches the Avro schema itself and [Powertools for AWS Lambda (Python)](https://docs.powertools.aws.dev/lambda/python/latest/utilities/kafka/).
+
+    Earlier versions returned the wrapper that `avro-js` builds around a union value - `{ string: 'bob@example.com' }` - so remove the extra `.string`, `.int`, or named-type access when you upgrade.
+
 ### Deserializing key and value
 
 The `kafkaConsumer` function can deserialize both key and value independently based on your schema configuration. This flexibility allows you to work with different data formats in the same message.
@@ -307,6 +312,8 @@ Handle errors gracefully when processing Kafka messages to ensure your applicati
 !!! tip
     Fields like `value`, `key`, and `headers` are decoded lazily, meaning they are only deserialized when accessed. This allows you to handle deserialization errors at the point of access rather than when the record is first processed.
 
+    The result of the first successful read is kept on the record, so reading a field again returns the same object and any change you make to it stays visible. A read that throws is not kept: the next read runs the deserialization again and throws again.
+
 === "Basic Error Handling"
 
     ```typescript hl_lines="29 36 45"
@@ -325,12 +332,15 @@ Handle errors gracefully when processing Kafka messages to ensure your applicati
 
 #### Error types
 
-| Exception                            | Description                                   | Common Causes                                                               |
-| ------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------- |
-| `KafkaConsumerError`.                | Base class for all Kafka consumer errors      | General unhandled errors                                                    |
-| `KafkaConsumerDeserializationError`  | Thrown when message deserialization fails     | Corrupted message data, schema mismatch, or wrong schema type configuration |
-| `KafkaConsumerMissingSchemaError`    | Thrown when a required schema is not provided | Missing schema for AVRO or PROTOBUF formats (required parameter)            |
-| `KafkaConsumerOutputSerializerError` | Thrown when additional schema parsing fails   | Parsing failures in Standard Schema models                                  |
+| Exception                                         | Description                                                                    | Common Causes                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `KafkaConsumerError`                              | Base class for all Kafka consumer errors                                       | General unhandled errors                                                    |
+| `KafkaConsumerDeserializationError`               | Thrown when message deserialization fails                                      | Corrupted message data, schema mismatch, or wrong schema type configuration |
+| `KafkaConsumerDeserializationFormatMismatchError` | Thrown when the record's data format does not match the configured schema type | A record delivered as `AVRO` while the schema config asks for `json`        |
+| `KafkaConsumerMissingSchemaError`                 | Thrown when a required schema is not provided                                  | Missing schema for AVRO or PROTOBUF formats (required parameter)            |
+| `KafkaConsumerParserError`                        | Thrown when additional schema parsing fails                                    | Parsing failures in Standard Schema models                                  |
+
+`KafkaConsumerDeserializationFormatMismatchError` extends `KafkaConsumerDeserializationError`, so a `catch` block that already handles deserialization failures also handles a data format mismatch.
 
 ### Integrating with Idempotency
 

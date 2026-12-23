@@ -1,7 +1,7 @@
 import type { GenericLogger } from '@aws-lambda-powertools/commons/types';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { EventType, SchemaVendor } from './constants.js';
-import { ParsingError } from './errors.js';
+import { ParsingError, toError } from './errors.js';
 import type {
   BatchProcessorConfig,
   EventSourceDataClassTypes,
@@ -16,12 +16,26 @@ const extendedSchemaCache = new WeakMap<
 >();
 
 /**
+ * Marks a schema as optional, so that the extended record schema accepts a missing value.
+ *
+ * The value is a Zod schema: the vendor is checked before extending, and every transformer
+ * above returns a Zod schema, so the cast only restates what the runtime check established.
+ *
+ * @param schema - The schema to make optional
+ */
+const optionalSchema = (schema: unknown): unknown =>
+  (schema as { optional: () => unknown }).optional();
+
+/**
  * Extend the schema according to the event type passed.
  *
  * If `useTransformers` is true, extend using opinionated transformers.
  * Otherwise, extend without any transformers.
  *
  * The vendor is already checked at runtime to ensure Zod is being used when required using `StandardSchemaV1['~standard'].vendor`.
+ *
+ * For DynamoDB streams, both images stay optional: an `INSERT` record carries only a `NewImage`
+ * and a `REMOVE` record only an `OldImage`.
  *
  * @param options - The options for creating the extended schema
  * @param options.eventType - The type of event to process (SQS, Kinesis, DynamoDB)
@@ -83,10 +97,11 @@ const createExtendedSchema = async (options: {
   const { DynamoDBStreamRecord, DynamoDBStreamChangeRecordBase } = await import(
     '@aws-lambda-powertools/parser/schemas/dynamodb'
   );
+  const image = optionalSchema(schema);
   return DynamoDBStreamRecord.extend({
     dynamodb: DynamoDBStreamChangeRecordBase.extend({
-      OldImage: schema,
-      NewImage: schema,
+      OldImage: image,
+      NewImage: image,
     }),
   });
 };
@@ -125,8 +140,52 @@ const getExtendedSchema = (options: {
 };
 
 /**
+ * Gets the key a Standard Schema issue path segment points at, as a string.
+ *
+ * A segment is either the key itself or an object wrapping it, and a key can be a symbol,
+ * which only `String` turns into text without throwing.
+ *
+ * @param segment - A segment of the path of a Standard Schema issue
+ */
+const pathSegmentKey = (
+  segment: PropertyKey | StandardSchemaV1.PathSegment
+): string => String(typeof segment === 'object' ? segment.key : segment);
+
+/**
+ * Validates the record against the schema, returning the parsed record or the error
+ * explaining why it could not be parsed.
+ *
+ * The parser reports a schema's own validation issues as a failed result, but throws when
+ * the schema itself could not run: a `transform` that throws, or a schema that validates
+ * asynchronously. Both outcomes are failures for a record, so they're normalized here.
+ *
+ * @param record - The record to be parsed
+ * @param schema - The schema to parse with
+ */
+const validateRecord = async (
+  record: EventSourceDataClassTypes,
+  schema: StandardSchemaV1
+): Promise<
+  | { data: EventSourceDataClassTypes; error?: undefined }
+  | { data?: undefined; error: Error }
+> => {
+  const { parse } = await import('@aws-lambda-powertools/parser');
+  try {
+    const result = parse(record, undefined, schema, true);
+    return result.success
+      ? { data: result.data as EventSourceDataClassTypes }
+      : { error: result.error };
+  } catch (error) {
+    return { error: toError(error) };
+  }
+};
+
+/**
  * Parse the record with the passed schema and
  * return the result or throw the error depending on parsing success
+ *
+ * A failure is logged at debug level and reported as a {@link ParsingError | `ParsingError`},
+ * so that the record ends up in `batchItemFailures` without ever reaching the record handler.
  *
  * @param record - The record to be parsed
  * @param schema - The modified schema to parse with
@@ -137,17 +196,21 @@ const parseWithErrorHandling = async (
   schema: StandardSchemaV1,
   logger: Pick<GenericLogger, 'debug' | 'warn' | 'error'>
 ) => {
-  const { parse } = await import('@aws-lambda-powertools/parser');
-  const result = parse(record, undefined, schema, true);
-  if (result.success) {
-    return result.data as EventSourceDataClassTypes;
+  const outcome = await validateRecord(record, schema);
+  if (outcome.error === undefined) {
+    return outcome.data;
   }
-  const issues = result.error.cause as ReadonlyArray<StandardSchemaV1.Issue>;
-  const errorMessage = issues
-    .map((issue) => `${issue.path?.join('.')}: ${issue.message}`)
-    .join('; ');
+  const { cause } = outcome.error;
+  const errorMessage = Array.isArray(cause)
+    ? (cause as ReadonlyArray<StandardSchemaV1.Issue>)
+        .map(
+          (issue) =>
+            `${issue.path?.map(pathSegmentKey).join('.')}: ${issue.message}`
+        )
+        .join('; ')
+    : outcome.error.message;
   logger.debug(`Failed to parse record: ${errorMessage}`);
-  throw new ParsingError(errorMessage);
+  throw new ParsingError(errorMessage, { cause: outcome.error });
 };
 
 /**

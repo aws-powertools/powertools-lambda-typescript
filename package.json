@@ -53,13 +53,13 @@
   "homepage": "https://github.com/aws-powertools/powertools-lambda-typescript#readme",
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@types/aws-lambda": "^8.10.165",
+    "@types/aws-lambda": "^8.10.166",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
-    "markdownlint-cli2": "^0.24.2",
+    "markdownlint-cli2": "^0.25.0",
     "middy5": "npm:@middy/core@^5.5.1",
     "middy6": "npm:@middy/core@^6.4.5",
     "middy7": "npm:@middy/core@^7.0.2",
@@ -74,7 +74,8 @@
     "*.md": "markdownlint-cli2 --fix"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "npm": ">=11.0.0"
   },
   "allowScripts": {
     "esbuild": true,

@@ -3,6 +3,7 @@ import {
   AWS_EXECUTION_ENV_VAR,
   AWS_LAMBDA_INITIALIZATION_TYPE_ENV_VAR,
   AWS_LAMBDA_MAX_CONCURRENCY,
+  INVOKE_STORE_OPT_IN_KEY,
   POWERTOOLS_DEV_ENV_VAR,
   POWERTOOLS_MAX_DECOMPRESSED_SIZE_ENV_VAR,
   POWERTOOLS_SERVICE_NAME_ENV_VAR,
@@ -82,6 +83,7 @@ const getStringFromEnv = ({
  * ```
  *
  * By default, the value is trimmed before being converted to a number and always required.
+ * An empty or whitespace-only value is treated as unset: the default value is returned if one is provided, otherwise an error is thrown.
  *
  * You can also provide a default value, which will be returned if the environment variable is not set instead of throwing an error.
  *
@@ -112,6 +114,13 @@ const getNumberFromEnv = ({
       : String(defaultValue),
     errorMessage,
   });
+
+  if (value === '') {
+    if (!isNullOrUndefined(defaultValue)) {
+      return defaultValue;
+    }
+    throw new Error(errorMessage || `Environment variable ${key} is required`);
+  }
 
   const parsedValue = Number(value);
 
@@ -244,7 +253,7 @@ const isDevMode = (): boolean => {
  * Check if the code is running inside an actual AWS Lambda execution environment.
  *
  * This is determined by the `AWS_LAMBDA_INITIALIZATION_TYPE` environment variable,
- * which is set by the Lambda runtime to either `on-demand` or `provisioned-concurrency`.
+ * which the Lambda runtime sets to `on-demand`, `provisioned-concurrency`, or `native-http` on Lambda Web Functions.
  *
  * When the variable is not set, or when running in development mode - see {@link isDevMode | `isDevMode()`} -
  * the function returns `false`, e.g. during local development or in tests.
@@ -324,6 +333,9 @@ const getMaxDecompressedSize = (): number => {
  * Checks the async context first and if that returns undefined, falls back to the environment variable
  *
  * The method parses the value and returns an object with the key-value pairs.
+ *
+ * Fields are separated by `;` and may carry surrounding whitespace, and each field
+ * is split on its first `=` so that values containing `=` are kept whole.
  */
 const getXrayTraceDataFromEnv = (): Record<string, string> | undefined => {
   const xRayTraceEnv =
@@ -340,15 +352,14 @@ const getXrayTraceDataFromEnv = (): Record<string, string> | undefined => {
       Root: xRayTraceEnv,
     };
   }
-  const xRayTraceData: Record<string, string> = {};
 
-  for (const field of xRayTraceEnv.split(';')) {
-    const [key, value] = field.split('=');
+  return Object.fromEntries(
+    xRayTraceEnv.split(';').map((field) => {
+      const [key, ...value] = field.split('=');
 
-    xRayTraceData[key] = value;
-  }
-
-  return xRayTraceData;
+      return [key.trim(), value.join('=').trim()];
+    })
+  );
 };
 
 /**
@@ -365,11 +376,35 @@ const isRequestXRaySampled = (): boolean => {
 };
 
 /**
+ * The global object, viewed as a record keyed by symbols.
+ *
+ * Safe because it's only used to read and write the boolean stored under
+ * {@link INVOKE_STORE_OPT_IN_KEY}, which no other code owns.
+ */
+const invokeStoreOptIn = globalThis as Record<symbol, unknown>;
+
+/**
+ * Opt the current process into keeping invocation-scoped state in the Lambda
+ * `InvokeStore`.
+ *
+ * For runtimes that isolate concurrent requests in the store but can't be
+ * detected from the environment, such as a Lambda Web Function server running
+ * locally. Call it only after an isolating store exists
+ * (`InvokeStore.getInstanceAsync(true)`), otherwise invocation-scoped reads and
+ * writes throw.
+ *
+ * @internal
+ */
+const enableInvokeStore = (): void => {
+  invokeStoreOptIn[INVOKE_STORE_OPT_IN_KEY] = true;
+};
+
+/**
  * Determine whether invocations may run concurrently in the same execution
  * environment, and state that must not leak between them should be held in the
  * Lambda `InvokeStore` rather than on an instance.
  *
- * Concurrency is detected when either:
+ * Concurrency is detected when any of these holds:
  * - the `AWS_LAMBDA_MAX_CONCURRENCY` environment variable is set (Lambda Managed
  *   Instances), which the runtime also uses to decide whether to back the
  *   `InvokeStore` with an `AsyncLocalStorage`
@@ -377,6 +412,7 @@ const isRequestXRaySampled = (): boolean => {
  *   ending in `-lambda-web`. The Web Functions runtime always backs the
  *   `InvokeStore` with an `AsyncLocalStorage` and runs every HTTP request in its
  *   own context, but doesn't set `AWS_LAMBDA_MAX_CONCURRENCY`
+ * - {@link enableInvokeStore | `enableInvokeStore()`} was called
  */
 const shouldUseInvokeStore = (): boolean => {
   const maxConcurrency = getStringFromEnv({
@@ -386,10 +422,15 @@ const shouldUseInvokeStore = (): boolean => {
   if (maxConcurrency !== '') {
     return true;
   }
-  return getStringFromEnv({
-    key: AWS_EXECUTION_ENV_VAR,
-    defaultValue: '',
-  }).endsWith(WEB_FUNCTION_EXECUTION_ENV_SUFFIX);
+  if (
+    getStringFromEnv({
+      key: AWS_EXECUTION_ENV_VAR,
+      defaultValue: '',
+    }).endsWith(WEB_FUNCTION_EXECUTION_ENV_SUFFIX)
+  ) {
+    return true;
+  }
+  return invokeStoreOptIn[INVOKE_STORE_OPT_IN_KEY] === true;
 };
 
 /**
@@ -408,6 +449,7 @@ const getXRayTraceIdFromEnv = (): string | undefined => {
 };
 
 export {
+  enableInvokeStore,
   getBooleanFromEnv,
   getMaxDecompressedSize,
   getNumberFromEnv,

@@ -188,6 +188,34 @@ class RequestEntityTooLargeError extends HttpError {
   }
 }
 
+class ConflictError extends HttpError {
+  readonly statusCode = HttpStatusCodes.CONFLICT;
+  readonly errorType = 'ConflictError';
+
+  constructor(
+    message?: string,
+    options?: ErrorOptions,
+    details?: Record<string, unknown>
+  ) {
+    super(message, options, details);
+    this.name = 'ConflictError';
+  }
+}
+
+class UnprocessableContentError extends HttpError {
+  readonly statusCode = HttpStatusCodes.UNPROCESSABLE_ENTITY;
+  readonly errorType = 'UnprocessableContentError';
+
+  constructor(
+    message?: string,
+    options?: ErrorOptions,
+    details?: Record<string, unknown>
+  ) {
+    super(message, options, details);
+    this.name = 'UnprocessableContentError';
+  }
+}
+
 class InternalServerError extends HttpError {
   readonly statusCode = HttpStatusCodes.INTERNAL_SERVER_ERROR;
   readonly errorType = 'InternalServerError';
@@ -262,16 +290,78 @@ class InvalidHttpMethodError extends Error {
   }
 }
 
+/**
+ * Signals that a route was registered with a string path that doesn't start with `/`.
+ *
+ * Request paths always start with `/`, so such a route could never match a request.
+ */
+class InvalidRoutePathError extends Error {
+  constructor(public readonly path: string) {
+    super(`Route path "${path}" must start with "/"`);
+    this.name = 'InvalidRoutePathError';
+  }
+}
+
+/**
+ * Signals that {@link Router.getOpenAPIDocument | `getOpenAPIDocument()`} was called on a router created
+ * without an `openAPIDocumentFn`.
+ */
+class OpenAPIDocumentFnNotSetError extends Error {
+  constructor() {
+    super(
+      "Pass 'buildOpenAPIDocument' from '@aws-lambda-powertools/event-handler/http/openapi' as the 'openAPIDocumentFn' option of the Router to generate the OpenAPI document"
+    );
+    this.name = 'OpenAPIDocumentFnNotSetError';
+  }
+}
+
+/**
+ * Signals that two different schemas use the same component name in the OpenAPI document.
+ */
+class OpenAPIComponentConflictError extends Error {
+  constructor(
+    public readonly component: string,
+    public readonly firstRoute: string,
+    public readonly secondRoute: string
+  ) {
+    super(
+      `Two different schemas use the OpenAPI component name '${component}', in routes ${firstRoute} and ${secondRoute}`
+    );
+    this.name = 'OpenAPIComponentConflictError';
+  }
+}
+
+/**
+ * Signals that two operations have the same `operationId` in the OpenAPI document.
+ */
+class OpenAPIOperationIdConflictError extends Error {
+  constructor(
+    public readonly operationId: string,
+    public readonly firstRoute: string,
+    public readonly secondRoute: string
+  ) {
+    super(
+      `Two operations use the OpenAPI operationId '${operationId}', in routes ${firstRoute} and ${secondRoute}. Set a unique 'openapi.operationId' on one of them`
+    );
+    this.name = 'OpenAPIOperationIdConflictError';
+  }
+}
+
 export {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   HttpError,
   InternalServerError,
   InvalidEventError,
   InvalidHttpMethodError,
+  InvalidRoutePathError,
   MethodNotAllowedError,
   NotFoundError,
   normalizeIssuePath,
+  OpenAPIComponentConflictError,
+  OpenAPIDocumentFnNotSetError,
+  OpenAPIOperationIdConflictError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,
@@ -280,4 +370,5 @@ export {
   RouteMatchingError,
   ServiceUnavailableError,
   UnauthorizedError,
+  UnprocessableContentError,
 };

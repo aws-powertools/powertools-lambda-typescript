@@ -32,6 +32,9 @@ By default, the signer reads the AWS credentials and region from the [environmen
 !!! note "The `service` is required"
     The service name (for example `execute-api`, `lambda`, or `appsync`) cannot be reliably determined from the request URL, since custom domains and Amazon CloudFront hide the underlying service. You must always provide it.
 
+!!! note "Spaces in the query string"
+    As the SigV4 specification requires, a literal `+` in the query string is signed as `%2B` and not as a space. Encode spaces in the URL as `%20`.
+
 ## Sending signed requests
 
 If all you want is to sign and immediately send the request, use `createSignedFetcher`. It consumes a signer instance and returns a function with the same signature as the global `fetch`, signing each request before sending it.
@@ -56,9 +59,11 @@ Signing and sending are deliberately kept separate, so you can use the signed re
 
 ### Signing S3 requests
 
-Set `service: 's3'` and use the bucket's region when signing S3 requests. S3 uses different canonical-path rules from other AWS services: percent escapes are not double-encoded, and repeated slashes and object-key dot segments are preserved during signing.
+Set `service: 's3'` and use the bucket's region when signing S3 requests. S3 uses different canonical-path rules from other AWS services: the path is signed as S3 receives it, so the percent escapes already in the URL are kept exactly as written — they are neither decoded nor double-encoded — and repeated slashes and object-key dot segments are preserved during signing.
 
 The signer preserves the request URL and follows S3's interpretation of its path. S3 treats a raw `+` as a space; use `%2B` in the URL to address an object key containing a literal `+`.
+
+Characters that a canonical URI cannot carry unescaped, such as `(`, `)`, and `*`, are percent-encoded before signing. Escape them in the URL as well, so the path you send matches the path that is signed.
 
 ### Signing for multiple regions with SigV4a
 

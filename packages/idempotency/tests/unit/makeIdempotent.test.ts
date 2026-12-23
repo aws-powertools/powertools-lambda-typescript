@@ -28,6 +28,7 @@ import {
   IdempotencyConfig,
   IdempotencyInconsistentStateError,
   IdempotencyItemAlreadyExistsError,
+  IdempotencyItemNotFoundError,
   IdempotencyRecordStatus,
   IdempotencyUnknownError,
   IdempotencyValidationError,
@@ -1247,6 +1248,107 @@ describe('Function: makeIdempotent', () => {
     expect(saveSuccessSpy).toHaveBeenCalledTimes(1);
     expect(saveSuccessSpy).toHaveBeenCalledWith('456', '123456', withIdentity);
   });
+
+  it('hashes the argument of the dataIndexArgument option when another argument looks like a Lambda context', async () => {
+    // Prepare
+    const persistenceStore = new PersistenceLayerTestClass();
+    const saveInProgressSpy = vi.spyOn(persistenceStore, 'saveInProgress');
+    const customer = { id: 'customer-1', getRemainingTimeInMillis: () => 123 };
+    const operation = makeIdempotent(
+      async (_metadata: { id: string }, _customer: typeof customer) => true,
+      { persistenceStore, dataIndexArgument: 1 }
+    );
+
+    // Act
+    await operation({ id: 'metadata-1' }, customer);
+
+    // Assess
+    expect(saveInProgressSpy).toHaveBeenCalledWith(
+      customer,
+      undefined,
+      withIdentity
+    );
+  });
+
+  it('does not register an argument that looks like a Lambda context when the dataIndexArgument option is set', async () => {
+    // Prepare
+    const persistenceStore = new PersistenceLayerTestClass();
+    const config = new IdempotencyConfig({});
+    const customer = { id: 'customer-1', getRemainingTimeInMillis: () => 123 };
+    const operation = makeIdempotent(
+      async (_metadata: { id: string }, _customer: typeof customer) => true,
+      { persistenceStore, config, dataIndexArgument: 1 }
+    );
+
+    // Act
+    await operation({ id: 'metadata-1' }, customer);
+
+    // Assess
+    expect(config.lambdaContext).toBeUndefined();
+  });
+
+  it('hashes the first argument when the second argument is null', async () => {
+    // Prepare
+    const persistenceStore = new PersistenceLayerTestClass();
+    const saveInProgressSpy = vi.spyOn(persistenceStore, 'saveInProgress');
+    const operation = makeIdempotent(
+      async (_order: { id: string }, _callback: null) => true,
+      { persistenceStore }
+    );
+
+    // Act
+    await operation({ id: 'order-1' }, null);
+
+    // Assess
+    expect(saveInProgressSpy).toHaveBeenCalledWith(
+      { id: 'order-1' },
+      undefined,
+      withIdentity
+    );
+  });
+
+  it('returns the function it was given when idempotency is disabled', () => {
+    // Prepare
+    process.env.POWERTOOLS_IDEMPOTENCY_DISABLED = 'true';
+
+    // Act
+    const operation = makeIdempotent(fnSuccessfull, mockIdempotencyOptions);
+
+    // Assess
+    expect(operation).toBe(fnSuccessfull);
+  });
+
+  it.each([
+    {
+      type: 'wrapper',
+    },
+    { type: 'middleware' },
+  ])(
+    'retries the acquisition when the existing record is deleted before it is read ($type)',
+    async ({ type }) => {
+      // Prepare
+      const persistenceStore = new PersistenceLayerTestClass();
+      persistenceStore._putRecord.mockRejectedValueOnce(
+        new IdempotencyItemAlreadyExistsError('Record already exists')
+      );
+      persistenceStore._getRecord.mockRejectedValueOnce(
+        new IdempotencyItemNotFoundError('Record not found')
+      );
+      const fn = vi.fn(async (_event: unknown, _context: Context) => true);
+      const handler =
+        type === 'wrapper'
+          ? makeIdempotent(fn, { persistenceStore })
+          : middy(fn).use(makeHandlerIdempotent({ persistenceStore }));
+
+      // Act
+      const result = await handler(event, context);
+
+      // Assess
+      expect(result).toBe(true);
+      expect(persistenceStore._putRecord).toHaveBeenCalledTimes(2);
+      expect(fn).toHaveBeenCalledOnce();
+    }
+  );
 
   it('skips idempotency if error is thrown in the middleware', async () => {
     // Use a dedicated persistence store because this test uses a different

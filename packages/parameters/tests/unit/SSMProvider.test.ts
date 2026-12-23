@@ -13,6 +13,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExpirableValue } from '../../src/base/ExpirableValue.js';
 import { CacheKeyKind } from '../../src/constants.js';
+import { SetParameterError } from '../../src/errors.js';
 import {
   GetParameterError,
   ParameterNotFoundError,
@@ -405,85 +406,231 @@ describe('Class: SSMProvider', () => {
     });
   });
 
-  describe('Method: getParametersByName (batch transform)', () => {
-    it.each([
-      { value: 'false', expected: false },
-      { value: '0', expected: 0 },
-      { value: 'null', expected: null },
-      { value: '""', expected: '' },
-    ])('caches the transformed value $value', async ({ value, expected }) => {
-      // Prepare
-      const client = mockClient(SSMClient)
-        .on(GetParametersCommand)
-        .resolves({ Parameters: [{ Name: '/foo', Value: value }] });
-      const provider = new SSMProvider();
-      const parameters = { '/foo': { transform: 'json' as const } };
-
-      // Act
-      await provider.getParametersByName(parameters);
-      const result = await provider.getParametersByName(parameters);
-
-      // Assess
-      expect(result).toStrictEqual({ '/foo': expected });
-      expect(client.commandCalls(GetParametersCommand)).toHaveLength(1);
-    });
-
-    it('lists the parameter in _errors when its value cannot be transformed and throwOnError is false', async () => {
+  describe('Method: getParametersByName (against the SDK)', () => {
+    it('joins the selector the API returns separately back to the requested name', async () => {
       // Prepare
       mockClient(SSMClient)
         .on(GetParametersCommand)
         .resolves({
           Parameters: [
-            { Name: '/config', Value: '{oops' },
-            { Name: '/other', Value: '{"a":1}' },
+            {
+              Name: '/configuration',
+              Selector: ':production',
+              Value: '{"enabled":true}',
+            },
           ],
+          InvalidParameters: [],
+        });
+      const provider = new SSMProvider();
+
+      // Act
+      const result = await provider.getParametersByName({
+        '/configuration:production': { transform: 'json' },
+      });
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/configuration:production': { enabled: true },
+      });
+    });
+
+    it('reports a parameter that fails to transform under _errors when throwOnError is false', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [
+            { Name: '/invalid', Value: '{' },
+            { Name: '/valid', Value: '{"valid":true}' },
+          ],
+          InvalidParameters: [],
         });
       const provider = new SSMProvider();
 
       // Act
       const result = await provider.getParametersByName(
         {
-          '/config': { transform: 'json' },
-          '/other': { transform: 'json' },
+          '/invalid': { transform: 'json' },
+          '/valid': { transform: 'json' },
         },
         { throwOnError: false }
       );
 
       // Assess
       expect(result).toStrictEqual({
-        '/other': { a: 1 },
-        _errors: ['/config'],
+        '/valid': { valid: true },
+        _errors: ['/invalid'],
       });
     });
 
-    it('does not cache a value that cannot be transformed', async () => {
+    it('does not cache a parameter that fails to transform when throwOnError is false', async () => {
       // Prepare
-      const client = mockClient(SSMClient)
+      const client = mockClient(SSMClient);
+      client
         .on(GetParametersCommand)
-        .resolves({ Parameters: [{ Name: '/config', Value: '{oops' }] });
+        .resolvesOnce({
+          Parameters: [{ Name: '/invalid', Value: '{' }],
+          InvalidParameters: [],
+        })
+        .resolvesOnce({
+          Parameters: [{ Name: '/invalid', Value: '{"fixed":true}' }],
+          InvalidParameters: [],
+        });
       const provider = new SSMProvider();
-      const parameters = { '/config': { transform: 'json' as const } };
+      const parameters: Record<string, SSMGetParametersByNameOptions> = {
+        '/invalid': { transform: 'json' },
+      };
 
       // Act
       await provider.getParametersByName(parameters, { throwOnError: false });
-      await provider.getParametersByName(parameters, { throwOnError: false });
+      const result = await provider.getParametersByName(parameters, {
+        throwOnError: false,
+      });
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/invalid': { fixed: true },
+        _errors: [],
+      });
+    });
+
+    it('throws a TransformParameterError when a parameter fails to transform and throwOnError is true', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [{ Name: '/invalid', Value: '{' }],
+          InvalidParameters: [],
+        });
+      const provider = new SSMProvider();
+
+      // Act & Assess
+      await expect(
+        provider.getParametersByName({ '/invalid': { transform: 'json' } })
+      ).rejects.toThrow(TransformParameterError);
+    });
+
+    it('reports a decrypted parameter that fails to transform under _errors when throwOnError is false', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParameterCommand)
+        .resolves({ Parameter: { Name: '/secret', Value: '{' } })
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [{ Name: '/plain', Value: '{"plain":true}' }],
+          InvalidParameters: [],
+        });
+      const provider = new SSMProvider();
+
+      // Act
+      const result = await provider.getParametersByName(
+        {
+          '/secret': { decrypt: true, transform: 'json' },
+          '/plain': { transform: 'json' },
+        },
+        { throwOnError: false }
+      );
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/plain': { plain: true },
+        _errors: ['/secret'],
+      });
+    });
+
+    it('throws a TransformParameterError when a decrypted parameter fails to transform and throwOnError is true', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParameterCommand)
+        .resolves({ Parameter: { Name: '/secret', Value: '{' } })
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [{ Name: '/plain', Value: '{"plain":true}' }],
+          InvalidParameters: [],
+        });
+      const provider = new SSMProvider();
+
+      // Act & Assess
+      await expect(
+        provider.getParametersByName({
+          '/secret': { decrypt: true, transform: 'json' },
+          '/plain': { transform: 'json' },
+        })
+      ).rejects.toThrow(TransformParameterError);
+    });
+
+    it('throws when a parameter is named _errors and throwOnError is false', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+
+      // Act & Assess
+      await expect(
+        provider.getParametersByName({ _errors: {} }, { throwOnError: false })
+      ).rejects.toThrow(
+        'You cannot fetch a parameter named _errors in graceful error mode.'
+      );
+    });
+
+    it('returns a parameter named __proto__ as an own property', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [{ Name: '__proto__', Value: 'safe-value' }],
+          InvalidParameters: [],
+        });
+      const provider = new SSMProvider();
+      const parameters = Object.fromEntries([['__proto__', {}]]);
+
+      // Act
+      const result = await provider.getParametersByName(parameters);
+
+      // Assess
+      expect(Object.getOwnPropertyDescriptor(result, '__proto__')?.value).toBe(
+        'safe-value'
+      );
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    });
+
+    it('fetches a parameter again when it is requested with a maxAge of 0', async () => {
+      // Prepare
+      const client = mockClient(SSMClient);
+      client.on(GetParametersCommand).resolves({
+        Parameters: [{ Name: '/foo', Value: 'bar' }],
+        InvalidParameters: [],
+      });
+      const provider = new SSMProvider();
+
+      // Act
+      await provider.getParametersByName({ '/foo': { maxAge: 60 } });
+      await provider.getParametersByName({ '/foo': { maxAge: 0 } });
 
       // Assess
       expect(client.commandCalls(GetParametersCommand)).toHaveLength(2);
     });
 
-    it('throws a TransformParameterError when a value cannot be transformed and throwOnError is true', async () => {
-      // Prepare
-      mockClient(SSMClient)
-        .on(GetParametersCommand)
-        .resolves({ Parameters: [{ Name: '/config', Value: '{oops' }] });
-      const provider = new SSMProvider();
+    it.each(['true', '1'])(
+      'decrypts every parameter when POWERTOOLS_PARAMETERS_SSM_DECRYPT is %s',
+      async (environmentValue) => {
+        // Prepare
+        process.env.POWERTOOLS_PARAMETERS_SSM_DECRYPT = environmentValue;
+        const client = mockClient(SSMClient);
+        client.on(GetParametersCommand).resolves({
+          Parameters: [{ Name: '/foo', Value: 'bar' }],
+          InvalidParameters: [],
+        });
+        const provider = new SSMProvider();
 
-      // Act & Assess
-      await expect(
-        provider.getParametersByName({ '/config': { transform: 'json' } })
-      ).rejects.toThrow(TransformParameterError);
-    });
+        // Act
+        await provider.getParametersByName({ '/foo': {} });
+
+        // Assess
+        expect(client).toReceiveCommandWith(GetParametersCommand, {
+          Names: ['/foo'],
+          WithDecryption: true,
+        });
+      }
+    );
   });
 
   describe('Method: _get', () => {
@@ -573,6 +720,9 @@ describe('Class: SSMProvider', () => {
       // Assess
       expect(error).toBeInstanceOf(GetParameterError);
       expect(error).not.toBeInstanceOf(ParameterNotFoundError);
+      expect((error as GetParameterError).cause).toBeInstanceOf(
+        ParameterNotFound
+      );
     });
 
     it('rethrows non not-found errors even when throwOnMissing is set', async () => {
@@ -773,6 +923,49 @@ describe('Class: SSMProvider', () => {
         baz: 'baz',
       });
     });
+
+    it('keeps the path separators of a nested name when the path ends with a slash', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+      mockClient(SSMClient)
+        .on(GetParametersByPathCommand)
+        .resolves({
+          Parameters: [
+            { Name: '/foo/bar', Value: 'bar' },
+            { Name: '/foo/nested/baz', Value: 'baz' },
+          ],
+        });
+
+      // Act
+      const parameters = await provider.getMultiple('/foo/', {
+        recursive: true,
+      });
+
+      // Assess
+      expect(parameters).toStrictEqual({
+        bar: 'bar',
+        'nested/baz': 'baz',
+      });
+    });
+
+    it('returns a parameter named __proto__ as an own property', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+      mockClient(SSMClient)
+        .on(GetParametersByPathCommand)
+        .resolves({
+          Parameters: [{ Name: '/foo/__proto__', Value: 'safe-value' }],
+        });
+
+      // Act
+      const parameters = await provider.getMultiple('/foo');
+
+      // Assess
+      expect(
+        Object.getOwnPropertyDescriptor(parameters, '__proto__')?.value
+      ).toBe('safe-value');
+      expect(Object.getPrototypeOf(parameters)).toBe(Object.prototype);
+    });
   });
 
   describe('Method: _getParametersByName', () => {
@@ -817,8 +1010,11 @@ describe('Class: SSMProvider', () => {
         },
       };
       provider.transformAndCacheGetParametersResponse.mockReturnValue({
-        '/foo/bar': 'bar',
-        '/foo/baz': 'baz',
+        response: {
+          '/foo/bar': 'bar',
+          '/foo/baz': 'baz',
+        },
+        errors: [],
       });
 
       // Act
@@ -857,9 +1053,51 @@ describe('Class: SSMProvider', () => {
           InvalidParameters: [],
         },
         parameters,
-        true,
-        []
+        true
       );
+    });
+
+    it('throws a GetParameterError that carries the SDK error when the request fails and throwOnError is true', async () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const cause = new Error('SSM unavailable');
+      mockClient(SSMClient).on(GetParametersCommand).rejects(cause);
+
+      // Act
+      const error = await provider
+        ._getParametersByName({ '/foo/bar': {}, '/foo/baz': {} }, true, false)
+        .catch((caught) => caught);
+
+      // Assess
+      expect(error).toBeInstanceOf(GetParameterError);
+      expect((error as GetParameterError).message).toBe(
+        'Failed to fetch parameters: /foo/bar, /foo/baz'
+      );
+      expect((error as GetParameterError).cause).toStrictEqual(cause);
+    });
+
+    it('returns every name of the batch as an error when the request fails and throwOnError is false', async () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .rejects(new Error('SSM unavailable'));
+
+      // Act
+      const result = await provider._getParametersByName(
+        { '/foo/bar': {}, '/foo/baz': {} },
+        false,
+        false
+      );
+
+      // Assess
+      expect(result).toStrictEqual({
+        response: {},
+        errors: ['/foo/bar', '/foo/baz'],
+      });
+      expect(
+        provider.transformAndCacheGetParametersResponse
+      ).not.toHaveBeenCalled();
     });
   });
 
@@ -1464,14 +1702,21 @@ describe('Class: SSMProvider', () => {
       public transformAndCacheGetParametersResponse(
         response: Partial<GetParametersCommandOutput>,
         parameters: Record<string, SSMGetParametersByNameOptions>,
-        throwOnError: boolean,
-        errors: string[]
-      ): Record<string, unknown> {
+        throwOnError: boolean
+      ): SSMGetParametersByNameOutputInterface {
         return super.transformAndCacheGetParametersResponse(
           response,
           parameters,
-          throwOnError,
-          errors
+          throwOnError
+        );
+      }
+
+      public _isCached(
+        name: string,
+        options: SSMGetParametersByNameOptions
+      ): boolean {
+        return !this.hasKeyExpiredInCache(
+          this.buildCacheKey(CacheKeyKind.GET, name, options)
         );
       }
     }
@@ -1485,12 +1730,11 @@ describe('Class: SSMProvider', () => {
       const parameters = provider.transformAndCacheGetParametersResponse(
         response,
         {},
-        false,
-        []
+        false
       );
 
       // Assess
-      expect(parameters).toEqual({});
+      expect(parameters).toStrictEqual({ response: {}, errors: [] });
     });
 
     it('returns an empty object when called with an empty response', () => {
@@ -1504,12 +1748,11 @@ describe('Class: SSMProvider', () => {
       const parameters = provider.transformAndCacheGetParametersResponse(
         response,
         {},
-        false,
-        []
+        false
       );
 
       // Assess
-      expect(parameters).toEqual({});
+      expect(parameters).toStrictEqual({ response: {}, errors: [] });
     });
 
     it('returns an object with the parameters when called with a response', () => {
@@ -1537,45 +1780,28 @@ describe('Class: SSMProvider', () => {
           },
           '/foo/baz': {},
         },
-        false,
-        []
+        false
       );
 
       // Assess
       expect(parameters).toEqual({
-        '/foo/bar': 'bar',
-        '/foo/baz': 'baz',
+        response: {
+          '/foo/bar': 'bar',
+          '/foo/baz': 'baz',
+        },
+        errors: [],
       });
     });
 
-    it('throws a TransformParameterError when a value cannot be transformed and throwOnError is true', () => {
-      // Prepare
-      const provider = new SSMProviderMock();
-      const response = {
-        Parameters: [{ Name: '/foo/bar', Value: '{oops' }],
-      };
-
-      // Act & Assess
-      expect(() =>
-        provider.transformAndCacheGetParametersResponse(
-          response,
-          { '/foo/bar': { transform: 'json' } },
-          true,
-          []
-        )
-      ).toThrow(TransformParameterError);
-    });
-
-    it('adds the name to the errors and leaves the parameter out when a value cannot be transformed and throwOnError is false', () => {
+    it('appends the name of a parameter that fails to transform to the errors when throwOnError is false', () => {
       // Prepare
       const provider = new SSMProviderMock();
       const response = {
         Parameters: [
-          { Name: '/foo/bar', Value: '{oops' },
-          { Name: '/foo/baz', Value: '{"a":1}' },
+          { Name: '/foo/bar', Value: 'not-json' },
+          { Name: '/foo/baz', Value: '{"baz":true}' },
         ],
       };
-      const errors: string[] = [];
 
       // Act
       const parameters = provider.transformAndCacheGetParametersResponse(
@@ -1584,13 +1810,123 @@ describe('Class: SSMProvider', () => {
           '/foo/bar': { transform: 'json' },
           '/foo/baz': { transform: 'json' },
         },
-        false,
-        errors
+        false
       );
 
       // Assess
-      expect(parameters).toStrictEqual({ '/foo/baz': { a: 1 } });
-      expect(errors).toStrictEqual(['/foo/bar']);
+      expect(parameters).toEqual({
+        response: { '/foo/baz': { baz: true } },
+        errors: ['/foo/bar'],
+      });
+    });
+
+    it('throws a TransformParameterError when a parameter fails to transform and throwOnError is true', () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [{ Name: '/foo/bar', Value: 'not-json' }],
+      };
+
+      // Act & Assess
+      expect(() =>
+        provider.transformAndCacheGetParametersResponse(
+          response,
+          { '/foo/bar': { transform: 'json' } },
+          true
+        )
+      ).toThrow(TransformParameterError);
+    });
+
+    it('joins the selector returned by the API back to the name of the parameter', () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [
+          { Name: '/foo/bar', Selector: ':2', Value: 'second-version' },
+        ],
+      };
+
+      // Act
+      const parameters = provider.transformAndCacheGetParametersResponse(
+        response,
+        { '/foo/bar:2': {} },
+        true
+      );
+
+      // Assess
+      expect(parameters).toEqual({
+        response: { '/foo/bar:2': 'second-version' },
+        errors: [],
+      });
+    });
+
+    it('returns a parameter with an empty value as undefined and does not cache it', () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [{ Name: '/foo/empty', Value: '' }],
+      };
+
+      // Act
+      const parameters = provider.transformAndCacheGetParametersResponse(
+        response,
+        { '/foo/empty': {} },
+        true
+      );
+
+      // Assess
+      expect(parameters).toStrictEqual({
+        response: { '/foo/empty': undefined },
+        errors: [],
+      });
+      expect(provider._isCached('/foo/empty', {})).toBe(false);
+    });
+
+    it('caches a parameter for the maxAge of its own options', () => {
+      // Prepare
+      vi.useFakeTimers();
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [
+          { Name: '/foo/short', Value: 'short' },
+          { Name: '/foo/long', Value: 'long' },
+        ],
+      };
+
+      // Act
+      provider.transformAndCacheGetParametersResponse(
+        response,
+        { '/foo/short': {}, '/foo/long': { maxAge: 60 } },
+        true
+      );
+      vi.advanceTimersByTime(10_000);
+
+      // Assess
+      expect(provider._isCached('/foo/short', {})).toBe(false);
+      expect(provider._isCached('/foo/long', { maxAge: 60 })).toBe(true);
+      vi.useRealTimers();
+    });
+
+    it('returns a parameter named __proto__ as an own property', () => {
+      // Prepare
+      const provider = new SSMProviderMock();
+      const response = {
+        Parameters: [{ Name: '__proto__', Value: 'safe-value' }],
+      };
+
+      // Act
+      const { response: parameters } =
+        provider.transformAndCacheGetParametersResponse(
+          response,
+          Object.fromEntries([['__proto__', {}]]),
+          true
+        );
+
+      // Assess
+      expect(
+        Object.getOwnPropertyDescriptor(parameters, '__proto__')?.value
+      ).toBe('safe-value');
+      expect(Object.getPrototypeOf(parameters)).toBe(Object.prototype);
     });
   });
 
@@ -1668,6 +2004,86 @@ describe('Class: SSMProvider', () => {
         Value: options.value,
         [sdkKey]: value,
       });
+    });
+
+    it('sets a standard string parameter without overwriting by default', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+      const client = mockClient(SSMClient)
+        .on(PutParameterCommand)
+        .resolves({ Version: 1 });
+
+      // Act
+      await provider.set('/my-parameter', { value: 'my-value' });
+
+      // Assess
+      expect(client).toReceiveCommandWith(PutParameterCommand, {
+        Name: '/my-parameter',
+        Value: 'my-value',
+        Overwrite: false,
+        Tier: 'Standard',
+        Type: 'String',
+      });
+    });
+
+    it('invalidates every cached value of the parameter it sets', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+      const client = mockClient(SSMClient);
+      client
+        .on(GetParameterCommand)
+        .resolvesOnce({ Parameter: { Name: '/my-parameter', Value: 'old' } })
+        .resolvesOnce({ Parameter: { Name: '/my-parameter', Value: 'new' } });
+      client.on(PutParameterCommand).resolves({ Version: 2 });
+      await provider.get('/my-parameter', { maxAge: 60 });
+
+      // Act
+      await provider.set('/my-parameter', { overwrite: true, value: 'new' });
+      const value = await provider.get('/my-parameter', { maxAge: 60 });
+
+      // Assess
+      expect(value).toBe('new');
+      expect(client.commandCalls(GetParameterCommand)).toHaveLength(2);
+    });
+
+    it('keeps the cached values of the other parameters it does not set', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+      const client = mockClient(SSMClient);
+      client.on(GetParameterCommand).callsFake((input) => ({
+        Parameter: { Name: input.Name, Value: `value-of-${input.Name}` },
+      }));
+      client.on(PutParameterCommand).resolves({ Version: 2 });
+      await provider.get('/my-parameter', { maxAge: 60 });
+      await provider.get('/my-other-parameter', { maxAge: 60 });
+
+      // Act
+      await provider.set('/my-parameter', { overwrite: true, value: 'new' });
+      await provider.get('/my-other-parameter', { maxAge: 60 });
+
+      // Assess
+      expect(client.commandCalls(GetParameterCommand)).toHaveLength(2);
+    });
+
+    it('keeps the cached value of the parameter when setting it fails', async () => {
+      // Prepare
+      const provider = new SSMProvider();
+      const client = mockClient(SSMClient);
+      client
+        .on(GetParameterCommand)
+        .resolves({ Parameter: { Name: '/my-parameter', Value: 'old' } });
+      client.on(PutParameterCommand).rejects(new Error('denied'));
+      await provider.get('/my-parameter', { maxAge: 60 });
+
+      // Act
+      await expect(
+        provider.set('/my-parameter', { value: 'new' })
+      ).rejects.toThrow(SetParameterError);
+      const value = await provider.get('/my-parameter', { maxAge: 60 });
+
+      // Assess
+      expect(value).toBe('old');
+      expect(client.commandCalls(GetParameterCommand)).toHaveLength(1);
     });
   });
 });

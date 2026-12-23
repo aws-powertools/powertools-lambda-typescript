@@ -56,6 +56,21 @@ describe('SizedSet', () => {
     expect(set.has(item)).toBe(false);
   });
 
+  it('keeps the size unchanged when deleting an item twice', () => {
+    // Prepare
+    const set = new SizedSet<string>();
+    const item = new SizedItem('value', 1);
+    set.add(item);
+    set.delete(item);
+
+    // Act
+    const result = set.delete(item);
+
+    // Assess
+    expect(result).toBe(false);
+    expect(set.currentBytesSize).toBe(0);
+  });
+
   it('clears all items and resets currentBytesSize to 0', () => {
     // Prepare
     const set = new SizedSet<string>();
@@ -85,6 +100,18 @@ describe('SizedSet', () => {
     expect(shiftedItem).toEqual(item1);
     expect(set.has(item1)).toBe(false);
     expect(set.currentBytesSize).toBe(item2.byteSize);
+  });
+
+  it('returns no item when shifting an empty set', () => {
+    // Prepare
+    const set = new SizedSet<string>();
+
+    // Act
+    const shiftedItem = set.shift();
+
+    // Assess
+    expect(shiftedItem).toBeUndefined();
+    expect(set.currentBytesSize).toBe(0);
   });
 });
 

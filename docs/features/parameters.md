@@ -223,6 +223,9 @@ If you'd like to always ensure you fetch the latest parameter from the store reg
 --8<-- "examples/snippets/parameters/forceFetch.ts"
 ```
 
+???+ note
+    `getParametersByName` and `SSMProvider.getParametersByName()` don't support `forceFetch` and always serve the values they find in cache. Fetch a parameter that must be fresh with `getParameter` and `forceFetch` instead.
+
 ### Throwing on missing values
 
 By default, fetching a value that does not exist returns `undefined` for providers whose backend signals absence with an empty response (e.g. DynamoDB and AppConfig), while the SSM and Secrets Manager providers throw a `GetParameterError` because their underlying APIs raise a not-found error.

@@ -167,4 +167,67 @@ describe('Class: ErrorHandlerRegistry', () => {
     // Assess
     expect(registry.resolve(error)).toBe(nameHandler);
   });
+
+  it('resolves the handler of the nearest base class regardless of registration order', () => {
+    // Prepare
+    const registry = new ErrorHandlerRegistry({ logger: console });
+    const catchAllHandler = createErrorHandler(
+      HttpStatusCodes.INTERNAL_SERVER_ERROR
+    );
+    const customHandler = createErrorHandler(HttpStatusCodes.BAD_REQUEST);
+    registry.register(Error, catchAllHandler);
+    registry.register(CustomError, customHandler);
+
+    // Act
+    const result = registry.resolve(new InheritedError('test'));
+
+    // Assess
+    expect(result).toBe(customHandler);
+  });
+
+  it('keeps a handler for each of two error classes that share a name', () => {
+    // Prepare
+    const registry = new ErrorHandlerRegistry({ logger: console });
+    const FirstError = class CollisionError extends Error {};
+    const SecondError = class CollisionError extends Error {};
+    const firstHandler = createErrorHandler(HttpStatusCodes.BAD_REQUEST);
+    const secondHandler = createErrorHandler(HttpStatusCodes.CONFLICT);
+    registry.register(FirstError, firstHandler);
+    registry.register(SecondError, secondHandler);
+
+    // Act
+    const result = registry.resolve(new SecondError('test'));
+
+    // Assess
+    expect(result).toBe(secondHandler);
+  });
+
+  it('ignores a handler registered for Error when catch-all handlers are ignored', () => {
+    // Prepare
+    const registry = new ErrorHandlerRegistry({ logger: console });
+    registry.register(Error, createErrorHandler(HttpStatusCodes.BAD_REQUEST));
+
+    // Act
+    const result = registry.resolve(new CustomError('test'), {
+      ignoreCatchAll: true,
+    });
+
+    // Assess
+    expect(result).toBeNull();
+  });
+
+  it('resolves a handler registered for a base class when catch-all handlers are ignored', () => {
+    // Prepare
+    const registry = new ErrorHandlerRegistry({ logger: console });
+    const customHandler = createErrorHandler(HttpStatusCodes.BAD_REQUEST);
+    registry.register(CustomError, customHandler);
+
+    // Act
+    const result = registry.resolve(new InheritedError('test'), {
+      ignoreCatchAll: true,
+    });
+
+    // Assess
+    expect(result).toBe(customHandler);
+  });
 });

@@ -3,7 +3,24 @@
  */
 declare module 'avro-js' {
   /**
-   * Interface for the parsed Avro type
+   * A field of an Avro record type.
+   */
+  interface AvroField {
+    /** Get the name of the field as it appears in the schema */
+    getName(): string;
+
+    /** Get the type of the field */
+    getType(): AvroType;
+  }
+
+  /**
+   * Interface for the parsed Avro type.
+   *
+   * `avro-js` implements one class per Avro type and exposes the children of a type
+   * through accessors that only exist on the matching class: `getTypes` on unions,
+   * `getFields` on records, `getItemsType` on arrays, and `getValuesType` on maps.
+   * They are declared as optional members, so the kind of a type can be told from
+   * the accessor it carries.
    */
   interface AvroType {
     /**
@@ -14,8 +31,20 @@ declare module 'avro-js' {
      */
     fromBuffer(buffer: Buffer): unknown;
 
-    /** Get the type name; with `noRef` set to `true`, return the underlying type name (e.g. `bytes`) instead of a named reference */
+    /** Get the type name; with `noRef` set to `true`, return the underlying type name (e.g. `bytes`) instead of a named reference. Unions have neither, so both return `undefined` */
     getName(noRef?: boolean): string | undefined;
+
+    /** Get the types of the branches of a union; only unions have it */
+    getTypes?(): AvroType[];
+
+    /** Get the fields of a record; only records have it */
+    getFields?(): AvroField[];
+
+    /** Get the type of the items of an array; only arrays have it */
+    getItemsType?(): AvroType;
+
+    /** Get the type of the values of a map; only maps have it */
+    getValuesType?(): AvroType;
   }
 
   /**
@@ -32,4 +61,5 @@ declare module 'avro-js' {
   };
 
   export default avro;
+  export type { AvroField, AvroType };
 }

@@ -172,6 +172,9 @@ const APIGatewayProxyEventSchema = z.object({
 /**
  * A zod schema for an API Gateway Request Authorizer event
  *
+ * API Gateway sends `null` instead of an empty map for the headers, query string parameters,
+ * path parameters and stage variables a request does not carry.
+ *
  * @example
  * ```json
  * {
@@ -229,12 +232,14 @@ const APIGatewayRequestAuthorizerEventSchema = z.object({
   resource: z.string(),
   path: z.string(),
   httpMethod: APIGatewayHttpMethod,
-  headers: APIGatewayRecord,
-  multiValueHeaders: z.record(z.string(), APIGatewayStringArray),
-  queryStringParameters: APIGatewayRecord,
-  multiValueQueryStringParameters: z.record(z.string(), APIGatewayStringArray),
-  pathParameters: APIGatewayRecord,
-  stageVariables: APIGatewayRecord,
+  headers: APIGatewayRecord.nullable(),
+  multiValueHeaders: z.record(z.string(), APIGatewayStringArray).nullable(),
+  queryStringParameters: APIGatewayRecord.nullable(),
+  multiValueQueryStringParameters: z
+    .record(z.string(), APIGatewayStringArray)
+    .nullable(),
+  pathParameters: APIGatewayRecord.nullable(),
+  stageVariables: APIGatewayRecord.nullable(),
   requestContext: APIGatewayEventRequestContextSchema,
   domainName: z.string().optional(),
   deploymentId: z.string().optional(),

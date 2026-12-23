@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { InvokeStore } from '@aws/lambda-invoke-store';
 import { sequence } from '@aws-lambda-powertools/testing-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SamplingBuckets } from '../../../src/constants.js';
 import { Logger } from '../../../src/index.js';
 
 vi.mock('node:crypto', async (importOriginal) => {
@@ -68,9 +69,9 @@ describe('Debug sampling concurrent invocation isolation', () => {
     // Rolls: constructor -> not sampled (INFO); invocation A's refresh ->
     // sampled in (DEBUG); invocation B's refresh -> not sampled (INFO)
     vi.mocked(randomInt)
-      .mockReturnValueOnce(99 as never)
+      .mockReturnValueOnce((SamplingBuckets - 1) as never)
       .mockReturnValueOnce(0 as never)
-      .mockReturnValueOnce(99 as never);
+      .mockReturnValueOnce((SamplingBuckets - 1) as never);
     await InvokeStore.getInstanceAsync();
     const logger = new Logger({ logLevel: 'INFO', sampleRateValue: 0.5 });
     // Cold-start invocation: the first refresh keeps the constructor decision

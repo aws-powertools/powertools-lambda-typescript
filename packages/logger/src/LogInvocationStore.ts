@@ -120,6 +120,25 @@ class LogInvocationStore {
   public delete(traceId: string): void {
     this.#getBuffer().delete(traceId);
   }
+
+  /**
+   * Empty the buffer of the invocation the given trace id belongs to.
+   *
+   * When invocations run sequentially they share one buffer, so everything in
+   * it is dropped: entries left by earlier requests would otherwise stay in
+   * memory until a later request buffers a log of its own. Under concurrency
+   * the buffer is scoped to the invocation via the InvokeStore, so only the
+   * given trace id is dropped and other in-flight invocations keep their logs.
+   *
+   * @param traceId - `_X_AMZN_TRACE_ID` of the request
+   */
+  public clear(traceId: string): void {
+    if (this.#buffer.isScoped) {
+      this.delete(traceId);
+      return;
+    }
+    this.#getBuffer().clear();
+  }
 }
 
 export { LogInvocationStore };

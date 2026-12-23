@@ -1,12 +1,15 @@
 import { InvokeStore, InvokeStoreBase } from '@aws/lambda-invoke-store';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INVOKE_STORE_OPT_IN_KEY } from '../../src/constants.js';
 import {
+  enableInvokeStore,
   getBooleanFromEnv,
   getMaxDecompressedSize,
   getNumberFromEnv,
   getServiceName,
   getStringFromEnv,
   getXRayTraceIdFromEnv,
+  getXrayTraceDataFromEnv,
   isDevMode,
   isRequestXRaySampled,
   isRunningInLambda,
@@ -93,6 +96,61 @@ describe('Functions: envUtils', () => {
       // Assess
       expect(result).toBe(456);
     });
+
+    it.each([
+      { case: 'empty', value: '' },
+      { case: 'whitespace-only', value: '   ' },
+    ])(
+      'returns the default value if the environment variable is $case',
+      ({ value }) => {
+        // Prepare
+        vi.stubEnv('TEST_ENV', value);
+
+        // Act
+        const result = getNumberFromEnv({
+          key: 'TEST_ENV',
+          defaultValue: 456,
+        });
+
+        // Assess
+        expect(result).toBe(456);
+      }
+    );
+
+    it.each([
+      { case: 'empty', value: '' },
+      { case: 'whitespace-only', value: '   ' },
+    ])(
+      'throws an error if the environment variable is $case and no default is provided',
+      ({ value }) => {
+        // Prepare
+        vi.stubEnv('TEST_ENV', value);
+
+        // Act & Assess
+        expect(() => getNumberFromEnv({ key: 'TEST_ENV' })).toThrowError(
+          'Environment variable TEST_ENV is required'
+        );
+      }
+    );
+
+    it.each([
+      { case: 'empty', value: '' },
+      { case: 'whitespace-only', value: '   ' },
+    ])(
+      'throws the custom error message if the environment variable is $case and no default is provided',
+      ({ value }) => {
+        // Prepare
+        vi.stubEnv('TEST_ENV', value);
+
+        // Act & Assess
+        expect(() =>
+          getNumberFromEnv({
+            key: 'TEST_ENV',
+            errorMessage: 'TEST_ENV is required for this function',
+          })
+        ).toThrowError('TEST_ENV is required for this function');
+      }
+    );
 
     it('throws an error if the environment variable is not a number', () => {
       // Prepare
@@ -285,7 +343,7 @@ describe('Functions: envUtils', () => {
   });
 
   describe('Function: isRunningInLambda', () => {
-    it.each(['on-demand', 'provisioned-concurrency'])(
+    it.each(['on-demand', 'provisioned-concurrency', 'native-http'])(
       'returns true when the initialization type is %s',
       (initializationType) => {
         // Prepare
@@ -385,6 +443,54 @@ describe('Functions: envUtils', () => {
 
       // Assess
       expect(result).toBe(16 * 1024 * 1024);
+    });
+  });
+
+  describe('Function: getXrayTraceDataFromEnv', () => {
+    it('trims the whitespace around keys and values', () => {
+      // Prepare
+      vi.stubEnv(
+        '_X_AMZN_TRACE_ID',
+        'Root=1-5759e988-bd862e3fe1be46a994272793; Parent=557abcec3ee5a047 ; Sampled=1'
+      );
+
+      // Act
+      const value = getXrayTraceDataFromEnv();
+
+      // Assess
+      expect(value).toEqual({
+        Root: '1-5759e988-bd862e3fe1be46a994272793',
+        Parent: '557abcec3ee5a047',
+        Sampled: '1',
+      });
+    });
+
+    it('splits each field on its first equals sign only', () => {
+      // Prepare
+      vi.stubEnv(
+        '_X_AMZN_TRACE_ID',
+        'Root=1-5759e988-bd862e3fe1be46a994272793;Extra=left=right'
+      );
+
+      // Act
+      const value = getXrayTraceDataFromEnv();
+
+      // Assess
+      expect(value?.Extra).toBe('left=right');
+    });
+
+    it('returns a field named __proto__ as an own property', () => {
+      // Prepare
+      vi.stubEnv(
+        '_X_AMZN_TRACE_ID',
+        'Root=1-5759e988-bd862e3fe1be46a994272793;__proto__=extra'
+      );
+
+      // Act
+      const value = getXrayTraceDataFromEnv();
+
+      // Assess
+      expect(Object.hasOwn(value ?? {}, '__proto__')).toBe(true);
     });
   });
 
@@ -524,6 +630,10 @@ describe('Functions: envUtils', () => {
   });
 
   describe('Function: shouldUseInvokeStore', () => {
+    afterEach(() => {
+      delete (globalThis as Record<symbol, unknown>)[INVOKE_STORE_OPT_IN_KEY];
+    });
+
     it('returns false when AWS_LAMBDA_MAX_CONCURRENCY is not set', () => {
       // Act
       const result = shouldUseInvokeStore();
@@ -560,5 +670,16 @@ describe('Functions: envUtils', () => {
         expect(result).toBe(expected);
       }
     );
+
+    it('returns true once the process opted in with enableInvokeStore', () => {
+      // Prepare
+      enableInvokeStore();
+
+      // Act
+      const result = shouldUseInvokeStore();
+
+      // Assess
+      expect(result).toBe(true);
+    });
   });
 });

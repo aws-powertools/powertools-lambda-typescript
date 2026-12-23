@@ -115,4 +115,71 @@ describe('Function: getMetadata', () => {
       'Failed to fetch execution environment metadata: 500 Internal Server Error'
     );
   });
+
+  it('fetches the metadata once when called concurrently', async () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_DEV', 'false');
+    vi.stubEnv('AWS_LAMBDA_INITIALIZATION_TYPE', 'on-demand');
+    vi.stubEnv('AWS_LAMBDA_METADATA_API', '127.0.0.1:1234');
+    vi.stubEnv('AWS_LAMBDA_METADATA_TOKEN', 'test-token');
+
+    const payload = { AvailabilityZoneID: 'use1-az1' };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue(payload),
+    });
+
+    // Act
+    const results = await Promise.all([getMetadata(), getMetadata()]);
+
+    // Assess
+    expect(results[0]).toEqual(payload);
+    expect(results[1]).toBe(results[0]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches the metadata again when the previous request failed', async () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_DEV', 'false');
+    vi.stubEnv('AWS_LAMBDA_INITIALIZATION_TYPE', 'on-demand');
+    vi.stubEnv('AWS_LAMBDA_METADATA_API', '127.0.0.1:1234');
+    vi.stubEnv('AWS_LAMBDA_METADATA_TOKEN', 'test-token');
+
+    const payload = { AvailabilityZoneID: 'use1-az1' };
+    fetchMock
+      .mockRejectedValueOnce(new Error('connection refused'))
+      .mockResolvedValue({
+        ok: true,
+        json: vi.fn().mockResolvedValue(payload),
+      });
+
+    // Act
+    await expect(getMetadata()).rejects.toThrow('connection refused');
+    const result = await getMetadata();
+
+    // Assess
+    expect(result).toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches the metadata again after the cache is cleared', async () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_DEV', 'false');
+    vi.stubEnv('AWS_LAMBDA_INITIALIZATION_TYPE', 'on-demand');
+    vi.stubEnv('AWS_LAMBDA_METADATA_API', '127.0.0.1:1234');
+    vi.stubEnv('AWS_LAMBDA_METADATA_TOKEN', 'test-token');
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ AvailabilityZoneID: 'use1-az1' }),
+    });
+    await getMetadata();
+
+    // Act
+    clearMetadataCache();
+    await getMetadata();
+
+    // Assess
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

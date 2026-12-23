@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   InvalidEventError,
   InvalidHttpMethodError,
+  InvalidRoutePathError,
 } from '../../../src/http/errors.js';
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   HttpStatusCodes,
   InternalServerError,
@@ -16,6 +18,7 @@ import {
   ResponseValidationError,
   ServiceUnavailableError,
   UnauthorizedError,
+  UnprocessableContentError,
 } from '../../../src/http/index.js';
 
 describe('HTTP Error Classes', () => {
@@ -61,6 +64,18 @@ describe('HTTP Error Classes', () => {
       errorType: 'RequestEntityTooLargeError',
       statusCode: HttpStatusCodes.REQUEST_ENTITY_TOO_LARGE,
       customMessage: 'File too large',
+    },
+    {
+      ErrorClass: ConflictError,
+      errorType: 'ConflictError',
+      statusCode: HttpStatusCodes.CONFLICT,
+      customMessage: 'Request in progress',
+    },
+    {
+      ErrorClass: UnprocessableContentError,
+      errorType: 'UnprocessableContentError',
+      statusCode: HttpStatusCodes.UNPROCESSABLE_ENTITY,
+      customMessage: 'Key already used',
     },
     {
       ErrorClass: InternalServerError,
@@ -422,6 +437,18 @@ describe('HTTP Error Classes', () => {
       expect(error).toBeInstanceOf(InvalidHttpMethodError);
       expect(error.name).toBe('InvalidHttpMethodError');
       expect(error.message).toBe('HTTP method CONNECT is not supported.');
+    });
+
+    it('InvalidRoutePathError carries its own name, the path and a path-aware message', () => {
+      // Act
+      const error = new InvalidRoutePathError('users');
+
+      // Assess
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toBeInstanceOf(InvalidRoutePathError);
+      expect(error.name).toBe('InvalidRoutePathError');
+      expect(error.path).toBe('users');
+      expect(error.message).toBe('Route path "users" must start with "/"');
     });
   });
 

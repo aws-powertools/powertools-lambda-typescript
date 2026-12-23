@@ -150,6 +150,9 @@ const createHeaders = (classified: ClassifiedEvent): Headers => {
 /**
  * Populates URL search parameters from single and multi-value query string parameters.
  *
+ * A parameter whose multi-value entry is empty keeps the value from the single-value
+ * parameters, which is the only one the event carries for it.
+ *
  * @param url - The URL object to populate
  * @param event - The API Gateway v1 or ALB event
  */
@@ -160,7 +163,10 @@ const populateV1QueryParams = (
   for (const [name, value] of Object.entries(
     event.queryStringParameters ?? {}
   )) {
-    if (value != null && !event.multiValueQueryStringParameters?.[name]) {
+    if (
+      value != null &&
+      !event.multiValueQueryStringParameters?.[name]?.length
+    ) {
       url.searchParams.append(name, value);
     }
   }
@@ -305,13 +311,54 @@ const webRequestToEvent = (req: Request): WebRequestEvent => {
 };
 
 /**
+ * The values of each header a handler result gave more than one value for, kept
+ * apart because Web `Headers` join the values of a repeated header into one
+ * comma-separated value.
+ *
+ * `Set-Cookie` is not recorded here: Web `Headers` keep its values apart already.
+ */
+const multiValueResponseHeaders = new WeakMap<
+  Response,
+  Record<string, string[]>
+>();
+
+/**
+ * Gets the values recorded for a header, when the response still carries them.
+ *
+ * The values are recorded before they reach the `Headers`, which trims and joins
+ * them, so they're used only while the header still holds their joined form, and
+ * dropped once something else replaced the header.
+ *
+ * @param multiValues - The values of each header the handler result gave more than one value for
+ * @param headerName - The lowercase name of the header to look up
+ * @param headerValue - The value the response carries for the header
+ */
+const getRecordedValues = (
+  multiValues: Record<string, string[]> | undefined,
+  headerName: string,
+  headerValue: string
+): string[] | undefined => {
+  const recordedValues = multiValues?.[headerName];
+  if (recordedValues === undefined) return undefined;
+  const joinedValues = recordedValues.map((value) => value.trim()).join(', ');
+  return joinedValues === headerValue ? recordedValues : undefined;
+};
+
+/**
  * Converts Web API Headers to API Gateway V1 headers format.
  * Splits multi-value headers by comma or semicolon and organizes them into separate objects.
  *
+ * A header the handler result gave more than one value for keeps its values apart, as
+ * recorded in `multiValues`, as long as the response still carries them unchanged.
+ *
  * @param webHeaders - The Web API Headers object
+ * @param multiValues - The values of each header the handler result gave more than one value for
  * @returns Object containing headers and multiValueHeaders
  */
-const webHeadersToApiGatewayV1Headers = (webHeaders: Headers) => {
+const webHeadersToApiGatewayV1Headers = (
+  webHeaders: Headers,
+  multiValues?: Record<string, string[]>
+) => {
   const headers: Record<string, string> = {};
   const multiValueHeaders: Record<string, Array<string>> = {};
 
@@ -329,6 +376,12 @@ const webHeadersToApiGatewayV1Headers = (webHeaders: Headers) => {
     }
 
     const lowerKey = key.toLowerCase();
+
+    const recordedValues = getRecordedValues(multiValues, lowerKey, value);
+    if (recordedValues !== undefined) {
+      multiValueHeaders[key] = recordedValues;
+      continue;
+    }
 
     // Only split on comma if the header is an allowed multi-value header or starts with access-control-
     if (
@@ -406,7 +459,8 @@ const webResponseToProxyResultV1 = async (
   isBase64Encoded?: boolean
 ): Promise<APIGatewayProxyResult> => {
   const { headers, multiValueHeaders } = webHeadersToApiGatewayV1Headers(
-    response.headers
+    response.headers,
+    multiValueResponseHeaders.get(response)
   );
 
   const body = isBase64Encoded
@@ -470,15 +524,19 @@ const webResponseToProxyResultV2 = async (
  *
  * ALB reads only `multiValueHeaders` when the target group has multi-value headers enabled,
  * and only `headers` otherwise, so every header goes in that one field with its value unchanged.
+ * A header the handler result gave more than one value for keeps its values apart in
+ * `multiValueHeaders`, as recorded in `multiValues`.
  * Without multi-value headers ALB can return a single cookie only, so more than one cookie is
  * kept in `multiValueHeaders` as before.
  *
  * @param webHeaders - The Web API Headers object
  * @param multiValueHeaders - Whether the target group has multi-value headers enabled
+ * @param multiValues - The values of each header the handler result gave more than one value for
  */
 const webHeadersToALBHeaders = (
   webHeaders: Headers,
-  multiValueHeaders: boolean
+  multiValueHeaders: boolean,
+  multiValues?: Record<string, string[]>
 ): Pick<ALBResult, 'headers' | 'multiValueHeaders'> => {
   const cookies = getSetCookies(webHeaders);
 
@@ -486,7 +544,7 @@ const webHeadersToALBHeaders = (
     const values: Record<string, Array<string>> = {};
     for (const [key, value] of webHeaders.entries()) {
       if (key !== 'set-cookie') {
-        values[key] = [value];
+        values[key] = getRecordedValues(multiValues, key, value) ?? [value];
       }
     }
     if (cookies.length > 0) {
@@ -516,12 +574,16 @@ const webHeadersToALBHeaders = (
  * say whether the target group has multi-value headers enabled.
  *
  * @param webHeaders - The Web API Headers object
+ * @param multiValues - The values of each header the handler result gave more than one value for
  */
 const webHeadersToSplitALBHeaders = (
-  webHeaders: Headers
+  webHeaders: Headers,
+  multiValues?: Record<string, string[]>
 ): Pick<ALBResult, 'headers' | 'multiValueHeaders'> => {
-  const { headers, multiValueHeaders } =
-    webHeadersToApiGatewayV1Headers(webHeaders);
+  const { headers, multiValueHeaders } = webHeadersToApiGatewayV1Headers(
+    webHeaders,
+    multiValues
+  );
   return Object.keys(multiValueHeaders).length > 0
     ? { headers, multiValueHeaders }
     : { headers };
@@ -540,10 +602,15 @@ const webResponseToALBResult = async (
   isBase64Encoded?: boolean,
   multiValueHeaders?: boolean
 ): Promise<ALBResult> => {
+  const multiValues = multiValueResponseHeaders.get(response);
   const albHeaders =
     multiValueHeaders === undefined
-      ? webHeadersToSplitALBHeaders(response.headers)
-      : webHeadersToALBHeaders(response.headers, multiValueHeaders);
+      ? webHeadersToSplitALBHeaders(response.headers, multiValues)
+      : webHeadersToALBHeaders(
+          response.headers,
+          multiValueHeaders,
+          multiValues
+        );
 
   const body = isBase64Encoded
     ? await responseBodyToBase64(response)
@@ -586,6 +653,9 @@ const webResponseToProxyResult = <T extends ResponseType>(
 /**
  * Adds headers from an ExtendedAPIGatewayProxyResult to a Headers object.
  *
+ * Reports the values of each header the result gave more than one value for, so that
+ * they can be kept apart once the response is converted back to a proxy result.
+ *
  * @param headers - The Headers object to mutate
  * @param response - The response containing headers to add
  * @remarks This function mutates the headers object by adding entries from
@@ -594,7 +664,7 @@ const webResponseToProxyResult = <T extends ResponseType>(
 function addProxyEventHeaders(
   headers: Headers,
   response: ExtendedAPIGatewayProxyResult
-) {
+): Record<string, string[]> {
   for (const [key, value] of Object.entries(response.headers ?? {})) {
     /* v8 ignore else -- @preserve */
     if (value != null) {
@@ -602,11 +672,17 @@ function addProxyEventHeaders(
     }
   }
 
+  const multiValues: Record<string, string[]> = {};
   for (const [key, values] of Object.entries(
     response.multiValueHeaders ?? {}
   )) {
+    const addedValues: string[] = [];
     for (const value of values ?? []) {
       headers.append(key, String(value));
+      addedValues.push(String(value));
+    }
+    if (addedValues.length > 1) {
+      multiValues[key.toLowerCase()] = addedValues;
     }
   }
 
@@ -615,7 +691,28 @@ function addProxyEventHeaders(
       headers.append('Set-Cookie', cookie);
     }
   }
+
+  return multiValues;
 }
+
+/**
+ * Responses built from a handler result whose body is a stream, a Node.js
+ * `Readable` or a Web `ReadableStream`, so that middleware can tell them apart
+ * from responses whose body is already complete.
+ */
+const streamedResponses = new WeakSet<Response>();
+
+/**
+ * Whether the response was built from a handler result whose body is a
+ * stream.
+ *
+ * A `Response` that the handler builds around a stream itself can't be told
+ * apart from any other `Response`, so it isn't reported as streamed.
+ *
+ * @param response - The response to check
+ */
+const isStreamedResponse = (response: Response): boolean =>
+  streamedResponses.has(response);
 
 /**
  * Converts a handler response to a Web API Response object.
@@ -641,10 +738,18 @@ const handlerResultToWebResponse = (
         headers.set(key, value);
       }
     }
-    return new Response(response.body, {
+    const merged = new Response(response.body, {
       status: response.status,
+      statusText: response.statusText,
       headers,
     });
+    if (streamedResponses.has(response)) streamedResponses.add(merged);
+    const multiValues = multiValueResponseHeaders.get(response);
+    if (multiValues !== undefined) {
+      multiValueResponseHeaders.set(merged, multiValues);
+    }
+
+    return merged;
   }
 
   const headers = new Headers(resHeaders);
@@ -655,18 +760,24 @@ const handlerResultToWebResponse = (
         ? (Readable.toWeb(response) as ReadableStream)
         : response;
 
-    return new Response(body, {
+    const binaryResponse = new Response(body, {
       status: statusCode,
       headers,
     });
+    if (!(response instanceof ArrayBuffer)) {
+      streamedResponses.add(binaryResponse);
+    }
+
+    return binaryResponse;
   }
 
   headers.set('Content-Type', 'application/json');
 
   if (isExtendedAPIGatewayProxyResult(response)) {
-    addProxyEventHeaders(headers, response);
+    const multiValues = addProxyEventHeaders(headers, response);
 
     let body: BodyInit | null;
+    let isStreamed = false;
     if (
       response.body === undefined ||
       response.body === null ||
@@ -676,24 +787,31 @@ const handlerResultToWebResponse = (
       body = null;
     } else if (isNodeReadableStream(response.body)) {
       body = Readable.toWeb(response.body) as ReadableStream;
+      isStreamed = true;
     } else if (typeof response.body === 'string') {
       // a base64 body is decoded so the Response carries the raw bytes
       body = response.isBase64Encoded
         ? Buffer.from(response.body, 'base64')
         : response.body;
-    } else if (
-      isWebReadableStream(response.body) ||
-      response.body instanceof ArrayBuffer
-    ) {
+    } else if (isWebReadableStream(response.body)) {
+      body = response.body;
+      isStreamed = true;
+    } else if (response.body instanceof ArrayBuffer) {
       body = response.body;
     } else {
       body = JSON.stringify(response.body);
     }
 
-    return new Response(body, {
+    const proxyResponse = new Response(body, {
       status: response.statusCode,
       headers,
     });
+    if (isStreamed) streamedResponses.add(proxyResponse);
+    if (Object.keys(multiValues).length > 0) {
+      multiValueResponseHeaders.set(proxyResponse, multiValues);
+    }
+
+    return proxyResponse;
   }
   return Response.json(response, { headers, status: statusCode });
 };
@@ -724,6 +842,7 @@ export {
   classifiedEventToWebRequest,
   classifyEvent,
   handlerResultToWebResponse,
+  isStreamedResponse,
   proxyEventToWebRequest,
   webHeadersToApiGatewayHeaders,
   webRequestToEvent,

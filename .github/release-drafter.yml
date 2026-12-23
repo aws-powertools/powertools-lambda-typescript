@@ -1,30 +1,39 @@
-change-template: "* $TITLE (#$NUMBER) by @$AUTHOR"
+change-template: "* $CHANGE_TITLE ($CHANGE_REFERENCE) by @$CHANGE_AUTHOR"
 categories:
+  - type: 'pre-exclude'
+    when:
+      label: 'skip-changelog'
   - title: '⚡ Breaking Changes'
-    labels:
-      - 'breaking-change'
-  - title: '🌟New features and non-breaking changes'
-    labels:
-      - 'feature'
-  - title: '🌟 Minor Changes'
-    labels:
-      - 'enhancement'
+    exclusive: true
+    when:
+      conventional:
+        breaking: true
+  - title: '🌟 New features'
+    exclusive: true
+    when:
+      conventional:
+        type: 'feat'
+  - title: '🌟 Improvements'
+    exclusive: true
+    when:
+      conventional:
+        types: ['improv', 'perf']
+  - title: '🐛 Bug fixes'
+    exclusive: true
+    when:
+      conventional:
+        type: 'fix'
   - title: '📜 Documentation updates'
-    labels:
-      - 'documentation'
-  - title: '🐛 Bug and hot fixes'
-    labels:
-      - 'bug'
-      - 'fix'
-  - title: '🚒 Deprecations'
-    labels:
-      - 'deprecation'
+    exclusive: true
+    when:
+      conventional:
+        type: 'docs'
   - title: '🔧 Maintenance'
-    labels:
-      - 'internal'
-      - 'dependencies'
-exclude-labels:
-  - 'skip-changelog'
+    exclusive: true
+    when:
+      - conventional:
+          types: ['chore', 'ci', 'test', 'build', 'refactor', 'revert', 'style']
+      - label: 'dependencies'
 tag-template: 'v$NEXT_PATCH_VERSION'
 template: |
   ## Summary

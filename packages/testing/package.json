@@ -46,6 +46,10 @@
       "import": "./lib/esm/resources/TestNodejsFunction.js",
       "require": "./lib/cjs/resources/TestNodejsFunction.js"
     },
+    "./resources/web-function": {
+      "import": "./lib/esm/resources/TestWebFunction.js",
+      "require": "./lib/cjs/resources/TestWebFunction.js"
+    },
     "./resources/dynamodb": {
       "import": "./lib/esm/resources/TestDynamodbTable.js",
       "require": "./lib/cjs/resources/TestDynamodbTable.js"
@@ -58,10 +62,6 @@
       "import": "./lib/esm/lmi/naming.js",
       "require": "./lib/cjs/lmi/naming.js"
     },
-    "./lmi/handler": {
-      "import": "./lib/esm/lmi/handler.js",
-      "require": "./lib/cjs/lmi/handler.js"
-    },
     "./context": {
       "import": "./lib/esm/context.js",
       "require": "./lib/cjs/context.js"
@@ -69,6 +69,10 @@
     "./types": {
       "import": "./lib/esm/types.js",
       "require": "./lib/cjs/types.js"
+    },
+    "./utils/handler": {
+      "import": "./lib/esm/handler-utils.js",
+      "require": "./lib/cjs/handler-utils.js"
     },
     "./utils/xray-traces": {
       "import": "./lib/esm/xray-traces-utils.js",
@@ -80,6 +84,10 @@
       "resources/lambda": [
         "lib/cjs/resources/TestNodejsFunction.d.ts",
         "lib/esm/resources/TestNodejsFunction.d.ts"
+      ],
+      "resources/web-function": [
+        "lib/cjs/resources/TestWebFunction.d.ts",
+        "lib/esm/resources/TestWebFunction.d.ts"
       ],
       "resources/dynamodb": [
         "lib/cjs/resources/TestDynamodbTable.d.ts",
@@ -93,10 +101,6 @@
         "lib/cjs/lmi/naming.d.ts",
         "lib/esm/lmi/naming.d.ts"
       ],
-      "lmi/handler": [
-        "lib/cjs/lmi/handler.d.ts",
-        "lib/esm/lmi/handler.d.ts"
-      ],
       "types": [
         "lib/cjs/types.d.ts",
         "lib/esm/types.d.ts"
@@ -104,6 +108,10 @@
       "context": [
         "lib/cjs/context.d.ts",
         "lib/esm/context.d.ts"
+      ],
+      "utils/handler": [
+        "lib/cjs/handler-utils.d.ts",
+        "lib/esm/handler-utils.d.ts"
       ],
       "utils/xray-traces": [
         "lib/cjs/xray-traces-utils.d.ts",
@@ -127,9 +135,9 @@
   "homepage": "https://github.com/aws-powertools/powertools-lambda-typescript/tree/main/packages/testing#readme",
   "dependencies": {
     "@aws-cdk/toolkit-lib": "^1.47.0",
-    "@aws-sdk/client-cloudformation": "^3.1189.0",
-    "@aws-sdk/client-cloudwatch-logs": "^3.1189.0",
-    "@aws-sdk/client-lambda": "^3.1189.0",
+    "@aws-sdk/client-cloudformation": "^3.1194.0",
+    "@aws-sdk/client-cloudwatch-logs": "^3.1194.0",
+    "@aws-sdk/client-lambda": "^3.1194.0",
     "@aws/lambda-invoke-store": "0.3.0",
     "@smithy/util-utf8": "^4.5.2",
     "aws-cdk-lib": "^2.279.0",

@@ -7,6 +7,11 @@ import type {
 import type { Router } from './Router.js';
 
 /**
+ * The maximum number of resolved route handlers kept in the cache.
+ */
+const RESOLVER_CACHE_MAX_SIZE = 100;
+
+/**
  * Registry for storing route handlers for the `onPublish` and `onSubscribe` events in AWS AppSync Events APIs.
  *
  * This class should not be used directly unless you are implementing a custom router.
@@ -29,11 +34,13 @@ class RouteHandlerRegistry {
   /**
    * A cache for storing the resolved route handlers.
    * This is used to improve performance by avoiding repeated regex matching.
+   *
+   * The cache is replaced with an empty one when a route is registered, so that it
+   * never keeps a handler resolved before the new route existed.
    */
-  readonly #resolverCache: LRUCache<string, RouteHandlerOptions<boolean>> =
-    new LRUCache({
-      maxSize: 100,
-    });
+  #resolverCache: LRUCache<string, RouteHandlerOptions<boolean>> = new LRUCache(
+    { maxSize: RESOLVER_CACHE_MAX_SIZE }
+  );
   /**
    * A set of warning messages to avoid duplicate warnings.
    */
@@ -52,6 +59,9 @@ class RouteHandlerRegistry {
    * Wildcards are allowed only at the end of the path, for example `/default/*` or `/default/foo/*`.
    *
    * If the path is already registered, the previous handler will be replaced and a warning will be logged.
+   *
+   * Registering a route clears the resolved handler cache, so that a path a request
+   * already resolved is matched against the new route too.
    *
    * @param options - The options for the route handler
    * @param options.path - The path of the event to be registered, default is `/default/*`
@@ -80,6 +90,7 @@ class RouteHandlerRegistry {
       handler,
       aggregate,
     });
+    this.#resolverCache = new LRUCache({ maxSize: RESOLVER_CACHE_MAX_SIZE });
   }
 
   /**

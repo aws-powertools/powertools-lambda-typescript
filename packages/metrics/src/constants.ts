@@ -27,6 +27,26 @@ const MAX_METRIC_VALUES_SIZE = 100;
  */
 const MAX_DIMENSION_COUNT = 29;
 /**
+ * The maximum length constraint of a dimension name.
+ *
+ * @see {@link https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_Dimension.html | Amazon CloudWatch Dimension}
+ */
+const MAX_DIMENSION_NAME_LENGTH = 255;
+/**
+ * The maximum length constraint of a dimension value.
+ *
+ * @see {@link https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_Dimension.html | Amazon CloudWatch Dimension}
+ */
+const MAX_DIMENSION_VALUE_LENGTH = 1024;
+/**
+ * The key of the metadata node that holds the metric directive at the root of an EMF document.
+ *
+ * The key is reserved by the EMF specification, so it cannot be used as a metric, dimension, or metadata key.
+ *
+ * @see {@link https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html | Amazon CloudWatch Embedded Metric Format Specification}
+ */
+const EMF_RESERVED_KEY = '_aws';
+/**
  * The maximum age of a timestamp in milliseconds that can be emitted in a metric.
  * This is set to 14 days.
  */
@@ -88,7 +108,10 @@ export {
   DEFAULT_NAMESPACE,
   EMF_MAX_TIMESTAMP_FUTURE_AGE,
   EMF_MAX_TIMESTAMP_PAST_AGE,
+  EMF_RESERVED_KEY,
   MAX_DIMENSION_COUNT,
+  MAX_DIMENSION_NAME_LENGTH,
+  MAX_DIMENSION_VALUE_LENGTH,
   MAX_METRIC_NAME_LENGTH,
   MAX_METRIC_VALUES_SIZE,
   MAX_METRICS_SIZE,

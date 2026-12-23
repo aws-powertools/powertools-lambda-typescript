@@ -16,10 +16,16 @@ import { ArityError, JMESPathTypeError, VariadicArityError } from './errors.js';
  * this reason we wrap the original isTruthy function from the commons package
  * and add a check for numbers.
  *
+ * An expression reference, such as the one produced by `&foo`, is a value of
+ * its own rather than a JSON document, and it is always truthy.
+ *
  * @param value - The value to check
  */
 const isTruthy = (value: unknown): boolean => {
   if (isNumber(value)) {
+    return true;
+  }
+  if (value instanceof Expression) {
     return true;
   }
   return isTruthyJS(value);

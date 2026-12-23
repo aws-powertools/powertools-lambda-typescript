@@ -58,6 +58,29 @@ describe('Schema: AppSync Events', () => {
       // Assess
       expect(parsedEvent).toEqual(event);
     });
+
+    it('parses a publish event carrying the result of a previous operation', () => {
+      // Prepare
+      const event = structuredClone(
+        baseEvent
+      ) as unknown as AppSyncEventsPublishEvent;
+      event.info.operation = 'PUBLISH';
+      event.prev = 'previous-result-data';
+      event.events = [
+        {
+          payload: {
+            event_1: 'data_1',
+          },
+          id: '5f7dfbd1-b8ff-4c20-924e-23b42db467a0',
+        },
+      ];
+
+      // Act
+      const parsedEvent = AppSyncEventsPublishSchema.parse(event);
+
+      // Assess
+      expect(parsedEvent).toEqual(event);
+    });
   });
 
   describe('AppSyncEventsSubscribeSchema', () => {

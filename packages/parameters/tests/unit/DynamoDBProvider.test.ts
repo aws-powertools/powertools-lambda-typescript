@@ -9,10 +9,13 @@ import {
   QueryCommand,
 } from '@aws-sdk/client-dynamodb';
 import { marshall } from '@aws-sdk/util-dynamodb';
+import { toBase64 } from '@smithy/util-base64';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DynamoDBProvider } from '../../src/dynamodb/index.js';
 import type { DynamoDBProviderOptions } from '../../src/types/DynamoDBProvider.js';
+
+const encoder = new TextEncoder();
 
 vi.mock('@aws-lambda-powertools/commons', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@aws-lambda-powertools/commons')>()),
@@ -572,6 +575,105 @@ describe('Class: DynamoDBProvider', () => {
           ':status': { S: 'active' },
         },
       });
+    });
+
+    it('transforms each item of every page when called with options but no sdkOptions', async () => {
+      // Prepare
+      const provider = new DynamoDBProvider({ tableName: 'test-table' });
+      client
+        .on(QueryCommand)
+        .resolvesOnce({
+          Items: [
+            marshall({
+              id: 'my-hash-key',
+              sk: 'a.json',
+              value: '{"page":1}',
+            }),
+          ],
+          LastEvaluatedKey: marshall({ id: 'my-hash-key', sk: 'a.json' }),
+        })
+        .resolvesOnce({
+          Items: [
+            marshall({
+              id: 'my-hash-key',
+              sk: 'b.binary',
+              value: toBase64(encoder.encode('page-two')),
+            }),
+          ],
+        });
+
+      // Act
+      const parameters = await provider.getMultiple('my-hash-key', {
+        transform: 'auto',
+      });
+
+      // Assess
+      expect(parameters).toStrictEqual({
+        'a.json': { page: 1 },
+        'b.binary': 'page-two',
+      });
+    });
+
+    it('throws a GetParameterError naming the sort attribute when an item does not carry it', async () => {
+      // Prepare
+      const provider = new DynamoDBProvider({ tableName: 'test-table' });
+      client.on(QueryCommand).resolves({
+        Items: [marshall({ id: 'my-hash-key', value: 'orphaned-value' })],
+      });
+
+      // Act & Assess
+      await expect(provider.getMultiple('my-hash-key')).rejects.toThrow(
+        'An item in path my-hash-key of table test-table has no sk attribute'
+      );
+    });
+
+    it('throws a GetParameterError naming the value attribute when an item does not carry it', async () => {
+      // Prepare
+      const provider = new DynamoDBProvider({ tableName: 'test-table' });
+      client.on(QueryCommand).resolves({
+        Items: [marshall({ id: 'my-hash-key', sk: 'a' })],
+      });
+
+      // Act & Assess
+      await expect(provider.getMultiple('my-hash-key')).rejects.toThrow(
+        'Item a in path my-hash-key of table test-table has no value attribute'
+      );
+    });
+
+    it('throws a GetParameterError naming the attributes set in the constructor', async () => {
+      // Prepare
+      const provider = new DynamoDBProvider({
+        tableName: 'test-table',
+        sortAttr: 'sort',
+        valueAttr: 'val',
+      });
+      client.on(QueryCommand).resolves({
+        Items: [marshall({ id: 'my-hash-key', val: 'orphaned-value' })],
+      });
+
+      // Act & Assess
+      await expect(provider.getMultiple('my-hash-key')).rejects.toThrow(
+        'An item in path my-hash-key of table test-table has no sort attribute'
+      );
+    });
+
+    it('returns an item whose sort key is __proto__ as an own property', async () => {
+      // Prepare
+      const provider = new DynamoDBProvider({ tableName: 'test-table' });
+      client.on(QueryCommand).resolves({
+        Items: [
+          marshall({ id: 'my-hash-key', sk: '__proto__', value: 'safe-value' }),
+        ],
+      });
+
+      // Act
+      const parameters = await provider.getMultiple('my-hash-key');
+
+      // Assess
+      expect(
+        Object.getOwnPropertyDescriptor(parameters, '__proto__')?.value
+      ).toBe('safe-value');
+      expect(Object.getPrototypeOf(parameters)).toBe(Object.prototype);
     });
   });
 });

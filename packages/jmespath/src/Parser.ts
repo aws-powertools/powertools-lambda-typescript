@@ -49,9 +49,9 @@ class Parser {
    */
   readonly #projectionStop = 10;
   /**
-   * Cache object
+   * Cache of parsed expressions, keyed by expression.
    */
-  #cache: Record<string, ParsedResult> = {};
+  readonly #cache = new Map<string, ParsedResult>();
   /**
    * The maximum size of the cache.
    */
@@ -74,13 +74,13 @@ class Parser {
    * @param expression - The JMESPath expression to parse.
    */
   public parse(expression: string): ParsedResult {
-    const cached = this.#cache[expression];
+    const cached = this.#cache.get(expression);
     if (cached) {
       return cached;
     }
     const parsedResult = this.#doParse(expression);
-    this.#cache[expression] = parsedResult;
-    if (Object.keys(this.#cache).length > this.#maxCacheSize) {
+    this.#cache.set(expression, parsedResult);
+    if (this.#cache.size > this.#maxCacheSize) {
       this.#evictCache();
     }
 
@@ -91,7 +91,7 @@ class Parser {
    * Purge the entire cache.
    */
   public purgeCache(): void {
-    this.#cache = {};
+    this.#cache.clear();
   }
 
   /**
@@ -140,8 +140,9 @@ class Parser {
     let left = this.#getNudFunction(leftToken);
     let currentToken = this.#currentToken();
     while (bindingPower < BINDING_POWER[currentToken]) {
+      const ledToken = this.#lookaheadToken(0);
       this.#advance();
-      left = this.#getLedFunction(currentToken, left);
+      left = this.#getLedFunction(ledToken, left);
       currentToken = this.#currentToken();
     }
 
@@ -166,7 +167,7 @@ class Parser {
       case 'star':
         return this.#processStarToken();
       case 'filter':
-        return this.#getLedFunction(tokenType, identity());
+        return this.#getLedFunction(token, identity());
       case 'lbrace':
         return this.#parseMultiSelectHash();
       case 'lparen':
@@ -308,10 +309,14 @@ class Parser {
    * Get the led function for a token. This is the function that
    * is called when a token is found in the middle of an expression.
    *
-   * @param tokenType - The type of token to get the led function for.
+   * A token that cannot continue an expression is reported as a parse error
+   * at its own position.
+   *
+   * @param token - The token to get the led function for.
    * @param leftNode - The left hand side of the expression.
    */
-  #getLedFunction(tokenType: Token['type'], leftNode: Node): Node {
+  #getLedFunction(token: Token, leftNode: Node): Node {
+    const { type: tokenType } = token;
     switch (tokenType) {
       case 'dot':
         return this.#processDotToken(leftNode);
@@ -337,7 +342,11 @@ class Parser {
       case 'lbracket':
         return this.#processLBracketToken(leftNode);
       default:
-        return this.#throwParseError();
+        return this.#throwParseError({
+          lexPosition: token.start,
+          tokenValue: token.value,
+          tokenType,
+        });
     }
   }
 
@@ -419,9 +428,21 @@ class Parser {
   /**
    * Process a left parenthesis token.
    *
+   * Only a plain field can be used as a function name, so anything else on the
+   * left hand side is a parse error.
+   *
    * @param leftNode - The left hand side of the expression.
    */
   #processLParenToken(leftNode: Node): Node {
+    if (leftNode.type !== 'field') {
+      const nameToken = this.#lookaheadToken(-2);
+      this.#throwParseError({
+        lexPosition: nameToken.start,
+        tokenValue: nameToken.value,
+        tokenType: nameToken.type,
+        reason: `Invalid function name '${nameToken.value}'`,
+      });
+    }
     const name = leftNode.value as string;
     const args = [];
     while (this.#currentToken() !== 'rparen') {
@@ -826,17 +847,11 @@ class Parser {
    * Remove half of the cached expressions randomly.
    */
   #evictCache(): void {
-    const newCache = Object.keys(this.#cache).reduce(
-      (acc: { [key: string]: ParsedResult }, key: string) => {
-        if (randomInt(0, 100) > 50) {
-          acc[key] = this.#cache[key];
-        }
-
-        return acc;
-      },
-      {}
-    );
-    this.#cache = newCache;
+    for (const key of this.#cache.keys()) {
+      if (randomInt(0, 100) <= 50) {
+        this.#cache.delete(key);
+      }
+    }
   }
 }
 

@@ -9,6 +9,10 @@ import type { LambdaFunctionContext, LogAttributes } from './types/logKeys.js';
  * choosing between AsyncLocalStorage (when in async context) and a fallback
  * object (when outside async context). The decision is made at runtime on
  * every method call to support Lambda's transition to async contexts.
+ *
+ * A key is removed by setting it to `undefined`, so `undefined` marks the
+ * absence of a key: every other value, falsy ones included, is a value the
+ * store keeps and logs.
  */
 class LogAttributesStore {
   readonly #temporaryAttributes = new InvocationScoped<LogAttributes>(
@@ -50,7 +54,7 @@ class LogAttributesStore {
     for (const key of keys) {
       tempAttrs[key] = undefined;
 
-      if (this.#persistentAttributes[key]) {
+      if (this.#persistentAttributes[key] !== undefined) {
         keysMap.set(key, 'persistent');
       } else {
         keysMap.delete(key);
@@ -67,7 +71,7 @@ class LogAttributesStore {
     const keysMap = this.#getKeys();
 
     for (const key of Object.keys(tempAttrs)) {
-      if (this.#persistentAttributes[key]) {
+      if (this.#persistentAttributes[key] !== undefined) {
         keysMap.set(key, 'persistent');
       } else {
         keysMap.delete(key);
@@ -127,7 +131,7 @@ class LogAttributesStore {
     for (const key of keys) {
       this.#persistentAttributes[key] = undefined;
 
-      if (tempAttrs[key]) {
+      if (tempAttrs[key] !== undefined) {
         keysMap.set(key, 'temp');
       } else {
         keysMap.delete(key);

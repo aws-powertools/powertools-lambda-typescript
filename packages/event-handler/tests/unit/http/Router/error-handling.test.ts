@@ -921,19 +921,12 @@ describe.each([
   { version: 'ALB', createEvent: createTestALBEvent },
 ])('Class: Router - Unhandled Error Logging ($version)', ({ createEvent }) => {
   beforeEach(() => {
-    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
   it('logs the error when a route throws and no error handler matches', async () => {
     // Prepare
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    const app = new Router({ logger });
+    const app = new Router();
     const error = new Error('boom');
     app.get('/test', () => {
       throw error;
@@ -944,8 +937,8 @@ describe.each([
 
     // Assess
     expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
       'Unhandled error, returning 500 Internal Server Error',
       error
     );
@@ -953,13 +946,7 @@ describe.each([
 
   it('logs the error when a middleware throws', async () => {
     // Prepare
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    const app = new Router({ logger });
+    const app = new Router();
     const error = new Error('middleware boom');
     app.use(async () => {
       throw error;
@@ -971,8 +958,8 @@ describe.each([
 
     // Assess
     expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
       'Unhandled error, returning 500 Internal Server Error',
       error
     );
@@ -980,13 +967,7 @@ describe.each([
 
   it('logs the error thrown by a custom error handler', async () => {
     // Prepare
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    const app = new Router({ logger });
+    const app = new Router();
     const handlerError = new Error('handler boom');
     app.errorHandler(Error, async () => {
       throw handlerError;
@@ -1000,8 +981,8 @@ describe.each([
 
     // Assess
     expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
       'Unhandled error, returning 500 Internal Server Error',
       handlerError
     );
@@ -1009,13 +990,7 @@ describe.each([
 
   it('does not log at error level when an error handler handles the error', async () => {
     // Prepare
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    const app = new Router({ logger });
+    const app = new Router();
     app.errorHandler(Error, async () => ({
       statusCode: HttpStatusCodes.INTERNAL_SERVER_ERROR,
       message: 'handled',
@@ -1029,7 +1004,7 @@ describe.each([
 
     // Assess
     expect(JSON.parse(result.body ?? '{}').message).toBe('handled');
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1047,13 +1022,7 @@ describe.each([
     'does not log at error level when a route throws an unhandled $name',
     async ({ error, statusCode }) => {
       // Prepare
-      const logger = {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      };
-      const app = new Router({ logger });
+      const app = new Router();
       app.get('/test', () => {
         throw error;
       });
@@ -1063,19 +1032,13 @@ describe.each([
 
       // Assess
       expect(result.statusCode).toBe(statusCode);
-      expect(logger.error).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
     }
   );
 
   it('does not log at error level when no route matches', async () => {
     // Prepare
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    const app = new Router({ logger });
+    const app = new Router();
 
     // Act
     const result = await app.resolve(
@@ -1085,18 +1048,12 @@ describe.each([
 
     // Assess
     expect(result.statusCode).toBe(HttpStatusCodes.NOT_FOUND);
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it('does not log at error level when an error handler rethrows as an HttpError', async () => {
     // Prepare
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    const app = new Router({ logger });
+    const app = new Router();
     app.errorHandler(Error, async () => {
       throw new BadRequestError('Translated error');
     });
@@ -1109,25 +1066,7 @@ describe.each([
 
     // Assess
     expect(result.statusCode).toBe(HttpStatusCodes.BAD_REQUEST);
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
-  it('logs to the global console when no logger is provided', async () => {
-    // Prepare
-    const app = new Router();
-    const error = new Error('boom');
-    app.get('/test', () => {
-      throw error;
-    });
-
-    // Act
-    await app.resolve(createEvent('/test', 'GET'), context);
-
-    // Assess
-    expect(console.error).toHaveBeenCalledTimes(1);
-    expect(console.error).toHaveBeenCalledWith(
-      'Unhandled error, returning 500 Internal Server Error',
-      error
-    );
-  });
 });

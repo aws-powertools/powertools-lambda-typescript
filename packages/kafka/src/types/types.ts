@@ -215,9 +215,9 @@ type Record = {
    */
   value?: string | null;
   /**
-   * Array of record headers
+   * Array of record headers, or `null`/`undefined` if not present
    */
-  headers: RecordHeader[] | null;
+  headers?: RecordHeader[] | null;
   /**
    * Metadata about the value schema
    */

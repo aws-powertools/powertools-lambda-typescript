@@ -13,6 +13,14 @@ describe('Avro Deserializer: ', () => {
       { "name": "price", "type": "double" }
     ]
   }`;
+  const userSchema = `{
+    "type": "record",
+    "name": "User",
+    "fields": [
+      { "name": "name", "type": "string" },
+      { "name": "email", "type": ["null", "string"], "default": null }
+    ]
+  }`;
 
   beforeAll(async () => {
     deserialize = await createDeserializer();
@@ -188,7 +196,7 @@ describe('Avro Deserializer: ', () => {
     // Act & Assess
     expect(
       deserialize(message, '["null", "bytes"]', { wireFormat: 'confluent' })
-    ).toEqual({ bytes: Buffer.from([0x02, 0x41]) });
+    ).toEqual(Buffer.from([0x02, 0x41]));
   });
 
   it('returns null for a header-only payload when the schema is null', () => {
@@ -225,5 +233,191 @@ describe('Avro Deserializer: ', () => {
         'Unsupported Avro wire format: glue'
       )
     );
+  });
+
+  it('decodes an optional field to the value of its branch', () => {
+    // Prepare
+    const message = 'BkJvYgIeYm9iQGV4YW1wbGUuY29t';
+
+    // Act & Assess
+    expect(deserialize(message, userSchema)).toEqual({
+      name: 'Bob',
+      email: 'bob@example.com',
+    });
+  });
+
+  it('decodes an unset optional field to null', () => {
+    // Prepare
+    const message = 'BkJvYgA=';
+
+    // Act & Assess
+    expect(deserialize(message, userSchema)).toEqual({
+      name: 'Bob',
+      email: null,
+    });
+  });
+
+  it('decodes a top-level union to the value of its branch', () => {
+    // Prepare
+    const message = 'AgpoZWxsbw==';
+
+    // Act & Assess
+    expect(deserialize(message, '["null","string"]')).toBe('hello');
+  });
+
+  it('decodes the unions nested in an array to the value of their branch', () => {
+    // Prepare
+    const message = 'BgICYQACAmIA';
+    const schema = JSON.stringify({
+      type: 'record',
+      name: 'Tags',
+      fields: [
+        { name: 'tags', type: { type: 'array', items: ['null', 'string'] } },
+      ],
+    });
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toEqual({
+      tags: ['a', null, 'b'],
+    });
+  });
+
+  it('decodes the unions nested in a map to the value of their branch', () => {
+    // Prepare
+    const message = 'Aghvbmx5Ag4A';
+    const schema = JSON.stringify({
+      type: 'record',
+      name: 'Meta',
+      fields: [
+        { name: 'meta', type: { type: 'map', values: ['null', 'int'] } },
+      ],
+    });
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toEqual({ meta: { only: 7 } });
+  });
+
+  it('decodes a union of a named type to the value of its branch', () => {
+    // Prepare
+    const message = 'Ag5TZWF0dGxlAgo5ODEwMQ==';
+    const schema = JSON.stringify([
+      'null',
+      {
+        type: 'record',
+        name: 'com.example.Address',
+        fields: [
+          { name: 'city', type: 'string' },
+          { name: 'zip', type: ['null', 'string'] },
+        ],
+      },
+    ]);
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toEqual({
+      city: 'Seattle',
+      zip: '98101',
+    });
+  });
+
+  it('decodes a union of an enum to the symbol of its branch', () => {
+    // Prepare
+    const message = 'AgI=';
+    const schema = JSON.stringify([
+      'null',
+      { type: 'enum', name: 'Color', symbols: ['RED', 'GREEN'] },
+    ]);
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toBe('GREEN');
+  });
+
+  it('decodes the unions nested in an array nested in a union', () => {
+    // Prepare
+    const message = 'AgQCAgZBLTEAAA==';
+    const schema = JSON.stringify({
+      type: 'record',
+      name: 'Order',
+      fields: [
+        {
+          name: 'items',
+          type: [
+            'null',
+            {
+              type: 'array',
+              items: [
+                'null',
+                {
+                  type: 'record',
+                  name: 'Item',
+                  fields: [{ name: 'sku', type: ['null', 'string'] }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toEqual({
+      items: [{ sku: 'A-1' }, null],
+    });
+  });
+
+  it('keeps a record with a single field named after a type', () => {
+    // Prepare
+    const message = 'Fm5vdC1hLXVuaW9u';
+    const schema = JSON.stringify({
+      type: 'record',
+      name: 'Wrapper',
+      fields: [{ name: 'string', type: 'string' }],
+    });
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toEqual({ string: 'not-a-union' });
+  });
+
+  it('keeps a map with a single key named after a type', () => {
+    // Prepare
+    const message = 'AgxzdHJpbmcWbm90LWEtdW5pb24A';
+    const schema = JSON.stringify({ type: 'map', values: 'string' });
+
+    // Act & Assess
+    expect(deserialize(message, schema)).toEqual({ string: 'not-a-union' });
+  });
+
+  it('parses a schema once per schema string', () => {
+    // Prepare
+    const message = '0g8MTGFwdG9wUrgehes/j0A=';
+
+    // Act
+    const first = deserialize(message, productSchema);
+    const second = deserialize(message, productSchema);
+
+    // Assess
+    expect(Object.getPrototypeOf(first)).toBe(Object.getPrototypeOf(second));
+  });
+
+  it('throws on every attempt to deserialize with an invalid schema', () => {
+    // Prepare
+    const message = '0g8MTGFwdG9wUrgehes/j0A=';
+    const schema = '{ "type": "record" }';
+
+    // Act & Assess
+    expect(() => deserialize(message, schema)).toThrow(
+      KafkaConsumerDeserializationError
+    );
+    expect(() => deserialize(message, schema)).toThrow(
+      KafkaConsumerDeserializationError
+    );
+  });
+
+  it('returns the same deserializer on repeated calls', async () => {
+    // Prepare & Act
+    const first = await createDeserializer();
+    const second = await createDeserializer();
+
+    // Assess
+    expect(first).toBe(second);
   });
 });

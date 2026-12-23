@@ -1,5 +1,21 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix schemas and envelopes found by auditing the package ([#6158](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6158)) ([011c2c3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/011c2c3b82c8b636b0977706f80d8b3853542c54))
+- accept AppSync resolver events from common setups ([#6093](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6093)) ([b21f940](https://github.com/aws-powertools/powertools-lambda-typescript/commit/b21f940fa13210b1154f04259ce3ede1e5074f7d))
+- keep the optional topicArn in SES receipt actions ([#6089](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6089)) ([f5305c0](https://github.com/aws-powertools/powertools-lambda-typescript/commit/f5305c03cd965644e226fca86956e44ccd052f94))
+- add a schema for each API Gateway WebSocket event ([#6002](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6002)) ([8ebea16](https://github.com/aws-powertools/powertools-lambda-typescript/commit/8ebea16ffa56d51f218036b9b803ec65182e443f))
+- support tumbling window fields in KinesisDynamoDBStreamSchema ([#6056](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6056)) ([2005bd2](https://github.com/aws-powertools/powertools-lambda-typescript/commit/2005bd2d29e381c3aa67f90422dea9b97be8da93))
+- add extractedFields to CloudWatchLogEventSchema ([#6055](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6055)) ([c39dbe0](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c39dbe0fbb870ccb64bc433cac039ca466d068ec))
+- keep policyLevel in CloudWatch Logs decoded payload ([#6024](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6024)) ([c035f76](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c035f76c27893b0e636b7809f2f1efadf00cc49e))
+
+### Improvements
+
+- cache extended schemas in envelopes ([#6111](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6111)) ([04d09ba](https://github.com/aws-powertools/powertools-lambda-typescript/commit/04d09ba9c411e70479dd89d8365c4afcb63086b8))
+- check for gzip magic number before decompressing ([#6105](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6105)) ([6be0272](https://github.com/aws-powertools/powertools-lambda-typescript/commit/6be0272498a5594cb990f56b3eef43954c98457a))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

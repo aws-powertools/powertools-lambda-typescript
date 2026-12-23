@@ -1,5 +1,13 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix edge cases found by auditing the package ([#6160](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6160)) ([66ee462](https://github.com/aws-powertools/powertools-lambda-typescript/commit/66ee4620632f2e9a2d37a84cd2b9749977ef661c))
+- keep the Lambda context per invocation ([#6153](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6153)) ([dabf04b](https://github.com/aws-powertools/powertools-lambda-typescript/commit/dabf04b664085d706fc4d63f0a8b8f80e256c97c))
+- handle composite keys in local cache and error messages ([#6057](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6057)) ([323b030](https://github.com/aws-powertools/powertools-lambda-typescript/commit/323b03031987ad3ba8df619acc7393bcf5696e83))
+- serialize response data before saving to DynamoDB ([#6070](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6070)) ([258054f](https://github.com/aws-powertools/powertools-lambda-typescript/commit/258054f306f65f1edd2bfa4247c0b54d1f70d24b))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

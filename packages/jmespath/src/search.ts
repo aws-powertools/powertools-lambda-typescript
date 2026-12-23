@@ -37,10 +37,12 @@ const parser = new Parser();
  *   body: "{\"foo\": \"bar\"}"
  * };
  *
+ * const customFunctions = new PowertoolsFunctions();
+ *
  * const result = search(
  *   'powertools_json(body)',
  *   data,
- *   { customFunctions: new PowertoolsFunctions() }
+ *   { customFunctions }
  * );
  * console.log(result); // { foo: 'bar' }
  * ```

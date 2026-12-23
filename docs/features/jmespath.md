@@ -202,7 +202,7 @@ Here is an example of how to decompress messages compressed using the [Brotli co
 
 === "PowertoolsCustomFunction.ts"
 
-    ```ts hl_lines="3 9 25-26"
+    ```ts hl_lines="3 9 22 27-28"
     --8<--
      examples/snippets/jmespath/powertoolsCustomFunction.ts::8
      examples/snippets/jmespath/powertoolsCustomFunction.ts:10:
@@ -212,6 +212,7 @@ Here is an example of how to decompress messages compressed using the [Brotli co
 
     1.  The function signature can be enforced at runtime by using the `@Functions.signature` decorator.
     2.  The name of the function must start with the `func` prefix.
+    3.  Create the instance once, outside the handler, so that its functions are looked up once and reused across invocations.
 
 === "powertoolsCustomFunction.json"
 

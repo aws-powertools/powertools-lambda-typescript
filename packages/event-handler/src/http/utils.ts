@@ -58,6 +58,17 @@ const escapeStaticText = (path: string): string =>
 const getRegexSource = (path: Path): string =>
   isString(path) ? escapeStaticText(path) : getPathString(path);
 
+/**
+ * Returns the combined flags of the `RegExp` routes given. `g` and `y` are
+ * left out because they make `RegExp.exec()` stateful across requests.
+ *
+ * @param paths - The routes to read the flags from
+ */
+const getRouteFlags = (...paths: Path[]): string =>
+  [...new Set(paths.flatMap((path) => (isRegExp(path) ? [...path.flags] : [])))]
+    .filter((flag) => flag !== 'g' && flag !== 'y')
+    .join('');
+
 export function compilePath(path: Path): CompiledRoute {
   const paramNames: string[] = [];
 
@@ -74,7 +85,7 @@ export function compilePath(path: Path): CompiledRoute {
 
   return {
     path,
-    regex: new RegExp(finalPattern),
+    regex: new RegExp(finalPattern, getRouteFlags(path)),
     paramNames,
     isDynamic: paramNames.length > 0,
   };
@@ -411,7 +422,8 @@ const groupTopLevelAlternation = (source: string): string =>
  * When joining regex sources, a prefix or path with a top-level alternation
  * (e.g. `/v1|/v2`) is wrapped in a group so the alternation stays scoped to
  * its own part of the path. A string prefix or path joined with a `RegExp`
- * has its static text escaped, so it still matches literally.
+ * has its static text escaped, so it still matches literally. The joined
+ * `RegExp` keeps the flags of both.
  *
  * Returns a `RegExp` if either argument is a `RegExp`; otherwise a
  * `/${string}` typed value.
@@ -426,7 +438,8 @@ export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
     const pathStr = getRegexSource(path);
     const sep = pathStr.startsWith('/') ? '' : '/';
     return new RegExp(
-      `${groupTopLevelAlternation(prefixStr)}${sep}${groupTopLevelAlternation(pathStr)}`
+      `${groupTopLevelAlternation(prefixStr)}${sep}${groupTopLevelAlternation(pathStr)}`,
+      getRouteFlags(prefix, path)
     );
   }
   const joined = `${stripTrailingSlashes(prefix)}${path}`;

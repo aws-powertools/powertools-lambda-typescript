@@ -969,6 +969,9 @@ describe('Path Utilities', () => {
         prefix: /\/v1|\/v2/,
         expected: /(\/v1|\/v2)\/users\/:id\/posts\|\/groups/,
       },
+      { path: /\/users/i, prefix: '/api', expected: /\/api\/users/i },
+      { path: '/users', prefix: /\/api/s, expected: /\/api\/users/s },
+      { path: /\/users/i, prefix: /\/api/is, expected: /\/api\/users/is },
     ])('resolves prefixed path', ({ path, prefix, expected }) => {
       // Prepare & Act
       const resolvedPath = resolvePrefixedPath(path as Path, prefix as Path);

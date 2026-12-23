@@ -387,6 +387,45 @@ describe('Class: RouteHandlerRegistry', () => {
       expect(literal?.handler).toBe(handler);
       expect(other).toBeNull();
     });
+
+    it('keeps the flags of a regular expression route', () => {
+      // Prepare
+      const registry = new RouteHandlerRegistry({ logger: console });
+      const handler = () => ({ matched: true });
+      registry.register(
+        new Route(HttpVerbs.GET, /^\/users\/[a-z]+$/i, handler)
+      );
+
+      // Act
+      const result = registry.resolve(HttpVerbs.GET, '/USERS/ALICE');
+
+      // Assess
+      expect(result?.handler).toBe(handler);
+    });
+
+    it.each(['g', 'y'])(
+      'matches a regular expression route with the %s flag on every request',
+      (flag) => {
+        // Prepare
+        const registry = new RouteHandlerRegistry({ logger: console });
+        const handler = () => ({ matched: true });
+        registry.register(
+          new Route(
+            HttpVerbs.GET,
+            new RegExp(String.raw`\/users`, flag),
+            handler
+          )
+        );
+
+        // Act
+        const first = registry.resolve(HttpVerbs.GET, '/users');
+        const second = registry.resolve(HttpVerbs.GET, '/users');
+
+        // Assess
+        expect(first?.handler).toBe(handler);
+        expect(second?.handler).toBe(handler);
+      }
+    );
   });
 
   describe('Parameter Processing', () => {

@@ -20,7 +20,7 @@ class CustomFunctions extends PowertoolsFunctions {
   }
 }
 
-const customFunctions = new CustomFunctions();
+const customFunctions = new CustomFunctions(); // (3)!
 
 export const handler = async (event: { payload: string }): Promise<void> => {
   const message = extractDataFromEnvelope<string>(

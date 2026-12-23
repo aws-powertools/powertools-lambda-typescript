@@ -672,13 +672,11 @@ describe('Coverage tests', () => {
     it('throws on every search for an unknown function when the instance is reused', () => {
       // Prepare
       const customFunctions = new PowertoolsFunctions();
+      const searchUnknown = () => search('nope(@)', {}, { customFunctions });
 
       // Act & Assess
-      for (let attempt = 0; attempt < 2; attempt++) {
-        expect(() => search('nope(@)', {}, { customFunctions })).toThrow(
-          UnknownFunctionError
-        );
-      }
+      expect(searchUnknown).toThrow(UnknownFunctionError);
+      expect(searchUnknown).toThrow(UnknownFunctionError);
     });
 
     it('keeps the Powertools functions out of the default functions', () => {

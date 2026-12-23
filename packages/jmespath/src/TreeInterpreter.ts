@@ -34,7 +34,7 @@ class TreeInterpreter {
    * @param options The options to use for the interpreter.
    */
   public constructor(options?: JMESPathParsingOptions) {
-    this.#functions = options?.customFunctions || defaultFunctions;
+    this.#functions = options?.customFunctions ?? defaultFunctions;
   }
 
   /**

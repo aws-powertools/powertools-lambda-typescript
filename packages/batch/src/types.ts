@@ -126,6 +126,10 @@ type BatchProcessorConfig =
       parser: typeof parser;
       /**
        * Complete event schema using Standard Schema specification, mutually exclusive with `innerSchema`
+       *
+       * @remarks
+       * The schema must validate synchronously, as with the Parser utility. A record whose schema
+       * returns a promise is reported as a failed record.
        */
       schema: StandardSchemaV1;
       innerSchema?: never;
@@ -147,6 +151,9 @@ type BatchProcessorConfig =
        * @remarks
        * Only Zod schemas are supported for `innerSchema` as we rely on Zod's schema extension capabilities.
        * If you need to use a different Standard Schema-compatible library, use `schema` instead.
+       *
+       * The schema must validate synchronously, as with the Parser utility. A record whose schema
+       * returns a promise is reported as a failed record.
        */
       innerSchema: StandardSchemaV1;
       /**
@@ -202,13 +209,16 @@ type BatchProcessorConfig =
  *
  * **DynamoDB Records - Single Schema**
  *
+ * Both images are optional, since an `INSERT` record carries only a `NewImage` and a
+ * `REMOVE` record only an `OldImage`.
+ *
  * @example
  * ```typescript
  * const dynamoSchema = z.object({ id: z.string(), status: z.string() });
  * type MyDynamoRecord = ParsedRecord<DynamoDBRecord, z.infer<typeof dynamoSchema>>;
  *
  * const dynamoHandler = async (record: MyDynamoRecord) => {
- *   // record.dynamodb.NewImage and record.dynamodb.OldImage are both typed as { id: string, status: string }
+ *   // record.dynamodb.NewImage and record.dynamodb.OldImage are both typed as { id: string, status: string } | undefined
  * };
  * ```
  *
@@ -220,8 +230,8 @@ type BatchProcessorConfig =
  * type MyDynamoRecordSeparate = ParsedRecord<DynamoDBRecord, z.infer<typeof newSchema>, z.infer<typeof oldSchema>>;
  *
  * const dynamoHandlerSeparate = async (record: MyDynamoRecordSeparate) => {
- *   // record.dynamodb.NewImage is typed as { id: string, status: string, updatedAt: string }
- *   // record.dynamodb.OldImage is typed as { id: string, status: string }
+ *   // record.dynamodb.NewImage is typed as { id: string, status: string, updatedAt: string } | undefined
+ *   // record.dynamodb.OldImage is typed as { id: string, status: string } | undefined
  * };
  * ```
  */
@@ -236,8 +246,8 @@ type ParsedRecord<TRecord, TPayload, TOldPayload = TPayload> = TRecord extends {
     : TRecord extends { dynamodb?: StreamRecord }
       ? Omit<TRecord, 'dynamodb'> & {
           dynamodb: Omit<StreamRecord, 'NewImage' | 'OldImage'> & {
-            NewImage: TPayload;
-            OldImage: TOldPayload;
+            NewImage?: TPayload;
+            OldImage?: TOldPayload;
           };
         }
       : TRecord;

@@ -112,16 +112,18 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
    * The failures are collected based on the sequence number of the record
    * and formatted as a list of objects with the key `itemIdentifier` as
    * expected by the service.
+   *
+   * A record without a sequence number is still reported, with an empty identifier: Lambda
+   * treats an empty identifier as a failure of the whole batch, which retries the record
+   * instead of silently dropping it.
    */
   public collectDynamoDBFailures(): PartialItemFailures[] {
     const failures: PartialItemFailures[] = [];
 
     for (const msg of this.failureMessages) {
-      const msgId = (msg as DynamoDBRecord).dynamodb?.SequenceNumber;
-      /* v8 ignore else -- @preserve */
-      if (msgId) {
-        failures.push({ itemIdentifier: msgId });
-      }
+      failures.push({
+        itemIdentifier: (msg as DynamoDBRecord).dynamodb?.SequenceNumber ?? '',
+      });
     }
 
     return failures;

@@ -315,6 +315,9 @@ You have two approaches for schema validation:
 1. **Item schema only** (`innerSchema`) - Focus on your payload schema, we handle extending the base event structure
 2. **Full event schema** (`schema`) - Validate the entire event record structure with complete control
 
+!!! note "Synchronous validation"
+    As with the Parser utility, your schema must validate synchronously: a schema that returns a promise, such as one using Zod's `refine` with an `async` function, is reported as a failed record instead of being awaited.
+
 #### Benefits of parser integration
 
 Parser integration eliminates runtime errors from malformed data and provides compile-time type safety, making your code more reliable and easier to maintain. Invalid records are automatically marked as failed and won't reach your handler, reducing defensive coding.
@@ -365,7 +368,7 @@ Available transformers by event type:
     ```
 
 !!! note
-    If `innerSchema` is used with DynamoDB streams, the schema will be applied to both the `NewImage` and the `OldImage` by default. If you want to have dedicated schemas, see the section below.
+    If `innerSchema` is used with DynamoDB streams, the schema will be applied to both the `NewImage` and the `OldImage` by default, and both stay optional so that `INSERT` and `REMOVE` records, which carry only one of the two images, still parse. If you want to have dedicated schemas, see the section below.
 
 !!! tip
     Define your `innerSchema` outside the handler, as in the example above. The extended schema is built once per `innerSchema` object and reused across invocations, so creating a new schema on every invocation rebuilds it each time.
@@ -388,7 +391,7 @@ For complete control over validation, extend the built-in schemas with your cust
 
 === "DynamoDB Streams"
 
-    ```typescript hl_lines="6 17-19 24-28 35 37"
+    ```typescript hl_lines="6 17-19 24-28 34 35"
     --8<-- "examples/snippets/batch/advanced_parser_DynamoDB.ts"
     ```
 

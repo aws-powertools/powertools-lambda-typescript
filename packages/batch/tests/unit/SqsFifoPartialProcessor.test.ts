@@ -1,3 +1,5 @@
+import context from '@aws-lambda-powertools/testing-utils/context';
+import type { SQSRecord } from 'aws-lambda';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FullBatchFailureError,
@@ -8,7 +10,11 @@ import {
   SqsFifoPartialProcessorAsync,
   SqsFifoShortCircuitError,
 } from '../../src/index.js';
-import type { PartialItemFailureResponse } from '../../src/types.js';
+import { SqsFifoProcessor } from '../../src/SqsFifoProcessor.js';
+import type {
+  BatchProcessingOptions,
+  PartialItemFailureResponse,
+} from '../../src/types.js';
 import { sqsRecordFactory } from '../helpers/factories.js';
 import { sqsRecordHandler } from '../helpers/handlers.js';
 
@@ -37,6 +43,15 @@ const processors: ProcessorConfig[] = [
     isAsync: true,
   },
 ];
+
+// `SqsFifoProcessor` takes the base processing options, where `skipGroupOnError` is `never`:
+// only the FIFO processors accept the option, and they pass their own options down at runtime.
+const withSkipGroupOnError = {
+  skipGroupOnError: true,
+} as unknown as BatchProcessingOptions;
+const withoutSkipGroupOnError = {
+  skipGroupOnError: false,
+} as unknown as BatchProcessingOptions;
 
 describe('SQS FIFO Processors', () => {
   const ENVIRONMENT_VARIABLES = process.env;
@@ -97,7 +112,11 @@ describe('SQS FIFO Processors', () => {
         expect(result.batchItemFailures[1].itemIdentifier).toBe(
           thirdRecord.messageId
         );
-        expect(processor.errors[1]).toBeInstanceOf(SqsFifoShortCircuitError);
+        expect(processor.errors[1]).toMatchObject({
+          name: 'SqsFifoShortCircuitError',
+          message:
+            'A previous record failed processing. The remaining records were not processed to avoid out-of-order delivery.',
+        });
       });
 
       it('returns a result for every record when processing stops at the first failure', async () => {
@@ -170,9 +189,11 @@ describe('SQS FIFO Processors', () => {
           fourthRecord.messageId
         );
         expect(processor.errors.length).toBe(4);
-        expect(processor.errors[1]).toBeInstanceOf(
-          SqsFifoMessageGroupShortCircuitError
-        );
+        expect(processor.errors[1]).toMatchObject({
+          name: 'SqsFifoMessageGroupShortCircuitError',
+          message:
+            'A previous record from this message group failed processing',
+        });
         expect(processor.errors[3]).toBeInstanceOf(
           SqsFifoMessageGroupShortCircuitError
         );
@@ -239,6 +260,96 @@ describe('SQS FIFO Processors', () => {
           ],
         });
       });
+
+      it('clears the options of the previous invocation when registered without options', async () => {
+        // Prepare
+        const records = [sqsRecordFactory('fail', '1')];
+        const handler = vi.fn((record: SQSRecord) => sqsRecordHandler(record));
+        const processor = new processorClass();
+        processor.register(records, handler, {
+          context,
+          throwOnFullBatchFailure: false,
+        });
+        if (isAsync) {
+          await processor.process();
+        } else {
+          processor.processSync();
+        }
+
+        // Act
+        processor.register(records, handler);
+
+        // Assess
+        if (isAsync) {
+          await expect(processor.process()).rejects.toThrowError(
+            FullBatchFailureError
+          );
+        } else {
+          expect(() => processor.processSync()).toThrowError(
+            FullBatchFailureError
+          );
+        }
+        expect(handler).toHaveBeenLastCalledWith(records[0], undefined);
+      });
+
+      it('forgets the failed message groups of the previous invocation', async () => {
+        // Prepare
+        const failingRecord = sqsRecordFactory('fail', '1');
+        const succeedingRecord = sqsRecordFactory('success', '1');
+        const processor = new processorClass();
+        const handler = vi.fn((record: SQSRecord) => sqsRecordHandler(record));
+        const invocationOptions = {
+          skipGroupOnError: true,
+          throwOnFullBatchFailure: false,
+        };
+        const firstEvent = { Records: [failingRecord, succeedingRecord] };
+        const secondEvent = { Records: [succeedingRecord] };
+        if (isAsync) {
+          await processFunction(
+            firstEvent,
+            handler,
+            processor,
+            invocationOptions
+          );
+        } else {
+          processFunction(firstEvent, handler, processor, invocationOptions);
+        }
+
+        // Act
+        const result = isAsync
+          ? await processFunction(
+              secondEvent,
+              handler,
+              processor,
+              invocationOptions
+            )
+          : (processFunction(
+              secondEvent,
+              handler,
+              processor,
+              invocationOptions
+            ) as PartialItemFailureResponse);
+
+        // Assess
+        expect(result).toStrictEqual({ batchItemFailures: [] });
+        expect(handler).toHaveBeenLastCalledWith(succeedingRecord, undefined);
+      });
+
+      it('processes a record without message attributes', async () => {
+        // Prepare
+        const { attributes: _attributes, ...record } =
+          sqsRecordFactory('success');
+        const processor = new processorClass();
+        processor.register([record], sqsRecordHandler);
+
+        // Act
+        const results = isAsync
+          ? await processor.process()
+          : processor.processSync();
+
+        // Assess
+        expect(results).toStrictEqual([['success', record.body, record]]);
+      });
     });
   }
 
@@ -276,5 +387,33 @@ describe('SQS FIFO Processors', () => {
     expect(result1.batchItemFailures.length).toBe(1);
     expect(result2.batchItemFailures.length).toBe(0);
     expect(fn).toHaveBeenCalledTimes(3);
+  });
+
+  it('skips the current group only when the group failed and `skipGroupOnError` is enabled', () => {
+    // Prepare
+    const processor = new SqsFifoProcessor();
+    processor.prepare();
+    processor.setCurrentGroup('1');
+    processor.addToFailedGroup('1');
+
+    // Act & Assess
+    expect(processor.shouldSkipCurrentGroup()).toBe(false);
+    expect(processor.shouldSkipCurrentGroup(withoutSkipGroupOnError)).toBe(
+      false
+    );
+    expect(processor.shouldSkipCurrentGroup(withSkipGroupOnError)).toBe(true);
+  });
+
+  it('records the current group as failed only when `skipGroupOnError` is enabled', () => {
+    // Prepare
+    const processor = new SqsFifoProcessor();
+    processor.prepare();
+    processor.setCurrentGroup('1');
+
+    // Act
+    processor.processFailureForCurrentGroup({});
+
+    // Assess
+    expect(processor.shouldSkipCurrentGroup(withSkipGroupOnError)).toBe(false);
   });
 });

@@ -225,22 +225,51 @@ abstract class LogFormatter {
     }
 
     const stackLines = stack.split('\n');
-    const patterns = [
-      /\(([^()]*?):(\d+?):(\d+?)\)\\?$/,
-      /^\s*at\s+(.+?):(\d+?):(\d+?)\\?$/,
-    ];
+    const namedFrame = /\(([^()]*?):(\d+?):(\d+?)\)\\?$/;
 
     for (const item of stackLines) {
-      for (const pattern of patterns) {
-        const match = pattern.exec(item);
+      const match = namedFrame.exec(item);
+      if (Array.isArray(match)) {
+        return `${match[1]}:${Number(match[2])}`;
+      }
 
-        if (Array.isArray(match)) {
-          return `${match[1]}:${Number(match[2])}`;
-        }
+      const location = this.#getAnonymousFrameLocation(item);
+      if (location !== undefined) {
+        return location;
       }
     }
 
     return '';
+  }
+
+  /**
+   * Get the location of a stack frame without a function name, like `at /var/task/index.js:1:2`.
+   *
+   * The frame is parsed by looking for its last two colons rather than with a regular expression,
+   * so that the time it takes stays linear in the length of the line.
+   *
+   * @param line - line of the stack trace to parse
+   */
+  #getAnonymousFrameLocation(line: string): string | undefined {
+    const frame = line.trim();
+    if (!/^at\s/.test(frame)) {
+      return undefined;
+    }
+
+    const location = frame.slice(3).trimStart().replace(/\\$/, '');
+    const columnSeparator = location.lastIndexOf(':');
+    const lineSeparator = location.lastIndexOf(':', columnSeparator - 1);
+    if (lineSeparator <= 0) {
+      return undefined;
+    }
+
+    const lineNumber = location.slice(lineSeparator + 1, columnSeparator);
+    const columnNumber = location.slice(columnSeparator + 1);
+    if (!/^\d+$/.test(lineNumber) || !/^\d+$/.test(columnNumber)) {
+      return undefined;
+    }
+
+    return `${location.slice(0, lineSeparator)}:${Number(lineNumber)}`;
   }
 
   /**

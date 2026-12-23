@@ -1190,12 +1190,37 @@ describe('Formatters', () => {
       stack: 'A weird stack trace...',
       expected: '',
     },
+    {
+      action:
+        'returns an empty location when a frame without a function name has no line and column',
+      stack: 'Error: Things keep happening!\n   at native:1',
+      expected: '',
+    },
+    {
+      action:
+        'returns an empty location when the line and column of a frame are not numbers',
+      stack: 'Error: Things keep happening!\n   at /var/task/index.js:a:b',
+      expected: '',
+    },
   ])('it $action', ({ stack, expected }) => {
     // Act
     const errorLocation = formatter.getCodeLocation(stack);
 
     // Assess
     expect(errorLocation).toEqual(expected);
+  });
+
+  it('parses a long frame without a function name in linear time', () => {
+    // Prepare
+    const stack = `at ${' '.repeat(100_000)}x`;
+    const start = performance.now();
+
+    // Act
+    const errorLocation = formatter.getCodeLocation(stack);
+
+    // Assess
+    expect(errorLocation).toEqual('');
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   // #region custom JSON replacer

@@ -61,7 +61,9 @@ Signing and sending are deliberately kept separate, so you can use the signed re
 
 Set `service: 's3'` and use the bucket's region when signing S3 requests. S3 uses different canonical-path rules from other AWS services: the path is signed as S3 receives it, so the percent escapes already in the URL are kept exactly as written — they are neither decoded nor double-encoded — and repeated slashes and object-key dot segments are preserved during signing.
 
-The signer preserves the request URL and follows S3's interpretation of its path. S3 treats a raw `+` as a space; use `%2B` in the URL to address an object key containing a literal `+`. Characters that a canonical URI cannot carry unescaped, such as `(`, `)`, and `*`, are percent-encoded before signing, so escape them in the URL as well to keep the path you send identical to the path that is signed.
+The signer preserves the request URL and follows S3's interpretation of its path. S3 treats a raw `+` as a space; use `%2B` in the URL to address an object key containing a literal `+`.
+
+Characters that a canonical URI cannot carry unescaped, such as `(`, `)`, and `*`, are percent-encoded before signing. Escape them in the URL as well, so the path you send matches the path that is signed.
 
 ### Signing for multiple regions with SigV4a
 

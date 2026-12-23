@@ -325,9 +325,27 @@ class OpenAPIComponentConflictError extends Error {
     public readonly secondRoute: string
   ) {
     super(
-      `Two different schemas use the OpenAPI component name '${component}', in routes ${firstRoute} and ${secondRoute}`
+      `Two different schemas use the OpenAPI component name '${component}', in routes ${firstRoute} and ${secondRoute}. Give each schema its own ID, for example with '.meta({ id })' in Zod. Recursive schemas without an ID get generated names, such as Zod's '__schema0'`
     );
     this.name = 'OpenAPIComponentConflictError';
+  }
+}
+
+/**
+ * Signals that a schema has a local `$ref` that doesn't point to its `$defs` or `definitions`, such as `#`.
+ *
+ * Inside the OpenAPI document, such a reference points to a part of the document instead, e.g. `#` to its root, so
+ * recursive schemas need an ID to become a component.
+ */
+class OpenAPILocalReferenceError extends Error {
+  constructor(
+    public readonly ref: string,
+    public readonly route: string
+  ) {
+    super(
+      `A schema in route ${route} has the reference '${ref}', which can't be placed in the OpenAPI document. Give recursive schemas an ID, for example with '.meta({ id })' in Zod`
+    );
+    this.name = 'OpenAPILocalReferenceError';
   }
 }
 
@@ -361,6 +379,7 @@ export {
   normalizeIssuePath,
   OpenAPIComponentConflictError,
   OpenAPIDocumentFnNotSetError,
+  OpenAPILocalReferenceError,
   OpenAPIOperationIdConflictError,
   ParameterValidationError,
   RequestEntityTooLargeError,

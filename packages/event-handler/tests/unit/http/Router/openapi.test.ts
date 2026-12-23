@@ -9,6 +9,7 @@ import {
   HttpStatusCodes,
   OpenAPIComponentConflictError,
   OpenAPIDocumentFnNotSetError,
+  OpenAPILocalReferenceError,
   OpenAPIOperationIdConflictError,
   Router,
 } from '../../../../src/http/index.js';
@@ -589,7 +590,10 @@ describe('Class: Router - OpenAPI', () => {
 
     it.each([
       { case: 'a non-object schema', jsonSchema: { type: 'string' } },
-      { case: 'an external reference', jsonSchema: { $ref: '#/other/Thing' } },
+      {
+        case: 'an external reference',
+        jsonSchema: { $ref: 'https://example.com/schemas/thing.json' },
+      },
       {
         case: 'a reference to a missing component',
         jsonSchema: { $ref: '#/components/schemas/Missing' },
@@ -685,6 +689,115 @@ describe('Class: Router - OpenAPI', () => {
         'Item',
         'RequestValidationError',
       ]);
+    });
+
+    it('throws when a schema refers to its own root', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      const Category = z.object({
+        name: z.string(),
+        get children() {
+          return z.array(Category);
+        },
+      });
+      app.post('/categories', () => ({}), {
+        validation: { req: { body: Category } },
+      });
+
+      // Act & Assess
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        new OpenAPILocalReferenceError('#', 'POST /categories')
+      );
+    });
+
+    it('throws when a schema has a local reference outside its definitions', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.post('/todos', () => ({}), {
+        validation: {
+          req: {
+            body: withJsonSchema({
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                subtitle: { $ref: '#/properties/title' },
+              },
+            }),
+          },
+        },
+      });
+
+      // Act & Assess
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        new OpenAPILocalReferenceError('#/properties/title', 'POST /todos')
+      );
+    });
+
+    it('throws when recursive schemas without an ID get the same generated name', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      const Category = z.object({
+        name: z.string(),
+        get children() {
+          return z.array(Category);
+        },
+      });
+      const Comment = z.object({
+        text: z.string(),
+        get replies() {
+          return z.array(Comment);
+        },
+      });
+      app.post('/categories', () => ({}), {
+        validation: { req: { body: z.object({ tree: Category }) } },
+      });
+      app.post('/comments', () => ({}), {
+        validation: { req: { body: z.object({ thread: Comment }) } },
+      });
+
+      // Act & Assess
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        new OpenAPIComponentConflictError(
+          '__schema0',
+          'POST /categories',
+          'POST /comments'
+        )
+      );
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        "Recursive schemas without an ID get generated names, such as Zod's '__schema0'"
+      );
+    });
+
+    it('references a recursive schema with an ID as a component', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      const Category = z
+        .object({
+          name: z.string(),
+          get children() {
+            return z.array(Category);
+          },
+        })
+        .meta({ id: 'Category' });
+      app.post('/categories', () => ({}), {
+        validation: { req: { body: Category } },
+      });
+
+      // Act
+      const document = app.getOpenAPIDocument();
+
+      // Assess
+      expect(document.components?.schemas?.Category).toEqual({
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          children: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/Category' },
+          },
+        },
+        required: ['name', 'children'],
+      });
     });
 
     it('converts schemas with the draft 2020-12 target', () => {

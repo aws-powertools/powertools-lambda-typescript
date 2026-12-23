@@ -1,6 +1,5 @@
 import type { JSONObject } from '@aws-lambda-powertools/commons/types';
-import { search as JMESPathSearch } from '@aws-lambda-powertools/jmespath';
-import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
+import { extractDataFromEnvelope } from '@aws-lambda-powertools/jmespath/envelopes';
 
 /**
  * This function is used to search for a correlation ID in the event data and is a wrapper
@@ -10,9 +9,7 @@ import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
  * @param data - The event data to search in.
  */
 const search = (expression: string, data: unknown) => {
-  return JMESPathSearch(expression, data as JSONObject, {
-    customFunctions: new PowertoolsFunctions(),
-  });
+  return extractDataFromEnvelope(data as JSONObject, expression);
 };
 
 /**

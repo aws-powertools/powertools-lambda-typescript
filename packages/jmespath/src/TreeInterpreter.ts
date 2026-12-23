@@ -16,6 +16,8 @@ import { Functions } from './Functions.js';
 import type { JMESPathParsingOptions, JSONObject, Node } from './types.js';
 import { isTruthy, sliceArray } from './utils.js';
 
+const defaultFunctions = new Functions();
+
 /**
  *
  * A tree interpreter for JMESPath ASTs.
@@ -32,12 +34,7 @@ class TreeInterpreter {
    * @param options The options to use for the interpreter.
    */
   public constructor(options?: JMESPathParsingOptions) {
-    if (options?.customFunctions) {
-      this.#functions = options.customFunctions;
-    } else {
-      this.#functions = new Functions();
-    }
-    this.#functions.introspectMethods();
+    this.#functions = options?.customFunctions ?? defaultFunctions;
   }
 
   /**
@@ -214,7 +211,10 @@ class TreeInterpreter {
       normalizedFunctionName.slice(1)
     }`;
     if (!this.#functions.methods.has(funcName)) {
-      throw new UnknownFunctionError(node.value);
+      this.#functions.introspectMethods();
+      if (!this.#functions.methods.has(funcName)) {
+        throw new UnknownFunctionError(node.value);
+      }
     }
 
     try {

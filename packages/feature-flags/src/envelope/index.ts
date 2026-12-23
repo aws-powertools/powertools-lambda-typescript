@@ -1,6 +1,5 @@
 import type { JSONObject } from '@aws-lambda-powertools/commons/types';
-import { search as JMESPathSearch } from '@aws-lambda-powertools/jmespath';
-import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
+import { extractDataFromEnvelope } from '@aws-lambda-powertools/jmespath/envelopes';
 
 /**
  * Searches a configuration with JMESPath and the Powertools custom functions.
@@ -21,9 +20,7 @@ import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
  */
 const search = (expression: string, data: unknown): unknown => {
   // Match Logger's JMESPath input boundary; the search engine checks operands at runtime.
-  return JMESPathSearch(expression, data as JSONObject, {
-    customFunctions: new PowertoolsFunctions(),
-  });
+  return extractDataFromEnvelope(data as JSONObject, expression);
 };
 
 export { search };

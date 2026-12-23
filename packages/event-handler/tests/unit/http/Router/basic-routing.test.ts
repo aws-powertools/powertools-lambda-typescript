@@ -681,7 +681,7 @@ describe('Class: Router - ALB Support', () => {
       body: JSON.stringify({ message: 'success' }),
       multiValueHeaders: {
         'content-type': ['application/json'],
-        'cache-control': ['no-cache, no-store'],
+        'cache-control': ['no-cache', 'no-store'],
         'set-cookie': ['session=abc123; Max-Age=3600', 'theme=dark'],
       },
       isBase64Encoded: false,

@@ -279,6 +279,8 @@ for are accessible: accessing an unvalidated field (e.g., `reqCtx.valid.res.head
     --8<-- "examples/snippets/event-handler/http/samples/gettingStarted_validation_500.json"
     ```
 
+A body schema always runs, even when the response has no body: a handler that returns a `204` reaches the schema with an undefined body, so a schema that requires a body returns a 500.
+
 You can also validate response headers by providing a `headers` schema in the `res` configuration. This is useful for enforcing that required headers — such as correlation IDs or cache directives — are always present:
 
 === "index.ts"
@@ -328,6 +330,8 @@ This allows you to catch and return custom error responses, or perform any other
 
 Error handlers receive the error object and the request context as arguments, and can return a [`Response` object](#returning-response-objects) or a JavaScript object that will be auto-serialized as per the [response auto-serialization](#response-auto-serialization) section.
 
+When handlers are registered for several classes in the error's hierarchy, the router calls the one registered for the closest class: a handler for the error's own class before a handler for its parent, whatever order you registered them in.
+
 !!! tip "You can also pass a list of error classes to the `errorHandler()` method."
 
 === "index.ts"
@@ -349,6 +353,8 @@ We provide built-in error handlers for common routing errors so you don't have t
 You can use the `notFound()` and `methodNotAllowed()` methods as higher-order functions or class method decorators to customize error responses for unmatched routes and unsupported HTTP methods.
 
 By default, we return a `404 Not Found` response for unmatched routes.
+
+When a request arrives with a method the router doesn't support, such as `CONNECT`, the handler registered with `methodNotAllowed()` builds the response. Since your code didn't raise the error, a catch-all handler registered for `Error` is not called for it, and without a `methodNotAllowed()` handler the response is the built-in `405 Method Not Allowed`.
 
 === "index.ts"
 
@@ -614,6 +620,8 @@ The router preserves these cookies alongside cookies added to the response heade
 On ALB, the router returns headers in the field your target group reads: `multiValueHeaders` when [multi-value headers](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/lambda-functions.html#multi-value-headers){target="_blank"} are enabled, `headers` otherwise.
 Without multi-value headers, ALB returns only one `Set-Cookie` header, so enable multi-value headers on the target group if a response sets more than one cookie.
 
+When your handler returns several values for a header in `multiValueHeaders`, the router keeps each value as its own entry in the `multiValueHeaders` of the response, so a value that contains a comma stays intact.
+
 === "index.ts"
 
     ```ts hl_lines="11-18 25-31"
@@ -631,6 +639,10 @@ Without multi-value headers, ALB returns only one `Set-Cookie` header, so enable
 You can configure CORS (Cross-Origin Resource Sharing) by using the `cors` middleware.
 
 This will ensure that CORS headers are returned as part of the response when your functions match the path invoked and the Origin matches one of the allowed values.
+
+When the allowed origin is the `*` wildcard, the response doesn't include `Access-Control-Allow-Credentials`, since browsers reject a credentialed response that allows every origin. Set `origin` to the origins you trust when you need credentials.
+
+When the response allows one specific origin, the middleware adds `Origin` to the response's `Vary` header, including on pre-flight responses, so that shared caches don't serve one origin's response to another. Any `Vary` value already on the response is kept.
 
 === "index.ts"
 
@@ -663,7 +675,7 @@ For convenience, these are the default CORS settings applied when you register t
 | `methods`       | `['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT']`                          | Specifies the allowed HTTP methods.                                                                                                                                       |
 | `allowHeaders`  | `[Authorization, Content-Type, X-Amz-Date, X-Api-Key, X-Amz-Security-Token]` | Specifies the allowed headers that can be used in the actual request.                                                                                                     |
 | `exposeHeaders` | `[]`                                                                         | Any additional header beyond the [safe listed by CORS specification](https://developer.mozilla.org/en-US/docs/Glossary/CORS-safelisted_response_header){target="_blank"}. |
-| `credentials`   | `false`                                                                      | Only necessary when you need to expose cookies, authorization headers or TLS client certificates.                                                                         |
+| `credentials`   | `false`                                                                      | Only necessary when you need to expose cookies, authorization headers or TLS client certificates. Left out while `origin` is `*`.                                         |
 
 #### Per-route overrides
 
@@ -684,6 +696,10 @@ You can override the global CORS settings on a per-route basis by passing option
 ### Compress
 
 You can enable response compression by using the `compress` middleware. This will automatically compress responses using gzip and base64 encode them when the client indicates support via the `Accept-Encoding` header.
+
+Only text-based responses are compressed: `text/*`, `application/json`, `application/javascript`, `application/xml`, and any media type with a `+json` or `+xml` suffix, such as `image/svg+xml`. Types that are already compressed, such as `image/png`, `application/zip`, or `application/octet-stream`, are returned unchanged, as is a response without a `Content-Type` header.
+
+The middleware follows the quality values of `Accept-Encoding`: it compresses only when the encoding is at least as acceptable as no encoding at all, so `Accept-Encoding: gzip;q=0.5` returns an uncompressed response, while `gzip` or `gzip;q=0.5, identity;q=0` returns a compressed one. A request without an `Accept-Encoding` header is compressed.
 
 When a response qualifies for compression, the middleware also adds `Accept-Encoding` to its `Vary` header, even if the client doesn't accept compression. This lets shared caches such as Amazon CloudFront keep compressed and uncompressed responses apart. Any `Vary` value already on the response, such as `Origin` from the [`cors`](#cors) middleware, is kept.
 
@@ -773,7 +789,7 @@ The first request with a given `Idempotency-Key` header runs the handler, and th
 
 The middleware:
 
-* Combines the key with the route, so that the same key sent to two routes identifies two requests
+* Combines the key with the request's method and path, so that the same key sent to two paths identifies two requests
 * Returns `400` when the header is missing. Set `required: false` to run these requests without idempotency
 * Returns `409` when a retry arrives while the first request is still running
 * Returns `422` when a key is reused with a different request body

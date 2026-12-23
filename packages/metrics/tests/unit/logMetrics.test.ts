@@ -415,4 +415,76 @@ describe('LogMetrics decorator & Middy.js middleware', () => {
     // Assess
     expect(metrics.publishStoredMetrics).toHaveBeenCalledTimes(2);
   });
+
+  it('disables a previously enabled empty-metrics error when the decorator option is false', async () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+    class Test {
+      @metrics.logMetrics({ throwOnEmptyMetrics: false })
+      async handler(_event: unknown, _context: Context) {
+        return 'Hello, world!';
+      }
+    }
+    const lambda = new Test();
+    const handler = lambda.handler.bind(lambda);
+
+    // Act & Assess
+    await expect(handler({}, {} as Context)).resolves.toBe('Hello, world!');
+  });
+
+  it('disables a previously enabled empty-metrics error when the Middy.js option is false', async () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+    const handler = middy(async () => 'Hello, world!').use(
+      logMetrics(metrics, { throwOnEmptyMetrics: false })
+    );
+
+    // Act & Assess
+    await expect(handler({}, {} as Context)).resolves.toBe('Hello, world!');
+  });
+
+  it('keeps a previously enabled empty-metrics error when the decorator has no option', async () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+    class Test {
+      @metrics.logMetrics()
+      async handler(_event: unknown, _context: Context) {
+        return 'Hello, world!';
+      }
+    }
+    const lambda = new Test();
+    const handler = lambda.handler.bind(lambda);
+
+    // Act & Assess
+    await expect(handler({}, {} as Context)).rejects.toThrowError(
+      'The number of metrics recorded must be higher than zero'
+    );
+  });
+
+  it('keeps a previously enabled empty-metrics error when the Middy.js middleware has no option', async () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+    const handler = middy(async () => {}).use(logMetrics(metrics));
+
+    // Act & Assess
+    await expect(handler({}, {} as Context)).rejects.toThrowError(
+      'The number of metrics recorded must be higher than zero'
+    );
+  });
 });

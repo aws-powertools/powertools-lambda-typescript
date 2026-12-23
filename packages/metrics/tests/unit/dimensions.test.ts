@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_NAMESPACE, MAX_DIMENSION_COUNT } from '../../src/constants.js';
+import {
+  DEFAULT_NAMESPACE,
+  EMF_RESERVED_KEY,
+  MAX_DIMENSION_COUNT,
+  MAX_DIMENSION_NAME_LENGTH,
+  MAX_DIMENSION_VALUE_LENGTH,
+} from '../../src/constants.js';
 import { Metrics, MetricUnit } from '../../src/index.js';
+
+const PROTOTYPE_KEY = '__proto__';
 
 describe('Working with dimensions', () => {
   const ENVIRONMENT_VARIABLES = process.env;
@@ -849,6 +857,243 @@ describe('Working with dimensions', () => {
     // Assess
     expect(console.warn).toHaveBeenCalledWith(
       'EMF key "environment" is defined as both a default dimension and dimension set; the dimension set value will take precedence in the serialized output'
+    );
+  });
+
+  it.each([
+    {
+      case: 'a name longer than the maximum',
+      name: 'n'.repeat(MAX_DIMENSION_NAME_LENGTH + 1),
+      value: 'valid-value',
+      warning: `Ensure the dimension name is no longer than ${MAX_DIMENSION_NAME_LENGTH} characters`,
+    },
+    {
+      case: 'a value longer than the maximum',
+      name: 'valid-name',
+      value: 'v'.repeat(MAX_DIMENSION_VALUE_LENGTH + 1),
+      warning: `Ensure the dimension value is no longer than ${MAX_DIMENSION_VALUE_LENGTH} characters`,
+    },
+  ])('skips a dimension with $case', ({ name, value, warning }) => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    metrics.addDimension(name, value).addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      `The dimension ${name} doesn't meet the requirements and won't be added. ${warning}`
+    );
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.not.objectContaining({ [name]: value })
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({ Dimensions: [['service']] })
+    );
+  });
+
+  it.each([
+    {
+      case: 'the maximum name length',
+      name: 'n'.repeat(MAX_DIMENSION_NAME_LENGTH),
+      value: 'valid-value',
+    },
+    {
+      case: 'the maximum value length',
+      name: 'valid-name',
+      value: 'v'.repeat(MAX_DIMENSION_VALUE_LENGTH),
+    },
+  ])('adds a dimension with $case', ({ name, value }) => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    metrics.addDimension(name, value).addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ [name]: value })
+    );
+  });
+
+  it('skips dimensions beyond the CloudWatch limits added via addDimensions', () => {
+    // Prepare
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+    });
+    const longName = 'n'.repeat(MAX_DIMENSION_NAME_LENGTH + 1);
+    const longValue = 'v'.repeat(MAX_DIMENSION_VALUE_LENGTH + 1);
+
+    // Act
+    metrics
+      .addDimensions({
+        validDimension: 'valid',
+        [longName]: 'valid-value',
+        'long-value': longValue,
+      })
+      .addMetric('test', MetricUnit.Count, 1)
+      .publishStoredMetrics();
+
+    // Assess
+    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ validDimension: 'valid' })
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({
+        Dimensions: [['service', 'validDimension']],
+      })
+    );
+  });
+
+  it('skips default dimensions beyond the CloudWatch limits', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    const longName = 'n'.repeat(MAX_DIMENSION_NAME_LENGTH + 1);
+
+    // Act
+    metrics
+      .setDefaultDimensions({
+        validDimension: 'valid',
+        [longName]: 'valid-value',
+        'long-value': 'v'.repeat(MAX_DIMENSION_VALUE_LENGTH + 1),
+      })
+      .addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({
+        Dimensions: [['service', 'validDimension']],
+      })
+    );
+  });
+
+  it.each([
+    {
+      case: 'addDimension',
+      add: (metrics: Metrics) =>
+        metrics.addDimension(EMF_RESERVED_KEY, 'value'),
+    },
+    {
+      case: 'addDimensions',
+      add: (metrics: Metrics) =>
+        metrics.addDimensions({ [EMF_RESERVED_KEY]: 'value' }),
+    },
+    {
+      case: 'setDefaultDimensions',
+      add: (metrics: Metrics) =>
+        metrics.setDefaultDimensions({ [EMF_RESERVED_KEY]: 'value' }),
+    },
+  ])(
+    'skips the dimension reserved by the EMF specification added via $case',
+    ({ add }) => {
+      // Prepare
+      const metrics = new Metrics({
+        namespace: DEFAULT_NAMESPACE,
+      });
+
+      // Act
+      add(metrics);
+      metrics.addMetric('test', MetricUnit.Count, 1).publishStoredMetrics();
+
+      // Assess
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(
+        `The dimension ${EMF_RESERVED_KEY} is reserved by the EMF specification and won't be added. Use a different name for your dimension.`
+      );
+      expect(console.log).toHaveEmittedEMFWith(
+        expect.objectContaining({
+          _aws: expect.objectContaining({
+            CloudWatchMetrics: expect.anything(),
+          }),
+          test: 1,
+        })
+      );
+      expect(console.log).toHaveEmittedMetricWith(
+        expect.objectContaining({ Dimensions: [['service']] })
+      );
+    }
+  );
+
+  it.each([
+    {
+      case: 'addDimension',
+      add: (metrics: Metrics) =>
+        metrics.addDimension(PROTOTYPE_KEY, 'dimension-value'),
+    },
+    {
+      case: 'addDimensions',
+      add: (metrics: Metrics) =>
+        metrics.addDimensions({ [PROTOTYPE_KEY]: 'dimension-value' }),
+    },
+    {
+      case: 'setDefaultDimensions',
+      add: (metrics: Metrics) =>
+        metrics.setDefaultDimensions({ [PROTOTYPE_KEY]: 'dimension-value' }),
+    },
+  ])('emits a dimension named __proto__ added via $case', ({ add }) => {
+    // Prepare
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    add(metrics);
+    metrics.addMetric('test', MetricUnit.Count, 1).publishStoredMetrics();
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ [PROTOTYPE_KEY]: 'dimension-value' })
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({ Dimensions: [['service', PROTOTYPE_KEY]] })
+    );
+  });
+
+  it('emits no dimension set when all the dimensions have been cleared', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    metrics.clearDefaultDimensions();
+    metrics.addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({ Dimensions: [] })
+    );
+  });
+
+  it('throws when setDefaultDimensions would exceed the limit because of the largest dimension set', () => {
+    // Prepare
+    const metrics = new Metrics({ singleMetric: true });
+    const largeDimensionSet: Record<string, string> = {};
+    for (let i = 0; i < MAX_DIMENSION_COUNT - 1; i++) {
+      largeDimensionSet[`dimension-${i}`] = 'test';
+    }
+    metrics.addDimensions(largeDimensionSet);
+    metrics.addDimensions({ small: 'test' });
+
+    // Act & Assess
+    expect(() =>
+      metrics.setDefaultDimensions({ 'new-default': 'test' })
+    ).toThrow(
+      `The number of metric dimensions must be lower than ${MAX_DIMENSION_COUNT}`
     );
   });
 });

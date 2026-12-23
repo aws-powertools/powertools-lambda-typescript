@@ -182,6 +182,9 @@ interface MetricsInterface {
    * Add a dimension to metrics.
    *
    * A dimension is a key-value pair that is used to group metrics, and it is included in all metrics emitted after it is added.
+   * Invalid dimensions are skipped and a warning is logged: the name and the value must be non empty strings, the name can be
+   * at most 255 characters and the value at most 1,024, and the name cannot be `_aws`, which the EMF specification reserves
+   * for the metric directive.
    *
    * When calling the {@link MetricsInterface.publishStoredMetrics | `publishStoredMetrics()`} method, the dimensions are cleared. This type of
    * dimension is useful when you want to add request-specific dimensions to your metrics. If you want to add dimensions that are
@@ -195,6 +198,8 @@ interface MetricsInterface {
    * Add multiple dimensions to the metrics.
    *
    * This method is useful when you want to add multiple dimensions to the metrics at once.
+   * Invalid dimensions are skipped and a warning is logged, see {@link MetricsInterface.addDimension | `addDimension()`}
+   * for the requirements a dimension must meet.
    *
    * When calling the {@link MetricsInterface.publishStoredMetrics | `publishStoredMetrics()`} method, the dimensions are cleared. This type of
    * dimension is useful when you want to add request-specific dimensions to your metrics. If you want to add dimensions that are
@@ -210,6 +215,9 @@ interface MetricsInterface {
    * This is useful when you want to search highly contextual information along with your metrics in your logs.
    *
    * Note that the metadata is not included in the Amazon CloudWatch UI, but it can be used to search and filter logs.
+   *
+   * A metadata key named `_aws` is skipped and a warning is logged, since the EMF specification reserves
+   * that key for the metric directive at the root of the document.
    *
    * @example
    * ```typescript
@@ -245,6 +253,10 @@ interface MetricsInterface {
    *
    * Optionally, you can specify a {@link https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html#Resolution_definition | resolution}, which can be either `High` or `Standard`, using the {@link MetricResolutions | MetricResolution} dictionary object.
    * By default, metrics are published with a resolution of `Standard`.
+   *
+   * Adding a value to a metric that already has one throws when the unit or the resolution differ from
+   * the ones the metric was first added with. It also throws when the name is `_aws`, which the EMF
+   * specification reserves for the metric directive at the root of the document.
    *
    * @example
    * ```typescript
@@ -476,6 +488,8 @@ interface MetricsInterface {
    * Set default dimensions that will be added to all metrics.
    *
    * This method will merge the provided dimensions with the existing default dimensions.
+   * Invalid dimensions are skipped and a warning is logged, see {@link MetricsInterface.addDimension | `addDimension()`}
+   * for the requirements a dimension must meet.
    *
    * @example
    * ```typescript
@@ -522,7 +536,9 @@ interface MetricsInterface {
    *
    * The timestamp must be a Date object or an integer representing an epoch time.
    * This should not exceed 14 days in the past or be more than 2 hours in the future.
-   * Any metrics failing to meet this criteria will be skipped by Amazon CloudWatch.
+   * A timestamp failing to meet this criteria is skipped and a warning is logged, so that
+   * Amazon CloudWatch doesn't drop the metrics: the document keeps the timestamp previously
+   * set for the invocation, or the time the metrics are serialized at when none was set.
    *
    * See: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html
    * See: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch-Logs-Monitoring-CloudWatch-Metrics.html

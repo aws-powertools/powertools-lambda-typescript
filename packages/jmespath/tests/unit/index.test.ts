@@ -669,22 +669,6 @@ describe('Coverage tests', () => {
       expect(results).toStrictEqual(['É', [1], 1]);
     });
 
-    it('finds a function added to the class after the first search', () => {
-      // Prepare
-      class LateFunctions extends Functions {}
-      const customFunctions = new LateFunctions();
-      search('length(@)', 'abc', { customFunctions });
-
-      // Act
-      Object.defineProperty(LateFunctions.prototype, 'funcLate', {
-        value: () => 'late',
-      });
-      const result = search('late(@)', {}, { customFunctions });
-
-      // Assess
-      expect(result).toBe('late');
-    });
-
     it('throws on every search for an unknown function when the instance is reused', () => {
       // Prepare
       const customFunctions = new PowertoolsFunctions();

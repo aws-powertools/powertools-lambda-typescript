@@ -22,7 +22,10 @@ import {
   DEFAULT_NAMESPACE,
   EMF_MAX_TIMESTAMP_FUTURE_AGE,
   EMF_MAX_TIMESTAMP_PAST_AGE,
+  EMF_RESERVED_KEY,
   MAX_DIMENSION_COUNT,
+  MAX_DIMENSION_NAME_LENGTH,
+  MAX_DIMENSION_VALUE_LENGTH,
   MAX_METRIC_NAME_LENGTH,
   MAX_METRIC_VALUES_SIZE,
   MAX_METRICS_SIZE,
@@ -232,7 +235,9 @@ class Metrics extends Utility implements MetricsInterface {
    * Add a dimension to metrics.
    *
    * A dimension is a key-value pair that is used to group metrics, and it is included in all metrics emitted after it is added.
-   * Invalid dimension values are skipped and a warning is logged.
+   * Invalid dimensions are skipped and a warning is logged: the name and the value must be non empty strings, the name can be
+   * at most {@link MAX_DIMENSION_NAME_LENGTH | 255} characters and the value at most {@link MAX_DIMENSION_VALUE_LENGTH | 1,024},
+   * and the name cannot be `_aws`, which the EMF specification reserves for the metric directive.
    *
    * When calling the {@link Metrics.publishStoredMetrics | `publishStoredMetrics()`} method, the dimensions are cleared. This type of
    * dimension is useful when you want to add request-specific dimensions to your metrics. If you want to add dimensions that are
@@ -242,10 +247,7 @@ class Metrics extends Utility implements MetricsInterface {
    * @param value - The value of the dimension
    */
   public addDimension(name: string, value: string): this {
-    if (isStringUndefinedNullEmpty(name) || isStringUndefinedNullEmpty(value)) {
-      this.#logger.warn(
-        `The dimension ${name} doesn't meet the requirements and won't be added. Ensure the dimension name and value are non empty strings`
-      );
+    if (!this.#isValidDimension(name, value)) {
       return this;
     }
     const dimensions = this.#dimensionsStore.getDimensions();
@@ -280,7 +282,8 @@ class Metrics extends Utility implements MetricsInterface {
    * Add multiple dimensions to the metrics.
    *
    * This method is useful when you want to add multiple dimensions to the metrics at once.
-   * Invalid dimension values are skipped and a warning is logged.
+   * Invalid dimensions are skipped and a warning is logged, see {@link Metrics.addDimension | `addDimension()`}
+   * for the requirements a dimension must meet.
    *
    * When calling the {@link Metrics.publishStoredMetrics | `publishStoredMetrics()`} method, the dimensions are cleared. This type of
    * dimension is useful when you want to add request-specific dimensions to your metrics. If you want to add dimensions that are
@@ -314,6 +317,9 @@ class Metrics extends Utility implements MetricsInterface {
    *
    * Note that the metadata is not included in the Amazon CloudWatch UI, but it can be used to search and filter logs.
    *
+   * A metadata key named `_aws` is skipped and a warning is logged, since the EMF specification reserves
+   * that key for the metric directive at the root of the document.
+   *
    * @example
    * ```typescript
    * import { Metrics } from '@aws-lambda-powertools/metrics';
@@ -334,6 +340,12 @@ class Metrics extends Utility implements MetricsInterface {
    * @param value - The value of the metadata
    */
   public addMetadata(key: string, value: string): this {
+    if (key === EMF_RESERVED_KEY) {
+      this.#logger.warn(
+        `The metadata key ${key} is reserved by the EMF specification and won't be added. Use a different key for your metadata.`
+      );
+      return this;
+    }
     this.#metadataStore.set(key, value);
     return this;
   }
@@ -351,6 +363,10 @@ class Metrics extends Utility implements MetricsInterface {
    *
    * Optionally, you can specify a {@link https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html#Resolution_definition | resolution}, which can be either `High` or `Standard`, using the {@link MetricResolutions | MetricResolution} dictionary object.
    * By default, metrics are published with a resolution of `Standard`.
+   *
+   * Adding a value to a metric that already has one throws when the unit or the resolution differ from
+   * the ones the metric was first added with. It also throws when the name is `_aws`, which the EMF
+   * specification reserves for the metric directive at the root of the document.
    *
    * @example
    * ```typescript
@@ -413,9 +429,12 @@ class Metrics extends Utility implements MetricsInterface {
   public captureColdStartMetric(functionName?: string): void {
     if (!this.getColdStart()) return;
     const singleMetric = this.singleMetric();
-    const value = this.functionName?.trim() ?? functionName?.trim();
-    if (value && value.length > 0) {
-      singleMetric.addDimension('function_name', value);
+    const resolvedFunctionName = this.#firstNonEmptyValue(
+      this.functionName,
+      functionName
+    );
+    if (resolvedFunctionName !== undefined) {
+      singleMetric.addDimension('function_name', resolvedFunctionName);
     }
     singleMetric.addMetric(COLD_START_METRIC, MetricUnits.Count, 1);
   }
@@ -557,7 +576,7 @@ class Metrics extends Utility implements MetricsInterface {
   public logMetrics(options: ExtraOptions = {}): HandlerMethodDecorator {
     const { throwOnEmptyMetrics, defaultDimensions, captureColdStartMetric } =
       options;
-    if (throwOnEmptyMetrics) {
+    if (throwOnEmptyMetrics !== undefined) {
       this.setThrowOnEmptyMetrics(throwOnEmptyMetrics);
     }
     if (defaultDimensions !== undefined) {
@@ -674,7 +693,9 @@ class Metrics extends Utility implements MetricsInterface {
    *
    * The timestamp must be a Date object or an integer representing an epoch time.
    * This should not exceed 14 days in the past or be more than 2 hours in the future.
-   * Any metrics failing to meet this criteria will be skipped by Amazon CloudWatch.
+   * A timestamp failing to meet this criteria is skipped and a warning is logged, so that
+   * Amazon CloudWatch doesn't drop the metrics: the document keeps the timestamp previously
+   * set for the invocation, or the time the metrics are serialized at when none was set.
    *
    * See: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html
    * See: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch-Logs-Monitoring-CloudWatch-Metrics.html
@@ -702,6 +723,7 @@ class Metrics extends Utility implements MetricsInterface {
         "This metric doesn't meet the requirements and will be skipped by Amazon CloudWatch. " +
           'Ensure the timestamp is within 14 days in the past or up to 2 hours in the future and is also a valid number or Date object.'
       );
+      return this;
     }
     this.#metricsStore.setTimestamp(timestamp);
     return this;
@@ -741,24 +763,10 @@ class Metrics extends Utility implements MetricsInterface {
     if (!this.namespace)
       this.#logger.warn('Namespace should be defined, default used');
 
-    // We reduce the stored metrics to a single object with the metric
-    // name as the key and the value as the value.
-    const metricValues = this.#metricsStore.getAllMetrics().reduce(
-      (
-        result: Record<string, number | number[]>,
-        {
-          name,
-          value,
-        }: {
-          name: string;
-          value: number | number[];
-        }
-      ) => {
-        result[name] = value;
-        return result;
-      },
-      {}
-    );
+    const metricValues: Record<string, number | number[]> = Object.create(null);
+    for (const { name, value } of this.#metricsStore.getAllMetrics()) {
+      metricValues[name] = value;
+    }
 
     const dimensionNames = [];
     const dimensions = this.#dimensionsStore.getDimensions();
@@ -820,7 +828,7 @@ class Metrics extends Utility implements MetricsInterface {
           acc[key] = value;
         }
         return acc;
-      }, {}),
+      }, Object.create(null)),
       ...metricValues,
     };
   }
@@ -868,6 +876,8 @@ class Metrics extends Utility implements MetricsInterface {
    * Set default dimensions that will be added to all metrics.
    *
    * This method will merge the provided dimensions with the existing default dimensions.
+   * Invalid dimensions are skipped and a warning is logged, see {@link Metrics.addDimension | `addDimension()`}
+   * for the requirements a dimension must meet.
    *
    * @example
    * ```typescript
@@ -1060,9 +1070,12 @@ class Metrics extends Utility implements MetricsInterface {
    * @param functionName - The function name to be used for the cold start metric set in the constructor
    */
   protected setFunctionNameForColdStartMetric(functionName?: string): void {
-    const value = functionName?.trim() ?? this.#envConfig.functionName;
-    if (value && value.length > 0) {
-      this.functionName = value;
+    const resolvedFunctionName = this.#firstNonEmptyValue(
+      functionName,
+      this.#envConfig.functionName
+    );
+    if (resolvedFunctionName !== undefined) {
+      this.functionName = resolvedFunctionName;
     }
   }
 
@@ -1143,8 +1156,10 @@ class Metrics extends Utility implements MetricsInterface {
   /**
    * Store a metric in the buffer.
    *
-   * If the buffer is full, or the metric reaches the maximum number of values,
-   * the metrics are flushed to stdout.
+   * When the buffer reaches the maximum number of metrics, or the metric reaches the maximum
+   * number of values, allowed in a single EMF document, the buffered metrics are emitted to
+   * standard output. The dimensions, metadata, and timestamp of the invocation are kept, so
+   * that the metrics added afterwards are emitted with them too.
    *
    * @param name - The name of the metric to store
    * @param unit - The unit of the metric to store
@@ -1164,6 +1179,10 @@ class Metrics extends Utility implements MetricsInterface {
     )
       throw new RangeError(
         `The metric name should be between ${MIN_METRIC_NAME_LENGTH} and ${MAX_METRIC_NAME_LENGTH} characters`
+      );
+    if (name === EMF_RESERVED_KEY)
+      throw new RangeError(
+        `The metric name ${EMF_RESERVED_KEY} is reserved by the EMF specification, use a different name for your metric`
       );
     if (!isNumber(value))
       throw new RangeError(`${value} is not a valid number`);
@@ -1186,10 +1205,6 @@ class Metrics extends Utility implements MetricsInterface {
         ).join(',')}`
       );
 
-    if (this.#metricsStore.getMetricsCount() >= MAX_METRICS_SIZE) {
-      this.publishStoredMetrics();
-    }
-
     const storedMetric = this.#metricsStore.setMetric(
       name,
       unit,
@@ -1197,11 +1212,46 @@ class Metrics extends Utility implements MetricsInterface {
       resolution
     );
     if (
-      Array.isArray(storedMetric.value) &&
-      storedMetric.value.length === MAX_METRIC_VALUES_SIZE
+      this.#metricsStore.getMetricsCount() === MAX_METRICS_SIZE ||
+      (Array.isArray(storedMetric.value) &&
+        storedMetric.value.length === MAX_METRIC_VALUES_SIZE)
     ) {
-      this.publishStoredMetrics();
+      this.#flushMetricsBuffer();
     }
+  }
+
+  /**
+   * Emit the buffered metrics to standard output, keeping everything else set for the invocation.
+   *
+   * Unlike {@link Metrics.publishStoredMetrics | `publishStoredMetrics()`}, this empties the metrics
+   * buffer only: the dimensions, dimension sets, metadata, and timestamp are kept for the metrics
+   * added later in the same invocation. Nothing is emitted when metrics are disabled, and an empty
+   * buffer is never reported as an error since the buffer is only flushed once it is full.
+   */
+  #flushMetricsBuffer(): void {
+    try {
+      if (!this.disabled) {
+        this.console.log(JSON.stringify(this.serializeMetrics()));
+      }
+    } finally {
+      this.#metricsStore.clearMetricsPreservingTimestamp();
+    }
+  }
+
+  /**
+   * Returns the first of the given values that is not empty once trimmed, or `undefined` when they all are.
+   *
+   * @param values - The values to pick from, in order of priority
+   */
+  #firstNonEmptyValue(...values: (string | undefined)[]): string | undefined {
+    for (const value of values) {
+      const trimmedValue = value?.trim();
+      if (trimmedValue !== undefined && trimmedValue !== '') {
+        return trimmedValue;
+      }
+    }
+
+    return undefined;
   }
 
   /**
@@ -1230,21 +1280,50 @@ class Metrics extends Utility implements MetricsInterface {
   }
 
   /**
+   * Whether a dimension meets the Amazon CloudWatch requirements, logging a warning when it doesn't.
+   *
+   * @param name - The name of the dimension
+   * @param value - The value of the dimension
+   */
+  #isValidDimension(name: string, value: string): boolean {
+    if (isStringUndefinedNullEmpty(name) || isStringUndefinedNullEmpty(value)) {
+      this.#logger.warn(
+        `The dimension ${name} doesn't meet the requirements and won't be added. Ensure the dimension name and value are non empty strings`
+      );
+      return false;
+    }
+    if (name === EMF_RESERVED_KEY) {
+      this.#logger.warn(
+        `The dimension ${name} is reserved by the EMF specification and won't be added. Use a different name for your dimension.`
+      );
+      return false;
+    }
+    if (name.length > MAX_DIMENSION_NAME_LENGTH) {
+      this.#logger.warn(
+        `The dimension ${name} doesn't meet the requirements and won't be added. Ensure the dimension name is no longer than ${MAX_DIMENSION_NAME_LENGTH} characters`
+      );
+      return false;
+    }
+    if (value.length > MAX_DIMENSION_VALUE_LENGTH) {
+      this.#logger.warn(
+        `The dimension ${name} doesn't meet the requirements and won't be added. Ensure the dimension value is no longer than ${MAX_DIMENSION_VALUE_LENGTH} characters`
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  /**
    * Sanitizes the dimensions by removing invalid entries and skipping duplicates.
    *
    * @param dimensions - The dimensions to sanitize.
    */
   #sanitizeDimensions(dimensions: Dimensions): Dimensions {
-    const newDimensions: Dimensions = {};
+    const newDimensions: Dimensions = Object.create(null);
     const currentDimensions = this.#dimensionsStore.getDimensions();
     for (const [key, value] of Object.entries(dimensions)) {
-      if (
-        isStringUndefinedNullEmpty(key) ||
-        isStringUndefinedNullEmpty(value)
-      ) {
-        this.#logger.warn(
-          `The dimension ${key} doesn't meet the requirements and won't be added. Ensure the dimension name and value are non empty strings`
-        );
+      if (!this.#isValidDimension(key, value)) {
         continue;
       }
       const defaultDimensions = this.#dimensionsStore.getDefaultDimensions();

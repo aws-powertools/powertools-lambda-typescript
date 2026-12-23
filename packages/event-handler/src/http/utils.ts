@@ -368,11 +368,13 @@ export const stripTrailingSlashes = (input: string): string => {
 };
 
 /**
- * Checks whether a regex source contains a `|` outside any group or character class.
+ * Splits a regex source on each `|` outside any group or character class.
  *
- * @param source - The regex source to inspect
+ * @param source - The regex source to split
  */
-const hasTopLevelAlternation = (source: string): boolean => {
+const splitTopLevelAlternatives = (source: string): string[] => {
+  const alternatives: string[] = [];
+  let start = 0;
   let depth = 0;
   let inCharacterClass = false;
   for (let index = 0; index < source.length; index++) {
@@ -388,11 +390,29 @@ const hasTopLevelAlternation = (source: string): boolean => {
     } else if (char === ')') {
       depth--;
     } else if (char === '|' && depth === 0) {
-      return true;
+      alternatives.push(source.slice(start, index));
+      start = index + 1;
     }
   }
-  return false;
+  alternatives.push(source.slice(start));
+  return alternatives;
 };
+
+/**
+ * Removes the leading `^` of each top-level alternative of a regex source.
+ *
+ * When a regex is joined with a prefix, a `^` in the middle of the joined
+ * pattern can never match. {@link compilePath | `compilePath`} anchors the
+ * whole route, so the leading anchors aren't needed.
+ *
+ * @param source - The regex source to strip
+ */
+const stripLeadingAnchors = (source: string): string =>
+  splitTopLevelAlternatives(source)
+    .map((alternative) =>
+      alternative.startsWith('^') ? alternative.slice(1) : alternative
+    )
+    .join('|');
 
 /**
  * Wraps a regex source in a group when it has a top-level alternation.
@@ -406,7 +426,7 @@ const hasTopLevelAlternation = (source: string): boolean => {
  * @param source - The regex source to wrap
  */
 const groupTopLevelAlternation = (source: string): string =>
-  hasTopLevelAlternation(source) ? `(${source})` : source;
+  splitTopLevelAlternatives(source).length > 1 ? `(${source})` : source;
 
 /**
  * Resolves a prefixed path by combining the provided path and prefix.
@@ -423,7 +443,9 @@ const groupTopLevelAlternation = (source: string): string =>
  * (e.g. `/v1|/v2`) is wrapped in a group so the alternation stays scoped to
  * its own part of the path. A string prefix or path joined with a `RegExp`
  * has its static text escaped, so it still matches literally. The joined
- * `RegExp` keeps the flags of both.
+ * `RegExp` keeps the flags of both. Leading `^` anchors are removed from both
+ * sides, since the route is anchored as a whole when it's compiled; a
+ * trailing `$` on the path is kept.
  *
  * Returns a `RegExp` if either argument is a `RegExp`; otherwise a
  * `/${string}` typed value.
@@ -434,8 +456,10 @@ const groupTopLevelAlternation = (source: string): string =>
 export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
   if (!prefix) return path;
   if (isRegExp(prefix) || isRegExp(path)) {
-    const prefixStr = stripTrailingSlashes(getRegexSource(prefix));
-    const pathStr = getRegexSource(path);
+    const prefixStr = stripTrailingSlashes(
+      stripLeadingAnchors(getRegexSource(prefix))
+    );
+    const pathStr = stripLeadingAnchors(getRegexSource(path));
     const sep = pathStr.startsWith('/') ? '' : '/';
     return new RegExp(
       `${groupTopLevelAlternation(prefixStr)}${sep}${groupTopLevelAlternation(pathStr)}`,

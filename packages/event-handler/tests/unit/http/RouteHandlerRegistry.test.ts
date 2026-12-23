@@ -428,6 +428,31 @@ describe('Class: RouteHandlerRegistry', () => {
     );
   });
 
+  describe('Route merging', () => {
+    it.each([
+      { path: /^\/items\/\d+$/, prefix: '/api' as const },
+      { path: /^\/items\/\d+$/, prefix: /^\/api/ },
+    ])(
+      'matches an anchored regular expression route under prefix $prefix',
+      ({ path, prefix }) => {
+        // Prepare
+        const child = new RouteHandlerRegistry({ logger: console });
+        const registry = new RouteHandlerRegistry({ logger: console });
+        const handler = () => ({ matched: true });
+        child.register(new Route(HttpVerbs.GET, path, handler));
+        registry.merge(child, { prefix });
+
+        // Act
+        const result = registry.resolve(HttpVerbs.GET, '/api/items/42');
+        const longer = registry.resolve(HttpVerbs.GET, '/api/items/42/x');
+
+        // Assess
+        expect(result?.handler).toBe(handler);
+        expect(longer).toBeNull();
+      }
+    );
+  });
+
   describe('Parameter Processing', () => {
     it('extracts single parameter correctly', () => {
       // Prepare

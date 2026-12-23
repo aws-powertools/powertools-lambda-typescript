@@ -1,11 +1,17 @@
 import type { AsyncHandler } from '@aws-lambda-powertools/commons/types';
-import { isNull, isRecord } from '@aws-lambda-powertools/commons/typeutils';
+import {
+  isNull,
+  isNullOrUndefined,
+  isRecord,
+} from '@aws-lambda-powertools/commons/typeutils';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Context, Handler } from 'aws-lambda';
+import { DataFormat } from './constants.js';
 import { deserialize as deserializeJson } from './deserializer/json.js';
 import { deserialize as deserializePrimitive } from './deserializer/primitive.js';
 import {
   KafkaConsumerDeserializationError,
+  KafkaConsumerDeserializationFormatMismatchError,
   KafkaConsumerError,
   KafkaConsumerMissingSchemaError,
   KafkaConsumerParserError,
@@ -17,8 +23,10 @@ import type {
   Deserializer,
   Record as KafkaRecord,
   MSKEvent,
+  RecordHeader,
   SchemaConfig,
   SchemaConfigValue,
+  SchemaType,
 } from './types/types.js';
 
 /**
@@ -43,15 +51,15 @@ const assertIsMSKEvent = (event: unknown): event is MSKEvent => {
 /**
  * Deserialize Kafka message headers from an array of header objects.
  *
- * It returns `null` if the headers are `null`, or an array of header objects
- * where each header value is decoded as a UTF-8 string.
+ * It returns `null` if the headers are `null` or missing from the record, or an
+ * array of header objects where each header value is decoded as a UTF-8 string.
  *
  * @param headers - An array of header objects, where each object maps header keys (string)
  *   to header values (`number[]`), representing the raw bytes of each header value -
  *   i.e. `[{ "headerKey": [104, 101, 108, 108, 111] }]`
  */
-const deserializeHeaders = (headers: Record<string, number[]>[] | null) => {
-  if (headers === null) {
+const deserializeHeaders = (headers?: RecordHeader[] | null) => {
+  if (isNullOrUndefined(headers)) {
     return null;
   }
   const result = [];
@@ -63,6 +71,57 @@ const deserializeHeaders = (headers: Record<string, number[]>[] | null) => {
     result.push(Object.fromEntries(entries));
   }
   return result;
+};
+
+/**
+ * Define a property that computes its value on first read and keeps it, like Python's `@cached_property`.
+ *
+ * The getter replaces itself with the value it computed, so that repeated reads of a
+ * record's `key`, `value`, or `headers` don't deserialize the payload again and changes
+ * made to the returned object stay visible. A computation that throws is not cached:
+ * the next read runs it again and throws again.
+ *
+ * @param target - The object to define the property on.
+ * @param propertyKey - The name of the property to define.
+ * @param compute - The function to compute the value of the property on first read.
+ */
+const defineCachedProperty = (
+  target: object,
+  propertyKey: string,
+  compute: () => unknown
+) => {
+  Object.defineProperty(target, propertyKey, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const value = compute();
+      Object.defineProperty(target, propertyKey, {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value,
+      });
+      return value;
+    },
+  });
+};
+
+/**
+ * Assert that the data format reported by Lambda matches the configured schema type.
+ *
+ * A record carries a `dataFormat` only when the event source mapping is integrated
+ * with a schema registry; when it's missing, there is nothing to check.
+ *
+ * @param type - The schema type configured for the field. See {@link SchemaType | `SchemaType`}.
+ * @param dataFormat - The data format reported in the record's schema metadata, if any.
+ */
+const assertDataFormatMatches = (type: SchemaType, dataFormat?: string) => {
+  const expectedDataFormat = DataFormat[type];
+  if (dataFormat !== undefined && dataFormat !== expectedDataFormat) {
+    throw new KafkaConsumerDeserializationFormatMismatchError(
+      `Expected the record data format to be ${expectedDataFormat}, but the record reports ${dataFormat}`
+    );
+  }
 };
 
 /**
@@ -83,6 +142,7 @@ const deserialize = ({
   if (config === undefined) {
     return deserializer(value);
   }
+  assertDataFormatMatches(config.type, schemaMetadata?.dataFormat);
   if (config.type === 'json') {
     return deserializer(value);
   }
@@ -142,7 +202,6 @@ const getDeserializer = async (type?: string) => {
  */
 const parseSchema = (value: unknown, schema: StandardSchemaV1) => {
   const result = schema['~standard'].validate(value);
-  /* v8 ignore next -- @preserve */
   if (result instanceof Promise)
     throw new KafkaConsumerParserError(
       'Schema parsing supports only synchronous validation'
@@ -178,50 +237,53 @@ const deserializeRecord = async (
   const deserializerKey = await getDeserializer(keyConfig?.type);
   const deserializerValue = await getDeserializer(valueConfig?.type);
 
-  return {
+  const deserializedRecord = {
     ...rest,
-    get key() {
-      if (key === undefined || key === '') {
-        return undefined;
-      }
-      if (isNull(key)) return null;
-      const deserializedKey = deserialize({
-        value: key,
-        deserializer: deserializerKey,
-        config: keyConfig,
-        schemaMetadata: keySchemaMetadata,
-      });
-
-      return keyConfig?.parserSchema
-        ? parseSchema(deserializedKey, keyConfig.parserSchema)
-        : deserializedKey;
-    },
     originalKey: key,
-    get value() {
-      if (value === undefined) {
-        return undefined;
-      }
-      if (isNull(value)) return null;
-
-      const deserializedValue = deserialize({
-        value: value,
-        deserializer: deserializerValue,
-        config: valueConfig,
-        schemaMetadata: valueSchemaMetadata,
-      });
-
-      return valueConfig?.parserSchema
-        ? parseSchema(deserializedValue, valueConfig.parserSchema)
-        : deserializedValue;
-    },
     originalValue: value,
-    get headers() {
-      return deserializeHeaders(headers);
-    },
     originalHeaders: headers,
     valueSchemaMetadata,
     keySchemaMetadata,
   };
+
+  defineCachedProperty(deserializedRecord, 'key', () => {
+    if (key === undefined || key === '') {
+      return undefined;
+    }
+    if (isNull(key)) return null;
+    const deserializedKey = deserialize({
+      value: key,
+      deserializer: deserializerKey,
+      config: keyConfig,
+      schemaMetadata: keySchemaMetadata,
+    });
+
+    return keyConfig?.parserSchema
+      ? parseSchema(deserializedKey, keyConfig.parserSchema)
+      : deserializedKey;
+  });
+  defineCachedProperty(deserializedRecord, 'value', () => {
+    if (value === undefined) {
+      return undefined;
+    }
+    if (isNull(value)) return null;
+
+    const deserializedValue = deserialize({
+      value: value,
+      deserializer: deserializerValue,
+      config: valueConfig,
+      schemaMetadata: valueSchemaMetadata,
+    });
+
+    return valueConfig?.parserSchema
+      ? parseSchema(deserializedValue, valueConfig.parserSchema)
+      : deserializedValue;
+  });
+  defineCachedProperty(deserializedRecord, 'headers', () =>
+    deserializeHeaders(headers)
+  );
+
+  return deserializedRecord;
 };
 
 /**

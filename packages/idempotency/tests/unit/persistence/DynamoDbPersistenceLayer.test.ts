@@ -1,4 +1,5 @@
 import { addUserAgentMiddleware } from '@aws-lambda-powertools/commons';
+import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import {
   ConditionalCheckFailedException,
   DeleteItemCommand,
@@ -408,10 +409,51 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       );
     });
 
+    it('identifies the existing record by its sort key when the conditional check fails on composite keys', async () => {
+      // Prepare
+      const compositePersistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.INPROGRESS,
+        expiryTimestamp: 0,
+      });
+      client.on(PutItemCommand).rejects(
+        new ConditionalCheckFailedException({
+          $metadata: {
+            httpStatusCode: 400,
+            requestId: 'someRequestId',
+          },
+          message: 'Conditional check failed',
+          Item: marshall({
+            id: 'idempotency#my-lambda-function',
+            sortKey: dummyKey,
+            status: IdempotencyRecordStatus.INPROGRESS,
+            expiration: getFutureTimestamp(10),
+          }),
+        })
+      );
+
+      // Act & Assess
+      await expect(
+        compositePersistenceLayer._putRecord(record)
+      ).rejects.toThrow(
+        expect.objectContaining({
+          existingRecord: expect.objectContaining({
+            idempotencyKey: dummyKey,
+            sortKey: dummyKey,
+          }),
+        })
+      );
+    });
+
     it.each([
       {
         keys: {
-          id: 'idempotency#my-lambda-function',
+          id: dummyKey,
           sortKey: dummyKey,
         },
         case: 'composite key',
@@ -430,7 +472,6 @@ describe('Class: DynamoDBPersistenceLayer', () => {
 
         const record = new IdempotencyRecord({
           idempotencyKey: id,
-          sortKey,
           status: IdempotencyRecordStatus.EXPIRED,
           expiryTimestamp: 0,
         });
@@ -464,11 +505,11 @@ describe('Class: DynamoDBPersistenceLayer', () => {
           new IdempotencyItemAlreadyExistsError(
             `Failed to put record for already existing idempotency key: ${
               sortKey
-                ? `${record.idempotencyKey} and sort key: ${sortKey}`
+                ? `idempotency#my-lambda-function and sort key: ${record.idempotencyKey}`
                 : record.idempotencyKey
             }`,
             new IdempotencyRecord({
-              idempotencyKey: 'test-key',
+              idempotencyKey: sortKey ?? 'test-key',
               sortKey,
               status: IdempotencyRecordStatus.INPROGRESS,
               expiryTimestamp: expiration,
@@ -589,6 +630,29 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
     });
 
+    it('reads the idempotency key from the sort key when using composite keys', async () => {
+      // Prepare
+      const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      client.on(GetItemCommand).resolves({
+        Item: marshall({
+          id: 'idempotency#my-lambda-function',
+          sortKey: dummyKey,
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiration: getFutureTimestamp(15),
+        }),
+      });
+
+      // Act
+      const record = await persistenceLayer._getRecord(dummyKey);
+
+      // Assess
+      expect(record.idempotencyKey).toEqual(dummyKey);
+    });
+
     it('gets the record and validates the hash correctly', async () => {
       // Prepare
       const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
@@ -598,7 +662,8 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
       client.on(GetItemCommand).resolves({
         Item: marshall({
-          id: dummyKey,
+          id: 'idempotency#my-lambda-function',
+          sortKey: dummyKey,
           status: IdempotencyRecordStatus.INPROGRESS,
           expiration: getFutureTimestamp(15),
           in_progress_expiration: getFutureTimestamp(10),
@@ -687,6 +752,58 @@ describe('Class: DynamoDBPersistenceLayer', () => {
         }),
       });
     });
+
+    it.each([
+      {
+        case: 'undefined values',
+        responseData: { id: '1', note: undefined },
+        storedData: { id: '1' },
+      },
+      {
+        case: 'Date values',
+        // A Date isn't a JSONValue, but a function can still return one at runtime
+        responseData: {
+          createdAt: new Date('2024-01-01T00:00:00.000Z'),
+        } as unknown as JSONValue,
+        storedData: { createdAt: '2024-01-01T00:00:00.000Z' },
+      },
+    ])(
+      'stores the response data as JSON when it has nested $case',
+      async ({ responseData, storedData }) => {
+        // Prepare
+        const status = IdempotencyRecordStatus.EXPIRED;
+        const expiryTimestamp = Date.now();
+        const record = new IdempotencyRecord({
+          idempotencyKey: dummyKey,
+          status,
+          expiryTimestamp,
+          responseData,
+        });
+
+        // Act
+        await persistenceLayer._updateRecord(record);
+
+        // Assess
+        expect(client).toReceiveCommandWith(UpdateItemCommand, {
+          TableName: dummyTableName,
+          Key: marshall({
+            id: dummyKey,
+          }),
+          UpdateExpression:
+            'SET #expiry = :expiry, #status = :status, #response_data = :response_data',
+          ExpressionAttributeNames: {
+            '#status': 'status',
+            '#expiry': 'expiration',
+            '#response_data': 'data',
+          },
+          ExpressionAttributeValues: marshall({
+            ':status': status,
+            ':expiry': expiryTimestamp,
+            ':response_data': storedData,
+          }),
+        });
+      }
+    );
 
     it('uses the payload hash in the expression when payload validation is enabled', async () => {
       // Prepare

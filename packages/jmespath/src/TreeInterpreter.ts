@@ -16,6 +16,8 @@ import { Functions } from './Functions.js';
 import type { JMESPathParsingOptions, JSONObject, Node } from './types.js';
 import { isTruthy, sliceArray } from './utils.js';
 
+const defaultFunctions = new Functions();
+
 /**
  *
  * A tree interpreter for JMESPath ASTs.
@@ -32,12 +34,7 @@ class TreeInterpreter {
    * @param options The options to use for the interpreter.
    */
   public constructor(options?: JMESPathParsingOptions) {
-    if (options?.customFunctions) {
-      this.#functions = options.customFunctions;
-    } else {
-      this.#functions = new Functions();
-    }
-    this.#functions.introspectMethods();
+    this.#functions = options?.customFunctions ?? defaultFunctions;
   }
 
   /**
@@ -109,15 +106,18 @@ class TreeInterpreter {
   /**
    * Visit a field node.
    *
+   * Only own properties of the value are read, so a field named like an
+   * inherited property, such as `toString`, resolves to `null` unless the
+   * value carries it itself.
+   *
    * @param node The field node to visit.
    * @param value The current value to visit.
    */
   #visitField(node: Node, value: JSONObject): JSONObject {
-    if (!node.value) return null;
     if (
       isRecord(value) &&
       typeof node.value === 'string' &&
-      node.value in value
+      Object.hasOwn(value, node.value)
     ) {
       return value[node.value] as JSONObject;
     }
@@ -211,7 +211,10 @@ class TreeInterpreter {
       normalizedFunctionName.slice(1)
     }`;
     if (!this.#functions.methods.has(funcName)) {
-      throw new UnknownFunctionError(node.value);
+      this.#functions.introspectMethods();
+      if (!this.#functions.methods.has(funcName)) {
+        throw new UnknownFunctionError(node.value);
+      }
     }
 
     try {
@@ -328,7 +331,7 @@ class TreeInterpreter {
   #visitSlice(node: Node, value: JSONObject): JSONObject {
     const step = isIntegerNumber(node.children[2]) ? node.children[2] : 1;
     if (step === 0) {
-      throw new Error('Invalid slice, step cannot be 0');
+      throw new JMESPathError('Invalid slice, step cannot be 0');
     }
     if (!Array.isArray(value)) {
       return null;
@@ -368,6 +371,9 @@ class TreeInterpreter {
   /**
    * Visit a multi-select object node.
    *
+   * The selected keys become own properties of the result, so a key such as
+   * `__proto__` does not change the prototype of the object it is collected in.
+   *
    * @param node The multi-select object node to visit.
    * @param value The current value to visit.
    */
@@ -375,15 +381,15 @@ class TreeInterpreter {
     if (Object.is(value, null)) {
       return null;
     }
-    const collected: Record<string, JSONObject> = {};
+    const collected: Array<[string, JSONObject]> = [];
     for (const child of node.children) {
       /* v8 ignore else -- @preserve */
       if (typeof child.value === 'string') {
-        collected[child.value] = this.visit(child, value);
+        collected.push([child.value, this.visit(child, value)]);
       }
     }
 
-    return collected;
+    return Object.fromEntries(collected);
   }
 
   /**

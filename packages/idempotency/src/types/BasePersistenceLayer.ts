@@ -46,7 +46,7 @@ interface BasePersistenceLayerInterface {
     data: unknown,
     options?: PersistenceOperationOptions
   ): Promise<void>;
-  getRecord(data: unknown): Promise<IdempotencyRecord>;
+  getRecord(data: unknown): Promise<IdempotencyRecord | undefined>;
 }
 
 /**

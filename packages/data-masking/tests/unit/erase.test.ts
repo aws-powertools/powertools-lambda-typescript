@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -7,6 +7,7 @@ import {
   DataMaskingUnsupportedTypeError,
 } from '../../src/errors.js';
 import { DataMasking } from '../../src/index.js';
+import type { EraseOptions } from '../../src/types.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -350,17 +351,14 @@ describe('DataMasking.erase()', () => {
     expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
   });
 
-  it.each([
-    { label: 'an inherited key', field: 'constructor' },
-    { label: 'an empty expression', field: '' },
-  ])('reports $label as a missing field', ({ field }) => {
+  it('reports an inherited key as a missing field', () => {
     // Prepare
     const data = JSON.parse(
       '{"secrets": {"__proto__": "injected", "safe": "value"}}'
     );
 
     // Act & Assess
-    expect(() => masker.erase(data, { fields: [field] })).toThrow(
+    expect(() => masker.erase(data, { fields: ['constructor'] })).toThrow(
       DataMaskingFieldNotFoundError
     );
     expect(Object.getPrototypeOf(data)).toBe(Object.prototype);
@@ -410,6 +408,162 @@ describe('DataMasking.erase()', () => {
 
     // Assess
     expect(result.items).toEqual(['a', 'b', 'c']);
+  });
+
+  it.each([
+    { label: 'a number', data: { a: 42 } },
+    { label: 'a string', data: { a: 'secret' } },
+    { label: 'a boolean', data: { a: true } },
+    { label: 'null', data: { a: null } },
+  ])('reports a path that runs into $label as a missing field', ({ data }) => {
+    // Act & Assess
+    expect(() => masker.erase(data, { fields: ['a.b'] })).toThrow(
+      new DataMaskingFieldNotFoundError("Field not found: 'a.b'")
+    );
+  });
+
+  it('warns instead of masking when a path runs into a primitive and throwing is off', () => {
+    // Prepare
+    const lenientMasker = new DataMasking({ throwOnMissingField: false });
+    const data = { a: 42 };
+
+    // Act
+    const result = lenientMasker.erase(data, { fields: ['a.b'] });
+
+    // Assess
+    expect(result).toEqual({ a: 42 });
+    expect(console.warn).toHaveBeenCalledWith("Field not found: 'a.b'");
+  });
+});
+
+describe('DataMasking.erase() - path expressions', () => {
+  const masker = new DataMasking();
+
+  it.each([
+    { label: 'a bracketed index', field: 'address[0].street' },
+    { label: 'a dotted index', field: 'address.0.street' },
+  ])('masks the array element named by $label', ({ field }) => {
+    // Prepare
+    const data = {
+      address: [{ street: '123 Any Drive' }, { street: '100 Main Street' }],
+    };
+
+    // Act
+    const result = masker.erase(data, { fields: [field] });
+
+    // Assess
+    expect(result.address[0].street).toBe('*****');
+    expect(result.address[1].street).toBe('100 Main Street');
+  });
+
+  it.each([
+    { label: 'a bracketed index', field: 'cards[11]' },
+    { label: 'a dotted index', field: 'cards.11' },
+  ])('masks an element past the first ten named by $label', ({ field }) => {
+    // Prepare
+    const data = {
+      cards: Array.from({ length: 12 }, (_, index) => `${index}`),
+    };
+
+    // Act
+    const result = masker.erase(data, { fields: [field] });
+
+    // Assess
+    expect(result.cards[11]).toBe('*****');
+    expect(result.cards[1]).toBe('1');
+  });
+
+  it('reports an index past the end of the array as a missing field', () => {
+    // Prepare
+    const data = { items: ['a', 'b'] };
+
+    // Act & Assess
+    expect(() => masker.erase(data, { fields: ['items[2]'] })).toThrow(
+      new DataMaskingFieldNotFoundError("Field not found: 'items[2]'")
+    );
+  });
+
+  it('masks a numeric key of an object named by a bracketed index', () => {
+    // Prepare
+    const data = { versions: { 0: 'first', 1: 'second' } };
+
+    // Act
+    const result = masker.erase(data, { fields: ['versions[1]'] });
+
+    // Assess
+    expect(result.versions).toEqual({ 0: 'first', 1: '*****' });
+  });
+
+  it.each([
+    { label: 'a trailing dot', field: 'a.' },
+    { label: 'a leading dot', field: '.a' },
+    { label: 'an empty segment', field: 'a..b' },
+    { label: 'an empty expression', field: '' },
+    { label: 'an unclosed bracket', field: 'a[0' },
+    { label: 'an empty bracket', field: 'a[]' },
+    { label: 'a negative index', field: 'a[-1]' },
+    { label: 'a non-numeric index', field: 'a[key]' },
+    { label: 'a key after a bracket', field: 'a[*]b' },
+  ])('throws for a field expression with $label', ({ field }) => {
+    // Act & Assess
+    expect(() => masker.erase({ a: 'x' }, { fields: [field] })).toThrow(
+      DataMaskingConfigurationError
+    );
+  });
+
+  it('throws for a malformed masking rule path', () => {
+    // Act & Assess
+    expect(() =>
+      masker.erase(
+        { a: 'x' },
+        { maskingRules: { 'a..b': { dynamicMask: true } } }
+      )
+    ).toThrow(DataMaskingConfigurationError);
+  });
+
+  it('names the malformed expression in the error message', () => {
+    // Act & Assess
+    expect(() => masker.erase({ a: 'x' }, { fields: ['a.'] })).toThrow(
+      new DataMaskingConfigurationError(
+        "Invalid path expression: 'a.'. A path is a list of keys joined by '.', each optionally followed by '[*]' or '[<index>]'"
+      )
+    );
+  });
+
+  it('does not report a field as missing when a listed grandparent matched it', () => {
+    // Prepare
+    const data = { user: { ssn: '123' } };
+
+    // Act
+    const result = masker.erase(data, { fields: ['user', 'user.ssn.last4'] });
+
+    // Assess
+    expect(result).toEqual({ user: '*****' });
+  });
+
+  it('does not warn for a field a listed ancestor matched when throwing is off', () => {
+    // Prepare
+    const lenientMasker = new DataMasking({ throwOnMissingField: false });
+    const data = { user: { name: 'Jane' } };
+
+    // Act
+    const result = lenientMasker.erase(data, {
+      fields: ['user', 'user.ssn'],
+    });
+
+    // Assess
+    expect(result).toEqual({ user: '*****' });
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('reports a field as missing when the listed ancestor matched nothing either', () => {
+    // Prepare
+    const data = { user: { name: 'Jane' } };
+
+    // Act & Assess
+    expect(() =>
+      masker.erase(data, { fields: ['client', 'client.ssn'] })
+    ).toThrow(new DataMaskingFieldNotFoundError("Field not found: 'client'"));
   });
 });
 
@@ -757,6 +911,84 @@ describe('DataMasking.erase() - options validation', () => {
       )
     );
   });
+
+  it.each([
+    {
+      label: 'a top-level rule',
+      options: { fields: ['ssn'], regexPattern: /\d+/ },
+    },
+    {
+      label: 'a per-field rule',
+      options: { maskingRules: { ssn: { regexPattern: /\d+/ } } },
+    },
+  ])(
+    'throws for a regex pattern given without a mask format as $label',
+    ({ options }) => {
+      // Act & Assess
+      expect(() =>
+        masker.erase(data, options as unknown as EraseOptions)
+      ).toThrow(
+        new DataMaskingConfigurationError(
+          'A masking rule with a `regexPattern` requires a string `maskFormat`: add one to the rule for /\\d+/ or remove its pattern'
+        )
+      );
+    }
+  );
+
+  it.each([
+    {
+      label: 'a top-level rule',
+      options: { fields: ['ssn'], maskFormat: '***' },
+    },
+    {
+      label: 'a per-field rule',
+      options: { maskingRules: { ssn: { maskFormat: '***' } } },
+    },
+  ])(
+    'throws for a mask format given without a regex pattern as $label',
+    ({ options }) => {
+      // Act & Assess
+      expect(() =>
+        masker.erase(data, options as unknown as EraseOptions)
+      ).toThrow(
+        new DataMaskingConfigurationError(
+          'A masking rule with a `maskFormat` requires a `regexPattern`: add one or remove the format'
+        )
+      );
+    }
+  );
+
+  it('throws for a mask format given as a non-string value', () => {
+    // Prepare
+    const options = {
+      fields: ['ssn'],
+      regexPattern: /\d+/,
+      maskFormat: 42,
+    } as unknown as EraseOptions;
+
+    // Act & Assess
+    expect(() => masker.erase(data, options)).toThrow(
+      DataMaskingConfigurationError
+    );
+  });
+
+  it('reports an empty fields list in the configuration error message', () => {
+    // Act & Assess
+    expect(() => masker.erase(data, { fields: [] })).toThrow(
+      new DataMaskingConfigurationError(
+        '`fields` must not be empty: it must name at least one path to mask'
+      )
+    );
+  });
+
+  it('reports an empty masking rule set in the configuration error message', () => {
+    // Act & Assess
+    expect(() => masker.erase(data, { maskingRules: {} })).toThrow(
+      new DataMaskingConfigurationError(
+        '`maskingRules` must not be empty: it must name at least one path to mask'
+      )
+    );
+  });
 });
 
 describe('DataMasking.erase() - top-level masking rule', () => {
@@ -940,6 +1172,128 @@ describe('DataMasking.erase() - top-level masking rule', () => {
     expect(result.when).toBe('X');
     expect(result.tags).toBe('X');
   });
+
+  it('does not mutate the data when a top-level rule masks every leaf', () => {
+    // Prepare
+    const data = { user: { ssn: '123456' }, cards: ['4111'] };
+
+    // Act
+    const result = masker.erase(data, { dynamicMask: true });
+
+    // Assess
+    expect(data).toEqual({ user: { ssn: '123456' }, cards: ['4111'] });
+    expect(result).toEqual({ user: { ssn: '******' }, cards: ['****'] });
+  });
+
+  it('applies a top-level rule to every leaf no masking rule claims when no fields are given', () => {
+    // Prepare
+    const data = { ssn: '123456', nickname: 'Jane', notes: 'sensitive note' };
+
+    // Act
+    const result = masker.erase(data, {
+      customMask: 'REDACTED',
+      maskingRules: { ssn: { dynamicMask: true } },
+    });
+
+    // Assess
+    expect(result).toEqual({
+      ssn: '******',
+      nickname: 'REDACTED',
+      notes: 'REDACTED',
+    });
+  });
+
+  it('masks a scalar payload with a top-level rule alongside a masking rule', () => {
+    // Prepare
+    const lenientMasker = new DataMasking({ throwOnMissingField: false });
+
+    // Act
+    const result = lenientMasker.erase('123456', {
+      customMask: 'REDACTED',
+      maskingRules: { ssn: { dynamicMask: true } },
+    });
+
+    // Assess
+    expect(result).toBe('REDACTED');
+  });
+
+  it('applies a per-field rule to a path whose parent is listed in fields', () => {
+    // Prepare
+    const data = { user: { ssn: '123-45-6789', phone: '555-0100' } };
+
+    // Act
+    const result = masker.erase(data, {
+      fields: ['user'],
+      regexPattern: /(\d{3})-(\d{2})-(\d{4})/,
+      maskFormat: '$1-**-****',
+      maskingRules: { 'user.ssn': { customMask: 'XXXX' } },
+    });
+
+    // Assess
+    expect(result).toEqual({ user: { ssn: 'XXXX', phone: '*****' } });
+  });
+
+  it('applies a per-field rule to a path whose parent carries a rule of its own', () => {
+    // Prepare
+    const data = { user: { ssn: '123456', phone: '5550100' } };
+
+    // Act
+    const result = masker.erase(data, {
+      maskingRules: {
+        user: { dynamicMask: true },
+        'user.ssn': { customMask: 'XXXX' },
+      },
+    });
+
+    // Assess
+    expect(result).toEqual({ user: { ssn: 'XXXX', phone: '*******' } });
+  });
+
+  it('applies the most specific rule at every depth of nested rules', () => {
+    // Prepare
+    const data = { a: { b: { c: 'cc', d: 'dd' }, e: 'ee' }, f: 'ff' };
+
+    // Act
+    const result = masker.erase(data, {
+      customMask: 'TOP',
+      maskingRules: {
+        a: { customMask: 'A' },
+        'a.b': { customMask: 'B' },
+        'a.b.c': { customMask: 'C' },
+      },
+    });
+
+    // Assess
+    expect(result).toEqual({ a: { b: { c: 'C', d: 'B' }, e: 'A' }, f: 'TOP' });
+  });
+
+  it('collapses a parent listed without a rule even when a descendant has one', () => {
+    // Prepare
+    const data = { user: { ssn: '123-45-6789', phone: '555-0100' } };
+
+    // Act
+    const result = masker.erase(data, {
+      fields: ['user'],
+      maskingRules: { 'user.ssn': { customMask: 'XXXX' } },
+    });
+
+    // Assess
+    expect(result).toEqual({ user: '*****' });
+  });
+
+  it('collapses a parent listed without a rule even when a grandchild has one', () => {
+    // Prepare
+    const data = { user: { name: { first: 'Jane', last: 'Doe' } } };
+
+    // Act
+    const result = masker.erase(data, {
+      fields: ['user'],
+      maskingRules: { 'user.name.first': { customMask: 'XXXX' } },
+    });
+
+    // Assess
+    expect(result).toEqual({ user: '*****' });
+  });
 });
 
 const pathKey = fc.stringMatching(/^[a-z][a-z0-9_]{0,10}$/);
@@ -947,12 +1301,12 @@ const pathKey = fc.stringMatching(/^[a-z][a-z0-9_]{0,10}$/);
 describe('DataMasking.erase() - property tests', () => {
   const masker = new DataMasking();
 
-  it('never mutates the original input', () => {
+  it('never mutates the original input', async () => {
     // Prepare
     const lenientMasker = new DataMasking({ throwOnMissingField: false });
 
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.dictionary(pathKey, fc.jsonValue(), { minKeys: 1 }),
         (data) => {
@@ -965,9 +1319,9 @@ describe('DataMasking.erase() - property tests', () => {
     );
   });
 
-  it('with no fields returns the default mask, masking arrays element-wise', () => {
+  it('with no fields returns the default mask, masking arrays element-wise', async () => {
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(fc.jsonValue(), (data) => {
         if (data === null || data === undefined) return;
         const result = masker.erase(data);
@@ -981,9 +1335,9 @@ describe('DataMasking.erase() - property tests', () => {
     );
   });
 
-  it('replaces every value under parent.* with the mask', () => {
+  it('replaces every value under parent.* with the mask', async () => {
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(
         pathKey,
         fc.dictionary(pathKey, fc.string(), { minKeys: 1 }),
@@ -1003,9 +1357,9 @@ describe('DataMasking.erase() - property tests', () => {
     );
   });
 
-  it('masks nested field under each key with parent.*.child', () => {
+  it('masks nested field under each key with parent.*.child', async () => {
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(
         pathKey,
         pathKey.filter((key) => key !== 'keep'),
@@ -1035,9 +1389,9 @@ describe('DataMasking.erase() - property tests', () => {
     );
   });
 
-  it('replaces every element field under parent[*].child with the mask', () => {
+  it('replaces every element field under parent[*].child with the mask', async () => {
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(
         pathKey,
         pathKey.filter((key) => key !== 'keep'),
@@ -1059,9 +1413,9 @@ describe('DataMasking.erase() - property tests', () => {
     );
   });
 
-  it('[*] skips array elements missing the targeted field', () => {
+  it('[*] skips array elements missing the targeted field', async () => {
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(
         pathKey,
         pathKey.filter((key) => key !== 'id'),
@@ -1088,9 +1442,9 @@ describe('DataMasking.erase() - property tests', () => {
     );
   });
 
-  it('replaces every targeted top-level field with the mask', () => {
+  it('replaces every targeted top-level field with the mask', async () => {
     // Act & Assess
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.dictionary(pathKey, fc.string(), { minKeys: 1 }),
         (data) => {

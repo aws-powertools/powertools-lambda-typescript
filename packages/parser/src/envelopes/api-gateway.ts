@@ -2,7 +2,16 @@ import type { ZodType } from 'zod';
 import { ParseError } from '../errors.js';
 import { APIGatewayProxyEventSchema } from '../schemas/api-gateway.js';
 import type { ParsedResult } from '../types/parser.js';
-import { envelopeDiscriminator } from './envelope.js';
+import { cacheBySchema, envelopeDiscriminator } from './envelope.js';
+
+/**
+ * Gets the API Gateway event schema with the user schema as its `body`, built once per user schema.
+ *
+ * @param schema - the user schema to parse the payload with
+ */
+const getExtendedSchema = cacheBySchema(<T>(schema: ZodType<T>) =>
+  APIGatewayProxyEventSchema.extend({ body: schema })
+);
 
 /**
  * API Gateway envelope to extract data within body key
@@ -15,9 +24,7 @@ export const ApiGatewayEnvelope = {
   [envelopeDiscriminator]: 'object' as const,
   parse<T>(data: unknown, schema: ZodType<T>): T {
     try {
-      return APIGatewayProxyEventSchema.extend({
-        body: schema,
-      }).parse(data).body;
+      return getExtendedSchema(schema).parse(data).body;
     } catch (error) {
       throw new ParseError('Failed to parse API Gateway body', {
         cause: error as Error,
@@ -26,9 +33,7 @@ export const ApiGatewayEnvelope = {
   },
 
   safeParse<T>(data: unknown, schema: ZodType<T>): ParsedResult<unknown, T> {
-    const result = APIGatewayProxyEventSchema.extend({
-      body: schema,
-    }).safeParse(data);
+    const result = getExtendedSchema(schema).safeParse(data);
 
     if (!result.success) {
       return {

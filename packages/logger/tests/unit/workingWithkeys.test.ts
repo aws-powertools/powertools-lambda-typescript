@@ -881,6 +881,177 @@ describe('Working with keys', () => {
     }
   );
 
+  it.each([{ value: null }, { value: undefined }])(
+    'logs a message-less log item when the message is $value',
+    ({ value }) => {
+      // Prepare
+      const logger = new Logger();
+
+      // Act
+      // @ts-expect-error - these values are already forbidden by TypeScript, but JavaScript-only customers might pass them
+      logger.info(value, { extra: 'parameter' });
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.not.objectContaining({ message: expect.anything() })
+      );
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.objectContaining({ extra: 'parameter' })
+      );
+    }
+  );
+
+  it('logs an extra key that cannot be read as unreadable', () => {
+    // Prepare
+    const logger = new Logger();
+    const extra = Object.defineProperty({}, 'foo', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    logger.info('Hello, world!', extra);
+
+    // Assess
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({
+        message: 'Hello, world!',
+        foo: '[Unable to read property]',
+      })
+    );
+  });
+
+  it('logs a key of the log message object that cannot be read as unreadable', () => {
+    // Prepare
+    const logger = new Logger();
+    const input = Object.defineProperty({ message: 'Hello, world!' }, 'foo', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    logger.info(input);
+
+    // Assess
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({
+        message: 'Hello, world!',
+        foo: '[Unable to read property]',
+      })
+    );
+  });
+
+  it('logs a message that cannot be read as unreadable', () => {
+    // Prepare
+    const logger = new Logger();
+    const input = Object.defineProperty({}, 'message', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    // @ts-expect-error - the message is typed as a string, but a getter can throw at runtime
+    logger.info(input);
+
+    // Assess
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({ message: '[Unable to read property]' })
+    );
+  });
+
+  it.each([
+    { method: 'appendKeys', type: 'temporary' },
+    { method: 'appendPersistentKeys', type: 'persistent' },
+  ])('logs a $type key that cannot be read as unreadable', ({ method }) => {
+    // Prepare
+    const logger = new Logger();
+    const keys = Object.defineProperty({}, 'foo', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    logger[method as 'appendKeys' | 'appendPersistentKeys'](keys);
+    logger.info('Hello, world!');
+
+    // Assess
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({ foo: '[Unable to read property]' })
+    );
+  });
+
+  it.each([{ value: false }, { value: 0 }])(
+    'restores the falsy temporary key $value after removing it as persistent key',
+    ({ value }) => {
+      // Prepare
+      const logger = new Logger();
+
+      // Act
+      logger.appendKeys({ foo: value });
+      logger.appendPersistentKeys({ foo: 'bar' });
+      logger.removePersistentKeys(['foo']);
+      logger.info('Hello, world!');
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.objectContaining({ foo: value })
+      );
+    }
+  );
+
+  it.each([{ value: false }, { value: 0 }])(
+    'restores the falsy persistent key $value after removing it as temporary key',
+    ({ value }) => {
+      // Prepare
+      const logger = new Logger({ persistentKeys: { foo: value } });
+
+      // Act
+      logger.appendKeys({ foo: 'baz' });
+      logger.removeKeys(['foo']);
+      logger.info('Hello, world!');
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.objectContaining({ foo: value })
+      );
+    }
+  );
+
+  it.each([{ value: false }, { value: 0 }])(
+    'restores the falsy persistent key $value after resetting the temporary keys',
+    ({ value }) => {
+      // Prepare
+      const logger = new Logger({ persistentKeys: { foo: value } });
+
+      // Act
+      logger.appendKeys({ foo: 'baz' });
+      logger.resetKeys();
+      logger.info('Hello, world!');
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.objectContaining({ foo: value })
+      );
+    }
+  );
+
   describe('deprecated persistentLogAttributes usage', () => {
     it('sets #attributesStore on the logger', () => {
       // Prepare

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_NAMESPACE,
+  EMF_RESERVED_KEY,
   MAX_METRIC_NAME_LENGTH,
+  MAX_METRIC_VALUES_SIZE,
   MAX_METRICS_SIZE,
   MetricResolution,
   MIN_METRIC_NAME_LENGTH,
@@ -154,6 +156,19 @@ describe('Creating metrics', () => {
     );
   });
 
+  it('throws when adding the same metric name with a different resolution', () => {
+    // Prepare
+    const metrics = new Metrics({ singleMetric: false });
+
+    // Act & Assess
+    metrics.addMetric('test', MetricUnit.Count, 1, MetricResolution.High);
+    expect(() =>
+      metrics.addMetric('test', MetricUnit.Count, 2, MetricResolution.Standard)
+    ).toThrowError(
+      `Metric "test" has already been added with resolution "${MetricResolution.High}", but we received resolution "${MetricResolution.Standard}". Did you mean to use metric resolution "${MetricResolution.High}"?`
+    );
+  });
+
   it('includes the storage resolution when provided', () => {
     // Prepare
     const metrics = new Metrics({ singleMetric: true });
@@ -244,7 +259,6 @@ describe('Creating metrics', () => {
 
   it('does not emit metrics when disabled but still clears state', () => {
     // Prepare
-    process.env.POWERTOOLS_DEV = undefined;
     process.env.POWERTOOLS_METRICS_DISABLED = 'true';
     const metrics = new Metrics({
       singleMetric: false,
@@ -300,7 +314,7 @@ describe('Creating metrics', () => {
     );
   });
 
-  it('flushes the buffer automatically when the max values per metric is reached', () => {
+  it('flushes the buffer as soon as the last metric that fits is added', () => {
     // Prepare
     const metrics = new Metrics({
       singleMetric: false,
@@ -308,9 +322,8 @@ describe('Creating metrics', () => {
 
     // Act
     for (let i = 0; i < MAX_METRICS_SIZE; i++) {
-      metrics.addMetric('test', MetricUnit.Count, i);
+      metrics.addMetric(`test-${i}`, MetricUnit.Count, i);
     }
-    metrics.publishStoredMetrics();
 
     // Assess
     expect(console.log).toHaveBeenCalledTimes(1);
@@ -318,9 +331,108 @@ describe('Creating metrics', () => {
       1,
       expect.objectContaining({
         service: 'hello-world',
-        test: Array.from({ length: MAX_METRICS_SIZE }, (_, i) => i),
+        'test-0': 0,
+        'test-99': 99,
       })
     );
+  });
+
+  it('flushes the buffer automatically when the max values per metric is reached', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+    });
+
+    // Act
+    for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+      metrics.addMetric('test', MetricUnit.Count, i);
+    }
+
+    // Assess
+    expect(console.log).toHaveBeenCalledTimes(1);
+    expect(console.log).toHaveEmittedNthEMFWith(
+      1,
+      expect.objectContaining({
+        service: 'hello-world',
+        test: Array.from({ length: MAX_METRIC_VALUES_SIZE }, (_, i) => i),
+      })
+    );
+  });
+
+  it('keeps dimensions, metadata, and timestamp across an automatic flush', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    const timestamp = Date.now() - 1000;
+    metrics
+      .setTimestamp(timestamp)
+      .addDimension('request_id', 'abc-123')
+      .addDimensions({ region: 'eu-west-1' })
+      .addMetadata('trace_id', 'xyz-789');
+
+    // Act
+    for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+      metrics.addMetric('test', MetricUnit.Count, i);
+    }
+    metrics
+      .addMetric('after_flush', MetricUnit.Count, 1)
+      .publishStoredMetrics();
+
+    // Assess
+    expect(console.log).toHaveBeenCalledTimes(2);
+    for (const nth of [1, 2]) {
+      expect(console.log).toHaveEmittedNthEMFWith(
+        nth,
+        expect.objectContaining({
+          request_id: 'abc-123',
+          region: 'eu-west-1',
+          trace_id: 'xyz-789',
+          _aws: expect.objectContaining({ Timestamp: timestamp }),
+        })
+      );
+    }
+    expect(console.log).toHaveEmittedNthEMFWith(
+      2,
+      expect.objectContaining({ after_flush: 1 })
+    );
+  });
+
+  it('does not emit the automatic flush when metrics are disabled', () => {
+    // Prepare
+    process.env.POWERTOOLS_METRICS_DISABLED = 'true';
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+      metrics.addMetric('test', MetricUnit.Count, i);
+    }
+
+    // Assess
+    expect(console.log).not.toHaveBeenCalled();
+    expect(metrics.hasStoredMetrics()).toBe(false);
+  });
+
+  it('flushes the full buffer without throwing when throwOnEmptyMetrics is enabled', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+
+    // Act
+    for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+      metrics.addMetric('test', MetricUnit.Count, i);
+    }
+
+    // Assess
+    expect(console.log).toHaveBeenCalledTimes(1);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   it('throws when an invalid metric name is passed', () => {
@@ -470,6 +582,86 @@ describe('Creating metrics', () => {
           MetricResolution
         ).join(',')}`
       )
+    );
+  });
+
+  it.each([
+    { length: MIN_METRIC_NAME_LENGTH, case: 'shortest' },
+    { length: MAX_METRIC_NAME_LENGTH, case: 'longest' },
+  ])('accepts the $case metric name allowed', ({ length }) => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    const name = 'm'.repeat(length);
+
+    // Act
+    metrics.addMetric(name, MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.log).toHaveEmittedNthEMFWith(
+      1,
+      expect.objectContaining({ [name]: 1 })
+    );
+  });
+
+  it('throws when the metric name is the key reserved by the EMF specification', () => {
+    // Prepare
+    const metrics = new Metrics();
+
+    // Act & Assess
+    expect(() =>
+      metrics.addMetric(EMF_RESERVED_KEY, MetricUnit.Count, 1)
+    ).toThrowError(
+      new RangeError(
+        `The metric name ${EMF_RESERVED_KEY} is reserved by the EMF specification, use a different name for your metric`
+      )
+    );
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype', 'toString'])(
+    'emits a metric named %s like any other metric',
+    (name) => {
+      // Prepare
+      const metrics = new Metrics({
+        singleMetric: false,
+        namespace: DEFAULT_NAMESPACE,
+      });
+
+      // Act
+      metrics
+        .addMetric(name, MetricUnit.Count, 1)
+        .addMetric(name, MetricUnit.Count, 2)
+        .publishStoredMetrics();
+
+      // Assess
+      expect(console.log).toHaveEmittedNthEMFWith(
+        1,
+        expect.objectContaining({ [name]: [1, 2] })
+      );
+      expect(console.log).toHaveEmittedNthMetricWith(
+        1,
+        expect.objectContaining({
+          Metrics: [{ Name: name, Unit: MetricUnit.Count }],
+        })
+      );
+    }
+  );
+
+  it('throws on an empty buffer when the deprecated throwOnEmptyMetrics setter is used', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+
+    // Act
+    metrics.throwOnEmptyMetrics();
+
+    // Assess
+    expect(() => metrics.publishStoredMetrics()).toThrowError(
+      'The number of metrics recorded must be higher than zero'
     );
   });
 });

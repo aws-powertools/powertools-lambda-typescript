@@ -90,6 +90,11 @@ The `validate` function gives you more control over the validation process, and 
 
 You can also gracefully handle schema validation errors by catching `SchemaValidationError` errors.
 
+!!! tip "Define your schemas outside the handler"
+    Compiling a schema is slow, so we compile it once and reuse the result as long as you pass the same `schema`, `formats`, and `externalRefs` objects.
+
+    If you create these objects inside the handler, the schema is compiled again on every invocation. Don't modify these objects after the first call; to apply a change, pass a new object.
+
 === "gettingStartedStandalone.ts"
 
     ```typescript hl_lines="2 3 10-13 19"
@@ -142,7 +147,7 @@ Here is an example of how you can use the built-in envelope for SQS events:
 
 === "gettingStartedEnvelopeBuiltin.ts"
 
-    ```typescript hl_lines="1 13"
+    ```typescript hl_lines="1 12-13"
     --8<-- "examples/snippets/validation/gettingStartedEnvelopeBuiltin.ts"
     ```
 
@@ -164,11 +169,9 @@ For a complete list of built-in envelopes, check the [built-in envelopes section
 
 ### Validating custom formats
 
-While JSON Schema draft-07 has many new built-in formats such as date, time, and specifically a regex format which can be used in place of custom formats, you can also define your own custom formats.
+Ajv doesn't include the standard JSON Schema formats by default. A schema that uses a format, whether it's a standard one like `date`, `email` or `uri`, or a custom one like `awsaccountid`, fails to compile unless the format is defined.
 
-This is useful when you have a specific format that is not covered by the built-in formats or when you don't control the schema.
-
-JSON Schemas with custom formats like `awsaccountid` will fail validation if the format is not defined. You can define custom formats using the `formats` option to any of the validation methods.
+You can define formats using the `formats` option to any of the validation methods. Alternatively, pass an `ajv` instance that already has them, for example one configured with the [`ajv-formats`](https://ajv.js.org/packages/ajv-formats.html){target="_blank"} package.
 
 === "schemaWithCustomFormat.json"
 

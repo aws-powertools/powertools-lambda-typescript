@@ -8,6 +8,7 @@ import { AWS_LAMBDA_INITIALIZATION_TYPE_ENV_VAR } from './constants.js';
  * initializes any extensions, initializes the runtime, and then runs the function’s initialization code (the code outside the main handler).
  *
  * The Init phase happens either during the first invocation, or in advance of function invocations if you have enabled provisioned concurrency.
+ * On Lambda Web Functions, the first request served by an execution environment is a cold start.
  *
  * To learn more about the Lambda execution environment lifecycle, see the [Execution environment section](https://docs.aws.amazon.com/lambda/latest/dg/runtimes-context.html) of the AWS Lambda documentation.
  *
@@ -56,15 +57,28 @@ export class Utility {
   readonly #initializationType:
     | 'unknown'
     | 'on-demand'
-    | 'provisioned-concurrency';
+    | 'provisioned-concurrency'
+    | 'native-http';
   protected coldStart = true;
   protected readonly defaultServiceName: string = 'service_undefined';
 
   public constructor() {
     this.#initializationType = this.getInitializationType();
-    if (this.#initializationType !== 'on-demand') {
+    if (!this.#hasColdStarts()) {
       this.coldStart = false;
     }
+  }
+
+  /**
+   * Whether the first invocation in the execution environment runs right
+   * after the `Init` phase, which is the case for on-demand functions and for
+   * Lambda Web Functions (`native-http`), but not with provisioned concurrency.
+   */
+  #hasColdStarts(): boolean {
+    return (
+      this.#initializationType === 'on-demand' ||
+      this.#initializationType === 'native-http'
+    );
   }
 
   /**
@@ -73,14 +87,16 @@ export class Utility {
   protected getInitializationType():
     | 'unknown'
     | 'on-demand'
-    | 'provisioned-concurrency' {
+    | 'provisioned-concurrency'
+    | 'native-http' {
     const envVarValue =
       process.env[AWS_LAMBDA_INITIALIZATION_TYPE_ENV_VAR]?.trim();
-    if (envVarValue === 'on-demand') {
-      return 'on-demand';
-    }
-    if (envVarValue === 'provisioned-concurrency') {
-      return 'provisioned-concurrency';
+    if (
+      envVarValue === 'on-demand' ||
+      envVarValue === 'provisioned-concurrency' ||
+      envVarValue === 'native-http'
+    ) {
+      return envVarValue;
     }
     return 'unknown';
   }
@@ -91,7 +107,7 @@ export class Utility {
    * The method also flips the cold start status to `false` after the first invocation.
    */
   protected getColdStart(): boolean {
-    if (this.#initializationType !== 'on-demand') {
+    if (!this.#hasColdStarts()) {
       return false;
     }
     if (this.coldStart) {

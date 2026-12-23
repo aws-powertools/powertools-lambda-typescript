@@ -152,6 +152,12 @@ In each case, the printed log will look like this:
     }
     ```
 
+#### Lambda Web Functions and Managed Instances
+
+On [Lambda Web Functions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html){target="_blank"} there is no Lambda context to add.
+On Web Functions and [Lambda Managed Instances](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances.html){target="_blank"}, if you don't add the context, Logger takes `function_request_id` and `tenant_id` from the runtime for each request, and `cold_start` is `true` for the first request in the execution environment.
+`function_name` and `function_memory_size` are only included when the runtime sets them in the environment, and `function_arn` is never included. A context that you add takes precedence.
+
 ### Log incoming event
 
 When debugging in non-production environments, you can log the incoming event using the `logEventIfEnabled()` method or by setting the `logEvent` option in the `injectLambdaContext()` Middy.js middleware or class method decorator.
@@ -610,7 +616,7 @@ In the event you have set a log level in Powertools to a level that is lower tha
 
 ### Buffering logs
 
-Log buffering enables you to buffer logs for a specific request or invocation. Enable log buffering by passing `logBufferOptions` when initializing a Logger instance. You can buffer logs at the `WARNING`, `INFO`,  `DEBUG`, or `TRACE` level, and flush them automatically on error or manually as needed.
+Log buffering enables you to buffer logs for a specific request or invocation. Enable log buffering by passing `logBufferOptions` when initializing a Logger instance. You can buffer logs at the `WARN`, `INFO`,  `DEBUG`, or `TRACE` level, and flush them automatically on error or manually as needed.
 
 !!! tip "This is useful when you want to reduce the number of log messages emitted while still having detailed logs when needed, such as when troubleshooting issues."
 
@@ -628,7 +634,7 @@ When configuring the buffer, you can set the following options to fine-tune how 
 | ------------------- | ------------------------------------------------ | ----------------------------------- | ------- |
 | `enabled`           | Enable or disable log buffering                  | `true`, `false`                     | `false` |
 | `maxBytes`          | Maximum size of the log buffer in bytes          | `number`                            | `20480` |
-| `bufferAtVerbosity` | Minimum log level to buffer                      | `TRACE`, `DEBUG`, `INFO`, `WARNING` | `DEBUG` |
+| `bufferAtVerbosity` | Minimum log level to buffer                      | `TRACE`, `DEBUG`, `INFO`, `WARN`    | `DEBUG` |
 | `flushOnErrorLog`   | Automatically flush buffer when logging an error | `true`, `false`                     | `true`  |
 
 === "logBufferingBufferAtVerbosity.ts"
@@ -637,7 +643,7 @@ When configuring the buffer, you can set the following options to fine-tune how 
     --8<-- "examples/snippets/logger/logBufferingBufferAtVerbosity.ts"
     ```
 
-    1. Setting `bufferAtVerbosity: 'warn'` configures log buffering for `WARNING` and all lower severity levels like `INFO`, `DEBUG`, and `TRACE`.
+    1. Setting `bufferAtVerbosity: 'warn'` configures log buffering for `WARN` and all lower severity levels like `INFO`, `DEBUG`, and `TRACE`.
     2. Calling `logger.clearBuffer()` will clear the buffer without emitting the logs.
 
 === "logBufferingflushOnErrorLog.ts"

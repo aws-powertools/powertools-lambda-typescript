@@ -186,6 +186,24 @@ describe('Function: getConfig', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([' ', '\t\n'])(
+    'throws when the application is only whitespace (%j)',
+    async (application) => {
+      // Act & Assess
+      await expect(
+        getConfig('my-config', {
+          application,
+          environment: 'my-env',
+        })
+      ).rejects.toThrow(
+        new GetParameterError(
+          'Application name is not defined or POWERTOOLS_SERVICE_NAME is not set'
+        )
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
   it('URL-encodes the path segments', async () => {
     // Prepare
     fetchMock.mockResolvedValue({

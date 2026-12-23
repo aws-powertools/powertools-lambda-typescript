@@ -2,6 +2,7 @@ import type { CompressionOptions } from '../../types/http.js';
 import type { Middleware } from '../../types/index.js';
 import {
   CACHE_CONTROL_NO_TRANSFORM_REGEX,
+  COMPRESSIBLE_CONTENT_TYPES,
   COMPRESSION_ENCODING_TYPES,
   DECIMAL_QVALUE_REGEX,
   DEFAULT_COMPRESSION_RESPONSE_THRESHOLD,
@@ -19,9 +20,10 @@ import { appendVaryHeader } from './commons.js';
  * - Response is not already encoded or chunked
  * - Request method is not HEAD
  * - Content length exceeds the threshold
- * - Content type is compressible
+ * - Content type is compressible, as listed in {@link COMPRESSIBLE_CONTENT_TYPES | `COMPRESSIBLE_CONTENT_TYPES`}
  * - Cache-Control header doesn't contain no-transform
  * - Response has a body
+ * - The client prefers the encoding over no encoding at all, by its `Accept-Encoding` quality values
  *
  * When a response meets the size, encoding, and cache-control conditions, the
  * middleware adds `Accept-Encoding` to its `Vary` header, whether or not the
@@ -134,9 +136,11 @@ const getQuality = (parameters: string[]): number => {
 };
 
 /**
- * Checks whether the preferred compression encoding is at least as acceptable as identity.
+ * Checks whether the preferred compression encoding is preferred over identity.
  *
- * When both have the same quality, the server preference for compression wins.
+ * `identity` keeps a quality of 1 when the header doesn't mention it, as RFC 9110 §12.5.3
+ * makes it acceptable unless `identity;q=0`, or `*;q=0` without an explicit `identity`,
+ * refuses it. When both have the same quality, the server preference for compression wins.
  *
  * @param header - The value of the Accept-Encoding header from the request
  * @param preferredEncoding - The preferred compression encoding to use
@@ -164,10 +168,33 @@ const acceptsEncoding = (
   }
 
   const compressionQuality = preferredQuality ?? wildcardQuality ?? 0;
-  const uncompressedQuality =
-    identityQuality ?? wildcardQuality ?? compressionQuality;
+  const uncompressedQuality = identityQuality ?? wildcardQuality ?? 1;
 
   return compressionQuality > 0 && compressionQuality >= uncompressedQuality;
+};
+
+/**
+ * Checks whether the response's content type is one worth compressing.
+ *
+ * Only text and text-based structured types, as listed in
+ * {@link COMPRESSIBLE_CONTENT_TYPES | `COMPRESSIBLE_CONTENT_TYPES`}, are compressed.
+ * A response without a content type isn't, since its body could be anything.
+ *
+ * @param contentType - The value of the response's Content-Type header
+ */
+const isCompressibleContentType = (contentType: string | null): boolean => {
+  if (contentType === null) return false;
+
+  const mediaType = contentType.split(';')[0].trim().toLowerCase();
+  return (
+    COMPRESSIBLE_CONTENT_TYPES.PREFIXES.some((prefix) =>
+      mediaType.startsWith(prefix)
+    ) ||
+    COMPRESSIBLE_CONTENT_TYPES.TYPES.some((type) => type === mediaType) ||
+    COMPRESSIBLE_CONTENT_TYPES.SUFFIXES.some((suffix) =>
+      mediaType.endsWith(suffix)
+    )
+  );
 };
 
 /**
@@ -191,6 +218,7 @@ const isCompressible = (
     !isEncodedOrChunked &&
     (!contentLength || Number(contentLength) > threshold) &&
     (!cacheControl || !CACHE_CONTROL_NO_TRANSFORM_REGEX.test(cacheControl)) &&
+    isCompressibleContentType(response.headers.get('content-type')) &&
     response.body !== null
   );
 };

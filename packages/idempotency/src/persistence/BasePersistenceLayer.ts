@@ -163,6 +163,9 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
   /**
    * Deletes a record from the persistence store for the persistence key generated from the data passed in.
    *
+   * Nothing is deleted when `data` has no idempotency key, see
+   * {@link BasePersistenceLayer.getHashedIdempotencyKey | `getHashedIdempotencyKey()`}.
+   *
    * @param data - the data payload that will be hashed to create the hash portion of the idempotency key
    * @param options - operation options; when `options.identity` is provided its key is used instead of hashing `data` again, so the record is deleted even if `data` was mutated after the identity was resolved by {@link BasePersistenceLayer.getRecordIdentity | `getRecordIdentity()`}
    */
@@ -170,9 +173,12 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
     data: JSONValue,
     options?: PersistenceOperationOptions
   ): Promise<void> {
+    const idempotencyKey =
+      options?.identity?.idempotencyKey ?? this.getHashedIdempotencyKey(data);
+    if (idempotencyKey === undefined) return;
+
     const idempotencyRecord = new IdempotencyRecord({
-      idempotencyKey:
-        options?.identity?.idempotencyKey ?? this.getHashedIdempotencyKey(data),
+      idempotencyKey,
       status: IdempotencyRecordStatus.EXPIRED,
     });
 
@@ -195,11 +201,19 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
    * {@link BasePersistenceLayer.saveSuccess | `saveSuccess()`}, and {@link BasePersistenceLayer.deleteRecord | `deleteRecord()`},
    * so they all target the same record even if `data` is mutated while the operation runs.
    *
+   * It is `undefined` when `data` has no idempotency key, see
+   * {@link BasePersistenceLayer.getHashedIdempotencyKey | `getHashedIdempotencyKey()`}.
+   *
    * @param data - the data payload that will be hashed to create the hash portion of the idempotency key
    */
-  public getRecordIdentity(data: JSONValue): IdempotencyRecordIdentity {
+  public getRecordIdentity(
+    data: JSONValue
+  ): IdempotencyRecordIdentity | undefined {
+    const idempotencyKey = this.getHashedIdempotencyKey(data);
+    if (idempotencyKey === undefined) return undefined;
+
     return {
-      idempotencyKey: this.getHashedIdempotencyKey(data),
+      idempotencyKey,
       payloadHash: this.getHashedPayload(data),
     };
   }
@@ -207,10 +221,16 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
   /**
    * Retrieves idempotency key for the provided data and fetches data for that key from the persistence store
    *
+   * Nothing is fetched when `data` has no idempotency key, see
+   * {@link BasePersistenceLayer.getHashedIdempotencyKey | `getHashedIdempotencyKey()`}.
+   *
    * @param data - the data payload that will be hashed to create the hash portion of the idempotency key
    */
-  public async getRecord(data: JSONValue): Promise<IdempotencyRecord> {
+  public async getRecord(
+    data: JSONValue
+  ): Promise<IdempotencyRecord | undefined> {
     const idempotencyKey = this.getHashedIdempotencyKey(data);
+    if (idempotencyKey === undefined) return undefined;
 
     const cachedRecord = this.getFromCache(idempotencyKey);
     if (cachedRecord) {
@@ -258,6 +278,9 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
   /**
    * Saves a record indicating that the function's execution is currently in progress
    *
+   * Nothing is saved when `data` has no idempotency key, see
+   * {@link BasePersistenceLayer.getHashedIdempotencyKey | `getHashedIdempotencyKey()`}.
+   *
    * @param data - the data payload that will be hashed to create the hash portion of the idempotency key
    * @param remainingTimeInMillis - the remaining time left in the lambda execution context
    * @param options - operation options; when `options.identity` is provided it is used instead of hashing `data` again, see {@link BasePersistenceLayer.getRecordIdentity | `getRecordIdentity()`}; when `options.owner` is provided it is stored with the record
@@ -267,8 +290,10 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
     remainingTimeInMillis?: number,
     options?: PersistenceOperationOptions
   ): Promise<void> {
-    const { idempotencyKey, payloadHash } =
-      options?.identity ?? this.getRecordIdentity(data);
+    const identity = options?.identity ?? this.getRecordIdentity(data);
+    if (identity === undefined) return;
+
+    const { idempotencyKey, payloadHash } = identity;
     const idempotencyRecord = new IdempotencyRecord({
       idempotencyKey,
       status: IdempotencyRecordStatus.INPROGRESS,
@@ -277,7 +302,7 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
       owner: options?.owner,
     });
 
-    if (remainingTimeInMillis) {
+    if (remainingTimeInMillis !== undefined) {
       idempotencyRecord.inProgressExpiryTimestamp =
         Date.now() + remainingTimeInMillis;
     } else if (options?.owner === undefined) {
@@ -303,6 +328,9 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
    * Saves a record of the function completing successfully. This will create a record with a COMPLETED status
    * and will save the result of the completed function in the idempotency record.
    *
+   * Nothing is saved when `data` has no idempotency key, see
+   * {@link BasePersistenceLayer.getHashedIdempotencyKey | `getHashedIdempotencyKey()`}.
+   *
    * @param data - the data payload that will be hashed to create the hash portion of the idempotency key
    * @param result - the result of the successfully completed function
    * @param options - operation options; when `options.identity` is provided its key and payload hash are used instead of hashing `data` again, so the in-progress record is completed even if `data` was mutated after the identity was resolved by {@link BasePersistenceLayer.getRecordIdentity | `getRecordIdentity()`}; when `options.owner` is provided it is kept on the completed record
@@ -312,8 +340,10 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
     result: JSONValue,
     options?: PersistenceOperationOptions
   ): Promise<void> {
-    const { idempotencyKey, payloadHash } =
-      options?.identity ?? this.getRecordIdentity(data);
+    const identity = options?.identity ?? this.getRecordIdentity(data);
+    if (identity === undefined) return;
+
+    const { idempotencyKey, payloadHash } = identity;
     const idempotencyRecord = new IdempotencyRecord({
       idempotencyKey,
       status: IdempotencyRecordStatus.COMPLETED,
@@ -363,12 +393,13 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
   /**
    * Creates the expiry timestamp for the idempotency record
    *
-   * @returns the expiry time for the record expressed as number of seconds past the UNIX epoch
+   * The timestamp is truncated to the second it falls in, so that a record never
+   * outlives the configured expiry.
    */
   private getExpiryTimestamp(): number {
     const currentTime: number = Date.now() / 1000;
 
-    return Math.round(currentTime + this.expiresAfterSeconds);
+    return Math.trunc(currentTime + this.expiresAfterSeconds);
   }
 
   private getFromCache(idempotencyKey: string): IdempotencyRecord | undefined {
@@ -385,10 +416,15 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
   /**
    * Generates the idempotency key used to identify records in the persistence store.
    *
+   * When an `eventKeyJmesPath` expression selects no value to identify the request, the
+   * request is not idempotent and there is no key to operate on: an {@link IdempotencyKeyError | `IdempotencyKeyError`}
+   * is thrown if a key is required, otherwise the key is `undefined` and the persistence
+   * operations are skipped. A payload that carries no key of its own is still hashed, so
+   * that requests without a key expression keep sharing one record.
+   *
    * @param data the data payload that will be hashed to create the hash portion of the idempotency key
-   * @returns the idempotency key
    */
-  protected getHashedIdempotencyKey(data: JSONValue): string {
+  protected getHashedIdempotencyKey(data: JSONValue): string | undefined {
     const payload = this.eventKeyJmesPath
       ? (search(
           this.eventKeyJmesPath,
@@ -406,6 +442,7 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
       console.warn(
         `No value found for idempotency_key. jmespath: ${this.eventKeyJmesPath}`
       );
+      if (this.eventKeyJmesPath) return undefined;
     }
 
     return `${this.idempotencyKeyPrefix}#${this.generateHash(
@@ -452,7 +489,7 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
     if (!this.useLocalCache) return;
     if (record.getStatus() === IdempotencyRecordStatus.INPROGRESS) return;
     record.responseData = copyResponse(record.responseData);
-    this.cache?.add(record.idempotencyKey, record);
+    this.cache?.add(record.sortKey ?? record.idempotencyKey, record);
   }
 
   /**

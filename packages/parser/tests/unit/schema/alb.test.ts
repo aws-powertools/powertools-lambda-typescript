@@ -50,6 +50,18 @@ describe('Schema: ALB', () => {
     expect(result).toStrictEqual(event);
   });
 
+  it('parses an ALB event without a body', () => {
+    // Prepare
+    const event = structuredClone(baseEvent);
+    event.body = null;
+
+    // Act
+    const result = AlbSchema.parse(event);
+
+    // Assess
+    expect(result).toStrictEqual(event);
+  });
+
   it('throws if the event is not an ALB event', () => {
     // Prepare
     const event = omit(['path'], structuredClone(baseEvent));

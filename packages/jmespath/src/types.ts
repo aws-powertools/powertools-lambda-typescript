@@ -37,9 +37,10 @@ type Node = {
  * import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
  *
  * const expression = 'powertools_json(@)';
+ * const customFunctions = new PowertoolsFunctions();
  *
  * const result = search(expression, "{\n  \"a\": 1\n}", {
- *   customFunctions: new PowertoolsFunctions(),
+ *   customFunctions,
  * });
  * console.log(result); // { a: 1 }
  * ```

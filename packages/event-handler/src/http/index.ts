@@ -6,11 +6,16 @@ export {
 } from './converters.js';
 export {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   HttpError,
   InternalServerError,
+  InvalidRoutePathError,
   MethodNotAllowedError,
   NotFoundError,
+  OpenAPIComponentConflictError,
+  OpenAPIDocumentFnNotSetError,
+  OpenAPIOperationIdConflictError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,
@@ -19,6 +24,7 @@ export {
   RouteMatchingError,
   ServiceUnavailableError,
   UnauthorizedError,
+  UnprocessableContentError,
 } from './errors.js';
 export { Router } from './Router.js';
 export {

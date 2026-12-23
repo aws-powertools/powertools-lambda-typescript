@@ -11,6 +11,10 @@ import type {
 } from '../types/index.js';
 import { envelopeDiscriminator, parseOrThrow } from './envelope.js';
 
+const EventSourceSchema = z.object({
+  eventSource: z.union([z.literal('aws:kafka'), z.literal('SelfManagedKafka')]),
+});
+
 /**
  * Get the event source from the data.
  *
@@ -19,16 +23,8 @@ import { envelopeDiscriminator, parseOrThrow } from './envelope.js';
  * @param data - The data to extract the event source from
  */
 const extractEventSource = (data: unknown): 'aws:kafka' | 'SelfManagedKafka' =>
-  parseOrThrow(
-    z.object({
-      eventSource: z.union([
-        z.literal('aws:kafka'),
-        z.literal('SelfManagedKafka'),
-      ]),
-    }),
-    data,
-    'Failed to parse Kafka envelope'
-  ).eventSource;
+  parseOrThrow(EventSourceSchema, data, 'Failed to parse Kafka envelope')
+    .eventSource;
 
 /**
  * Kafka event envelope to extract data within body key
@@ -99,13 +95,13 @@ export const KafkaEnvelope = {
     for (const [topicKey, topicRecord] of Object.entries(
       parsedEnvelope.data.records
     )) {
-      for (const record of topicRecord) {
+      for (const [index, record] of topicRecord.entries()) {
         const parsedRecord = schema.safeParse(record.value);
         if (!parsedRecord.success) {
           issues.push(
             ...parsedRecord.error.issues.map((issue) => ({
               ...issue,
-              path: ['records', topicKey, ...issue.path],
+              path: ['records', topicKey, index, 'value', ...issue.path],
             }))
           );
           continue;

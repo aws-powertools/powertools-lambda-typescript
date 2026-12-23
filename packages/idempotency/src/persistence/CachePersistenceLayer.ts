@@ -141,7 +141,11 @@ class CachePersistenceLayer extends BasePersistenceLayer {
       );
     }
     try {
-      const item = JSON.parse(response as string);
+      const item = JSON.parse(
+        typeof response === 'string'
+          ? response
+          : new TextDecoder().decode(response)
+      );
       return new IdempotencyRecord({
         idempotencyKey: idempotencyKey,
         status: item[this.#statusAttr] as IdempotencyRecordStatusValue,

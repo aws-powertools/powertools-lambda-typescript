@@ -222,6 +222,11 @@ We have also complex envelopes that parse the payload from a string, decode base
     Use envelopes if you want to extract only the inner part of an event payload and don't use the information from the Lambda event.
     Otherwise, extend built-in schema to parse the whole payload and use the metadata from the Lambda event.
 
+!!! tip "Define your schema outside the handler"
+    Some envelopes, such as `EventBridgeEnvelope`, combine your schema with a built-in one. This happens the first time you use your schema, and the result is reused for later events.
+
+    If you create your schema inside the handler, it is a new object on every invocation, so nothing can be reused and parsing is slower.
+
 ### Built-in envelopes
 
 Parser comes with the following built-in Zod envelopes:
@@ -229,23 +234,23 @@ Parser comes with the following built-in Zod envelopes:
 !!! note "Looking for other libraries?"
     The built-in schemas are defined using Zod, if you would like us to support other libraries like [valibot](https://valibot.dev){target="_blank"} please [open an issue](https://github.com/aws-powertools/powertools-lambda-typescript/issues/new?template=feature_request.yml){target="_blank"} and we will consider it based on the community's feedback.
 
-| Envelope name                       | Behaviour                                                                                                                                                                                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **ApiGatewayEnvelope**              | 1. Parses data using `APIGatewayProxyEventSchema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                               |
-| **ApiGatewayV2Envelope**            | 1. Parses data using `APIGatewayProxyEventV2Schema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                             |
-| **CloudWatchEnvelope**              | 1. Parses data using `CloudwatchLogsSchema` which will base64 decode and decompress it. <br/> 2. Parses records in `message` key using your schema and return them in a list.                                 |
-| **DynamoDBStreamEnvelope**          | 1. Parses data using `DynamoDBStreamSchema`. <br/> 2. Parses records in `NewImage` and `OldImage` keys using your schema. <br/> 3. Returns a list with a dictionary containing `NewImage` and `OldImage` keys |
-| **EventBridgeEnvelope**             | 1. Parses data using `EventBridgeSchema`. <br/> 2. Parses `detail` key using your schema and returns it.                                                                                                      |
-| **EventBridgeWithMetadataEnvelope** | 1. Validates a nonempty `WITH_METADATA` batch. <br/> 2. Parses each `Data.detail` using your schema and returns the results in input order.                                                                   |
-| **KafkaEnvelope**                   | 1. Parses data using `KafkaRecordSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                       |
-| **KinesisEnvelope**                 | 1. Parses data using `KinesisDataStreamSchema` which will base64 decode it. <br/> 2. Parses records in `Records` key using your schema and returns them in a list.                                            |
-| **KinesisFirehoseEnvelope**         | 1. Parses data using `KinesisFirehoseSchema` which will base64 decode it. <br/> 2. Parses records in `Records` key using your schema and returns them in a list.                                              |
-| **LambdaFunctionUrlEnvelope**       | 1. Parses data using `LambdaFunctionUrlSchema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                                  |
-| **SnsEnvelope**                     | 1. Parses data using `SnsSchema`. <br/> 2. Parses records in `body` key using your schema and return them in a list.                                                                                          |
-| **SnsSqsEnvelope**                  | 1. Parses data using `SqsSchema`. <br/> 2. Parses SNS records in `body` key using `SnsNotificationSchema`. <br/> 3. Parses data in `Message` key using your schema and return them in a list.                 |
-| **SqsEnvelope**                     | 1. Parses data using `SqsSchema`. <br/> 2. Parses records in `body` key using your schema and return them in a list.                                                                                          |
-| **VpcLatticeEnvelope**              | 1. Parses data using `VpcLatticeSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                        |
-| **VpcLatticeV2Envelope**            | 1. Parses data using `VpcLatticeSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                        |
+| Envelope name                       | Behaviour                                                                                                                                                                                                                     |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ApiGatewayEnvelope**              | 1. Parses data using `APIGatewayProxyEventSchema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                                               |
+| **ApiGatewayV2Envelope**            | 1. Parses data using `APIGatewayProxyEventV2Schema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                                             |
+| **CloudWatchEnvelope**              | 1. Parses data using `CloudwatchLogsSchema` which will base64 decode and decompress it. <br/> 2. Parses records in `message` key using your schema and return them in a list, or returns an empty list for a control message. |
+| **DynamoDBStreamEnvelope**          | 1. Parses data using `DynamoDBStreamSchema`. <br/> 2. Parses records in `NewImage` and `OldImage` keys using your schema. <br/> 3. Returns a list with a dictionary containing `NewImage` and `OldImage` keys                 |
+| **EventBridgeEnvelope**             | 1. Parses data using `EventBridgeSchema`. <br/> 2. Parses `detail` key using your schema and returns it.                                                                                                                      |
+| **EventBridgeWithMetadataEnvelope** | 1. Validates a nonempty `WITH_METADATA` batch. <br/> 2. Parses each `Data.detail` using your schema and returns the results in input order.                                                                                   |
+| **KafkaEnvelope**                   | 1. Parses data using `KafkaRecordSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                                       |
+| **KinesisEnvelope**                 | 1. Parses data using `KinesisDataStreamSchema` which will base64 decode it. <br/> 2. Parses records in `Records` key using your schema and returns them in a list.                                                            |
+| **KinesisFirehoseEnvelope**         | 1. Parses data using `KinesisFirehoseSchema` which will base64 decode it. <br/> 2. Parses records in `Records` key using your schema and returns them in a list.                                                              |
+| **LambdaFunctionUrlEnvelope**       | 1. Parses data using `LambdaFunctionUrlSchema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                                                  |
+| **SnsEnvelope**                     | 1. Parses data using `SnsSchema`. <br/> 2. Parses records in `body` key using your schema and return them in a list.                                                                                                          |
+| **SnsSqsEnvelope**                  | 1. Parses data using `SqsSchema`. <br/> 2. Parses SNS records in `body` key using `SnsNotificationSchema`. <br/> 3. Parses data in `Message` key using your schema and return them in a list.                                 |
+| **SqsEnvelope**                     | 1. Parses data using `SqsSchema`. <br/> 2. Parses records in `body` key using your schema and return them in a list.                                                                                                          |
+| **VpcLatticeEnvelope**              | 1. Parses data using `VpcLatticeSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                                        |
+| **VpcLatticeV2Envelope**            | 1. Parses data using `VpcLatticeSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                                        |
 
 ## Safe parsing
 

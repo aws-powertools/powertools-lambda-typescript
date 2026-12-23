@@ -17,6 +17,7 @@ import type { HttpStatusCodes, HttpVerbs } from '../http/constants.js';
 import type { Route } from '../http/Route.js';
 import type { IStore } from '../store/Store.js';
 import type { ResolveOptions } from './common.js';
+import type { OpenAPIDocumentFn, OpenAPIRouteOptions } from './openapi.js';
 
 type ResponseType = 'ApiGatewayV1' | 'ApiGatewayV2' | 'ALB';
 
@@ -145,6 +146,47 @@ type ResponseTypeMap = {
 type Headers = Record<string, string | number | boolean>;
 
 /**
+ * Options for how the Lambda Web Function server shuts down on `SIGTERM`.
+ */
+type WebFunctionShutdownOptions = {
+  /**
+   * How long to wait for in-flight requests to finish before running
+   * `onShutdown`, in milliseconds. Lambda kills the process about one second
+   * after `SIGTERM`, so this and `onShutdown` together must stay under that.
+   *
+   * @default 500
+   */
+  timeoutMs?: number;
+  /**
+   * Runs once in-flight requests have finished or `timeoutMs` has elapsed, for
+   * example to flush buffered metrics or close database connections.
+   */
+  onShutdown?: () => Promise<void> | void;
+};
+
+/**
+ * Options for the Lambda Web Function server started by `serve()`.
+ */
+type WebFunctionServeOptions = {
+  /**
+   * The request timeout of the Web Function revision, in seconds. Used to
+   * compute `context.getRemainingTimeInMillis()`.
+   *
+   * @default 60
+   */
+  timeoutSeconds?: number;
+  /**
+   * Reference to `this` instance of the class that registered the routes,
+   * used to bind route decorators to your class instance.
+   */
+  scope?: unknown;
+  /**
+   * How to shut down on `SIGTERM`, or `false` to not handle `SIGTERM`.
+   */
+  shutdown?: WebFunctionShutdownOptions | false;
+};
+
+/**
  * Request validation type parameters
  */
 type ReqSchema = {
@@ -178,20 +220,82 @@ type ValidatedResponse<TRes extends ResSchema = ResSchema> = {
   [K in keyof TRes as TRes[K] extends undefined ? never : K]: TRes[K];
 };
 
-type RequestContext<TEnv extends Env = Env> = {
-  [T in ResponseType]: {
-    req: Request;
-    event: EventTypeMap[T];
-    context: Context;
-    res: Response;
-    route: string | null;
-    params: Record<string, string>;
-    responseType: T;
-    isBase64Encoded?: boolean;
-    isHttpStreaming?: boolean;
-    shared: IStore<SharedStoreOf<TEnv>>;
-  } & RequestStoreMethods<TEnv>;
-}[ResponseType];
+/**
+ * Event-shaped view of a Web {@link Request | `Request`}, with the fields that
+ * API Gateway (REST and HTTP API) and ALB events have in common.
+ *
+ * It lets handlers and middleware that read `reqCtx.event` without checking
+ * `reqCtx.responseType` keep compiling and working when the request arrives as
+ * a Web Request, for example through
+ * {@link Router.resolveRequest | `Router.resolveRequest()`}.
+ *
+ * @deprecated Read the request from `reqCtx.req` instead. In the next major
+ * version, `reqCtx.event` is `undefined` for requests that don't come from a
+ * Lambda event.
+ */
+type WebRequestEvent = {
+  /**
+   * The request headers, with lowercase names. Repeated headers are joined
+   * with `, `.
+   */
+  headers: Record<string, string>;
+  /**
+   * The query string parameters, or `undefined` when there are none. Repeated
+   * parameters are joined with `,`, like in API Gateway HTTP API events.
+   */
+  queryStringParameters: Record<string, string> | undefined;
+  /**
+   * Always `undefined`: a Web Request body is a stream that is read
+   * asynchronously. Use `reqCtx.req.text()`, `reqCtx.req.json()`, or
+   * `reqCtx.req.arrayBuffer()` instead.
+   */
+  body: undefined;
+  /**
+   * Always `false`.
+   */
+  isBase64Encoded: false;
+  /**
+   * Always empty: a Web Request carries no API Gateway or ALB request context.
+   *
+   * Typed so that code reading fields of an API Gateway request context
+   * without narrowing on `reqCtx.responseType` keeps compiling; those fields
+   * are always `undefined` for Web Requests.
+   */
+  requestContext: Record<string, never>;
+};
+
+/**
+ * Fields of the request context shared by every request source.
+ */
+type RequestContextBase<TEnv extends Env = Env> = {
+  req: Request;
+  context: Context;
+  res: Response;
+  route: string | null;
+  params: Record<string, string>;
+  isBase64Encoded?: boolean;
+  isHttpStreaming?: boolean;
+  shared: IStore<SharedStoreOf<TEnv>>;
+} & RequestStoreMethods<TEnv>;
+
+type RequestContext<TEnv extends Env = Env> =
+  | {
+      [T in ResponseType]: RequestContextBase<TEnv> & {
+        event: EventTypeMap[T];
+        responseType: T;
+      };
+    }[ResponseType]
+  | (RequestContextBase<TEnv> & {
+      /**
+       * Event-shaped view of the Web Request.
+       *
+       * @deprecated Read the request from `reqCtx.req` instead. In the next
+       * major version, `reqCtx.event` is `undefined` for requests that don't
+       * come from a Lambda event.
+       */
+      event: WebRequestEvent;
+      responseType: 'WebFunction';
+    });
 
 type TypedRequestContext<
   TEnv extends Env = Env,
@@ -233,6 +337,13 @@ type HttpRouterOptions = {
    * The base prefix to be used for all routes registered using this Router.
    */
   prefix?: Path;
+  /**
+   * The function that builds the OpenAPI document returned by `getOpenAPIDocument()`.
+   *
+   * Pass `buildOpenAPIDocument` from `@aws-lambda-powertools/event-handler/http/openapi` to generate the
+   * document. It's a separate import, so functions that don't generate a document don't bundle it.
+   */
+  openAPIDocumentFn?: OpenAPIDocumentFn;
 };
 
 interface CompiledRoute {
@@ -256,10 +367,7 @@ type ExtendedAPIGatewayProxyResult<TBody = ExtendedAPIGatewayProxyResultBody> =
   };
 
 type HandlerResponse =
-  | Response
-  | JSONValue
-  | ExtendedAPIGatewayProxyResult
-  | BinaryResult;
+  Response | JSONValue | ExtendedAPIGatewayProxyResult | BinaryResult;
 
 type RouteHandler<TEnv extends Env = Env, TReturn = HandlerResponse> = (
   reqCtx: RequestContext<TEnv>
@@ -297,6 +405,10 @@ type HttpRouteOptions = {
   path: Path;
   middleware?: Middleware[];
   validation?: ValidationConfig;
+  /**
+   * OpenAPI metadata used to describe the route in the generated OpenAPI document.
+   */
+  openapi?: OpenAPIRouteOptions;
 };
 
 // biome-ignore lint/suspicious/noConfusingVoidType: To ensure next function is awaited
@@ -488,9 +600,7 @@ type WebResponseToProxyResultOptions = {
 };
 
 type RouterResponse =
-  | APIGatewayProxyResult
-  | APIGatewayProxyStructuredResultV2
-  | ALBResult;
+  APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult;
 
 /**
  * Configuration for request validation.
@@ -623,7 +733,34 @@ type MiddlewareOrHandler<
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>;
 
 /**
- * Union type for route handler or validation options
+ * Configures a route registered with validation and, optionally, OpenAPI metadata.
+ */
+type ValidatedRouteOptions<V extends ValidationConfig> = {
+  validation: V;
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Configures a route registered with OpenAPI metadata and without validation.
+ */
+type DescribedRouteOptions = {
+  validation?: never;
+  openapi: OpenAPIRouteOptions;
+};
+
+/**
+ * Configures a route registered through any overload of the HTTP method helpers.
+ */
+type MethodRouteOptions<
+  TReq extends ReqSchema = ReqSchema,
+  TResBody extends HandlerResponse = HandlerResponse,
+> = {
+  validation?: ValidationConfig<TReq, TResBody>;
+  openapi?: OpenAPIRouteOptions;
+};
+
+/**
+ * Union type for route handler or route options
  */
 type HandlerOrOptions<
   TEnv extends Env = Env,
@@ -633,7 +770,7 @@ type HandlerOrOptions<
 > =
   | RouteHandler<TEnv>
   | TypedRouteHandler<TEnv, TReq, TResBody, TRes>
-  | { validation: ValidationConfig<TReq, TResBody> };
+  | MethodRouteOptions<TReq, TResBody>;
 
 export type {
   BinaryResult,
@@ -641,6 +778,7 @@ export type {
   CompiledRoute,
   CompressionOptions,
   CorsOptions,
+  DescribedRouteOptions,
   DynamicRoute,
   Env,
   ErrorConstructor,
@@ -664,6 +802,7 @@ export type {
   InferResSchema,
   IntersectAll,
   MergeEnv,
+  MethodRouteOptions,
   Middleware,
   MiddlewareOrHandler,
   NextFunction,
@@ -690,8 +829,12 @@ export type {
   V1Headers,
   ValidatedRequest,
   ValidatedResponse,
+  ValidatedRouteOptions,
   ValidationConfig,
   ValidationErrorDetail,
   ValidationResult,
+  WebFunctionServeOptions,
+  WebFunctionShutdownOptions,
+  WebRequestEvent,
   WebResponseToProxyResultOptions,
 };

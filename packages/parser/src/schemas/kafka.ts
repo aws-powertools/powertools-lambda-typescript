@@ -11,6 +11,8 @@ const KafkaSchemaMetadataSchema = z.object({
 
 /**
  * Zod schema for a Kafka record from an Kafka event.
+ *
+ * A message published without a key carries `key` as `null` or leaves it out, so only a string key is decoded.
  */
 const KafkaRecordSchema = z.object({
   topic: z.string(),
@@ -23,7 +25,7 @@ const KafkaRecordSchema = z.object({
     .transform((key) => {
       return Buffer.from(key, 'base64').toString();
     })
-    .optional(),
+    .nullish(),
   value: z.string().transform((value) => {
     return Buffer.from(value, 'base64').toString();
   }),

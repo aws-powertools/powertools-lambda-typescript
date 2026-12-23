@@ -9,6 +9,7 @@ import {
 } from '@aws-sdk/client-dynamodb';
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb';
 import { BaseProvider } from '../base/BaseProvider.js';
+import { GetParameterError } from '../errors.js';
 import type {
   DynamoDBGetMultipleOptions,
   DynamoDBGetMultipleOutput,
@@ -383,6 +384,10 @@ class DynamoDBProvider extends BaseProvider {
    * The `ExpressionAttributeNames` and `ExpressionAttributeValues` passed in `sdkOptions` are merged with the
    * provider's own placeholders (`#key`, `#sk`, `#value`, and `:key`), which take precedence on conflicts.
    *
+   * Each item must carry both the sort attribute, which names the value in the returned object, and the value
+   * attribute: an item that misses either is a {@link GetParameterError | `GetParameterError`}. Sort keys become
+   * own properties of the returned object, including a sort key named `__proto__`.
+   *
    * @param path - The path of the values to retrieve (i.e. the partition key)
    * @param options - Options to customize the retrieval
    * @param options.maxAge - Maximum age of the value in the cache, in seconds.
@@ -416,16 +421,27 @@ class DynamoDBProvider extends BaseProvider {
       pageSize: options?.sdkOptions?.Limit,
     };
 
-    const parameters: Record<string, JSONValue> = {};
+    const parameters = new Map<string, JSONValue>();
     for await (const page of paginateQuery(paginationOptions, sdkOptions)) {
       for (const item of page.Items || []) {
         const unmarshalledItem = unmarshall(item);
-        parameters[unmarshalledItem[this.sortAttr]] =
-          unmarshalledItem[this.valueAttr];
+        const sortKey = unmarshalledItem[this.sortAttr];
+        if (sortKey === undefined) {
+          throw new GetParameterError(
+            `An item in path ${path} of table ${this.tableName} has no ${this.sortAttr} attribute`
+          );
+        }
+        const value = unmarshalledItem[this.valueAttr];
+        if (value === undefined) {
+          throw new GetParameterError(
+            `Item ${String(sortKey)} in path ${path} of table ${this.tableName} has no ${this.valueAttr} attribute`
+          );
+        }
+        parameters.set(String(sortKey), value);
       }
     }
 
-    return parameters;
+    return Object.fromEntries(parameters);
   }
 }
 

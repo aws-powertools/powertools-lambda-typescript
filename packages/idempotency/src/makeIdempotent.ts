@@ -65,6 +65,10 @@ const isOptionsWithDataIndexArgument = (
  * - Use {@link IdempotencyConfig.eventKeyJmesPath | `eventKeyJmesPath`} to hash only a subset of the payload
  * - Use {@link ItempotentFunctionOptions | `ItempotentFunctionOptions`}`.dataIndexArgument` to hash a different function argument
  *
+ * A function is treated as a Lambda handler, and its context registered on the configuration,
+ * only when `dataIndexArgument` is not set: setting it declares an arbitrary function whose
+ * other arguments are ordinary data, so register the Lambda context yourself with
+ * {@link IdempotencyConfig.registerLambdaContext | `registerLambdaContext()`}.
  *
  * **Using a subset of the payload**
  *
@@ -140,8 +144,10 @@ function makeIdempotent<Func extends AnyFunction>(
       : undefined;
 
   return function (this: Handler, ...args: Parameters<Func>): ReturnType<Func> {
-    let functionPayloadToBeHashed: JSONValue;
-    const isHandler = isFnHandler(fn, args);
+    const dataIndexArgument = isOptionsWithDataIndexArgument(options)
+      ? options.dataIndexArgument
+      : undefined;
+    const isHandler = dataIndexArgument === undefined && isFnHandler(fn, args);
     // The durable flags are read only from a context that the durable execution SDK
     // provides, so that ordinary function arguments cannot alter the replay behavior
     const durableContext = isDurableContext(args[1]) ? args[1] : undefined;
@@ -152,12 +158,8 @@ function makeIdempotent<Func extends AnyFunction>(
       idempotencyConfig.registerLambdaContext(
         durableContext?.lambdaContext ?? args[1]
       );
-      functionPayloadToBeHashed = args[0];
-    } else if (isOptionsWithDataIndexArgument(options)) {
-      functionPayloadToBeHashed = args[options.dataIndexArgument];
-    } else {
-      functionPayloadToBeHashed = args[0];
     }
+    const functionPayloadToBeHashed: JSONValue = args[dataIndexArgument ?? 0];
 
     const isReplay = durableContext?.durableExecutionMode === 'ReplayMode';
     const durableExecutionArn =

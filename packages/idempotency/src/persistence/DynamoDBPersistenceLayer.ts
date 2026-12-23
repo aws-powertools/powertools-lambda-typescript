@@ -16,6 +16,7 @@ import {
   IdempotencyRecordStatus,
   PERSISTENCE_ATTRIBUTE_KEY_MAPPINGS,
 } from '../constants.js';
+import { copyResponse } from '../copyResponse.js';
 import {
   IdempotencyItemAlreadyExistsError,
   IdempotencyItemNotFoundError,
@@ -131,7 +132,9 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
     const item = unmarshall(result.Item);
 
     return new IdempotencyRecord({
-      idempotencyKey: item[this.keyAttr],
+      idempotencyKey: this.sortKeyAttr
+        ? item[this.sortKeyAttr]
+        : item[this.keyAttr],
       sortKey: this.sortKeyAttr && item[this.sortKeyAttr],
       status: item[this.statusAttr],
       expiryTimestamp: item[this.expiryAttr],
@@ -228,7 +231,9 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
         const idempotencyRecord =
           item &&
           new IdempotencyRecord({
-            idempotencyKey: item[this.keyAttr],
+            idempotencyKey: this.sortKeyAttr
+              ? item[this.sortKeyAttr]
+              : item[this.keyAttr],
             sortKey: this.sortKeyAttr && item[this.sortKeyAttr],
             status: item[this.statusAttr],
             expiryTimestamp: item[this.expiryAttr],
@@ -238,8 +243,10 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
             owner: item[this.ownerAttr],
           });
         throw new IdempotencyItemAlreadyExistsError(
-          `Failed to put record for already existing idempotency key: ${record.idempotencyKey}${
-            this.sortKeyAttr ? ` and sort key: ${record.sortKey}` : ''
+          `Failed to put record for already existing idempotency key: ${
+            this.sortKeyAttr
+              ? `${this.staticPkValue} and sort key: ${record.idempotencyKey}`
+              : record.idempotencyKey
           }`,
           idempotencyRecord
         );
@@ -263,10 +270,11 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
       ':status': record.getStatus(),
     };
 
-    if (record.responseData !== undefined) {
+    const responseData = copyResponse(record.responseData);
+    if (responseData !== undefined) {
       updateExpressionFields.push('#response_data = :response_data');
       expressionAttributeNames['#response_data'] = this.dataAttr;
-      expressionAttributeValues[':response_data'] = record.responseData;
+      expressionAttributeValues[':response_data'] = responseData;
     }
 
     if (this.isPayloadValidationEnabled()) {

@@ -4,7 +4,11 @@ name: Release Drafter
 #
 # 1. Enumerate all PRs in merged state
 # 2. Filter out any PR labeled `skip-changelog`
-# 3. Updates or creates a new release in Draft mode
+# 3. Group the remaining PRs by the Conventional Commits type in their title
+# 4. Updates or creates a new release in Draft mode
+#
+# On pull requests that change the action or its configuration, run the same steps in dry-run mode
+# without writing anything, so that a breaking upgrade fails on its own PR instead of on `main`.
 
 # USAGE
 #
@@ -16,6 +20,10 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    paths:
+      - .github/release-drafter.yml
+      - .github/workflows/release-drafter.yml
   workflow_dispatch:
 
 permissions:
@@ -23,10 +31,20 @@ permissions:
 
 jobs:
   update_release_draft:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write  # create release in draft mode
     steps:
-      - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v5.20.1
+      - uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  check_release_draft:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8.0.0
+        with:
+          dry-run: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

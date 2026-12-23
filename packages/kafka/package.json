@@ -53,7 +53,7 @@
     "@standard-schema/spec": "^1.1.0"
   },
   "peerDependencies": {
-    "arktype": "^3.0.6",
+    "arktype": "^3.0.11",
     "avro-js": "^1.12.1",
     "protobufjs": "^8.8.1",
     "valibot": "^1.6.0",

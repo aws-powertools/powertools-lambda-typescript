@@ -29,12 +29,43 @@ describe('Schema: AppSync Resolver', () => {
       },
     },
     {
+      name: 'a list as the previous result',
+      event: {
+        ...appSyncResolverEvent,
+        prev: { result: [{ id: '1' }, { id: '2' }] },
+      },
+    },
+    {
+      name: 'a string as the previous result',
+      event: {
+        ...appSyncResolverEvent,
+        prev: { result: 'value' },
+      },
+    },
+    {
       name: 'no custom domain',
       event: {
         ...appSyncResolverEvent,
         request: {
           ...appSyncResolverEvent.request,
           domainName: null,
+        },
+      },
+    },
+    {
+      name: 'null identity',
+      event: {
+        ...appSyncResolverEvent,
+        identity: null,
+      },
+    },
+    {
+      name: 'cognito identity and ipv6 source ip',
+      event: {
+        ...appSyncResolverEvent,
+        identity: {
+          ...appSyncResolverEvent.identity,
+          sourceIp: ['2001:db8::1', '10.0.0.1'],
         },
       },
     },

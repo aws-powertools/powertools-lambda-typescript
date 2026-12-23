@@ -3,13 +3,15 @@ title: HTTP API
 description: Event handler for building HTTP APIs in AWS Lambda
 ---
 
-Event handler for Amazon API Gateway REST and HTTP APIs, Application Loader Balancer (ALB), and Lambda Function URLs<!--, and VPC Lattice -->.
+Event handler for Amazon API Gateway REST and HTTP APIs, Application Loader Balancer (ALB), Lambda Function URLs, and [Lambda Web Functions](#lambda-web-functions)<!--, and VPC Lattice -->.
 
 ## Key Features
 
 * Lightweight routing to reduce boilerplate for API Gateway REST/HTTP API, ALB and Lambda Function URLs.
 * Built-in middleware engine for request/response transformation and validation.
+* OpenAPI document generation from your routes and validation schemas.
 * Works with micro function (one or a few routes) and monolithic functions (see [Considerations](#considerations)).
+* Runs as an HTTP server on [Lambda Web Functions](#lambda-web-functions), with no event conversion.
 
 ## Getting started
 
@@ -277,6 +279,8 @@ for are accessible: accessing an unvalidated field (e.g., `reqCtx.valid.res.head
     --8<-- "examples/snippets/event-handler/http/samples/gettingStarted_validation_500.json"
     ```
 
+A body schema always runs, even when the response has no body: a handler that returns a `204` reaches the schema with an undefined body, so a schema that requires a body returns a 500.
+
 You can also validate response headers by providing a `headers` schema in the `res` configuration. This is useful for enforcing that required headers — such as correlation IDs or cache directives — are always present:
 
 === "index.ts"
@@ -326,6 +330,8 @@ This allows you to catch and return custom error responses, or perform any other
 
 Error handlers receive the error object and the request context as arguments, and can return a [`Response` object](#returning-response-objects) or a JavaScript object that will be auto-serialized as per the [response auto-serialization](#response-auto-serialization) section.
 
+When handlers are registered for several classes in the error's hierarchy, the router calls the one registered for the closest class: a handler for the error's own class before a handler for its parent, whatever order you registered them in.
+
 !!! tip "You can also pass a list of error classes to the `errorHandler()` method."
 
 === "index.ts"
@@ -354,6 +360,8 @@ We provide built-in error handlers for common routing errors so you don't have t
 You can use the `notFound()` and `methodNotAllowed()` methods as higher-order functions or class method decorators to customize error responses for unmatched routes and unsupported HTTP methods.
 
 By default, we return a `404 Not Found` response for unmatched routes.
+
+When a request arrives with a method the router doesn't support, such as `CONNECT`, the handler registered with `methodNotAllowed()` builds the response. Since your code didn't raise the error, a catch-all handler registered for `Error` is not called for it, and without a `methodNotAllowed()` handler the response is the built-in `405 Method Not Allowed`.
 
 === "index.ts"
 
@@ -397,7 +405,9 @@ The following HTTP error classes are available for use in your route handlers:
 | `NotFoundError`              | 404              | Not Found - The requested resource could not be found                                  |
 | `MethodNotAllowedError`      | 405              | Method Not Allowed - The request method is not supported for the requested resource    |
 | `RequestTimeoutError`        | 408              | Request Timeout - The server timed out waiting for the request                         |
+| `ConflictError`              | 409              | Conflict - The request conflicts with the current state of the resource                |
 | `RequestEntityTooLargeError` | 413              | Request Entity Too Large - The request is larger than the server is willing to process |
+| `UnprocessableContentError`  | 422              | Unprocessable Content - The request is well-formed but its content can't be processed  |
 | `InternalServerError`        | 500              | Internal Server Error - A generic error message for unexpected server conditions       |
 | `ServiceUnavailableError`    | 503              | Service Unavailable - The server is currently unavailable                              |
 
@@ -617,6 +627,8 @@ The router preserves these cookies alongside cookies added to the response heade
 On ALB, the router returns headers in the field your target group reads: `multiValueHeaders` when [multi-value headers](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/lambda-functions.html#multi-value-headers){target="_blank"} are enabled, `headers` otherwise.
 Without multi-value headers, ALB returns only one `Set-Cookie` header, so enable multi-value headers on the target group if a response sets more than one cookie.
 
+When your handler returns several values for a header in `multiValueHeaders`, the router keeps each value as its own entry in the `multiValueHeaders` of the response, so a value that contains a comma stays intact.
+
 === "index.ts"
 
     ```ts hl_lines="11-18 25-31"
@@ -634,6 +646,10 @@ Without multi-value headers, ALB returns only one `Set-Cookie` header, so enable
 You can configure CORS (Cross-Origin Resource Sharing) by using the `cors` middleware.
 
 This will ensure that CORS headers are returned as part of the response when your functions match the path invoked and the Origin matches one of the allowed values.
+
+When the allowed origin is the `*` wildcard, the response doesn't include `Access-Control-Allow-Credentials`, since browsers reject a credentialed response that allows every origin. Set `origin` to the origins you trust when you need credentials.
+
+When the response allows one specific origin, the middleware adds `Origin` to the response's `Vary` header, including on pre-flight responses, so that shared caches don't serve one origin's response to another. Any `Vary` value already on the response is kept.
 
 === "index.ts"
 
@@ -666,7 +682,7 @@ For convenience, these are the default CORS settings applied when you register t
 | `methods`       | `['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT']`                          | Specifies the allowed HTTP methods.                                                                                                                                       |
 | `allowHeaders`  | `[Authorization, Content-Type, X-Amz-Date, X-Api-Key, X-Amz-Security-Token]` | Specifies the allowed headers that can be used in the actual request.                                                                                                     |
 | `exposeHeaders` | `[]`                                                                         | Any additional header beyond the [safe listed by CORS specification](https://developer.mozilla.org/en-US/docs/Glossary/CORS-safelisted_response_header){target="_blank"}. |
-| `credentials`   | `false`                                                                      | Only necessary when you need to expose cookies, authorization headers or TLS client certificates.                                                                         |
+| `credentials`   | `false`                                                                      | Only necessary when you need to expose cookies, authorization headers or TLS client certificates. Left out while `origin` is `*`.                                         |
 
 #### Per-route overrides
 
@@ -687,6 +703,10 @@ You can override the global CORS settings on a per-route basis by passing option
 ### Compress
 
 You can enable response compression by using the `compress` middleware. This will automatically compress responses using gzip and base64 encode them when the client indicates support via the `Accept-Encoding` header.
+
+Only text-based responses are compressed: `text/*`, `application/json`, `application/javascript`, `application/xml`, and any media type with a `+json` or `+xml` suffix, such as `image/svg+xml`. Types that are already compressed, such as `image/png`, `application/zip`, or `application/octet-stream`, are returned unchanged, as is a response without a `Content-Type` header.
+
+The middleware follows the quality values of `Accept-Encoding`: it compresses only when the encoding is at least as acceptable as no encoding at all, so `Accept-Encoding: gzip;q=0.5` returns an uncompressed response, while `gzip` or `gzip;q=0.5, identity;q=0` returns a compressed one. A request without an `Accept-Encoding` header is compressed.
 
 When a response qualifies for compression, the middleware also adds `Accept-Encoding` to its `Vary` header, even if the client doesn't accept compression. This lets shared caches such as Amazon CloudFront keep compressed and uncompressed responses apart. Any `Vary` value already on the response, such as `Origin` from the [`cors`](#cors) middleware, is kept.
 
@@ -754,6 +774,45 @@ For routes that return sensitive data, you can disable response capture by setti
 
 !!! warning "Tracer middleware is disabled for streaming responses"
     When using HTTP response streaming, the Tracer middleware is automatically disabled to prevent buffering the entire response. In streaming mode the middleware exits early and does not create a subsegment. You can still use the Tracer utility manually within your route handler to create subsegments and add annotations.
+
+### Idempotency
+
+You can make a route safe to retry by using the `idempotency` middleware. It follows the IETF draft [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/){target="_blank"}, and stores responses with the [Idempotency utility](../idempotency.md).
+
+!!! note "Installation"
+    The `idempotency` middleware requires the `@aws-lambda-powertools/idempotency` package as a peer dependency. Install it separately:
+
+    ```shell
+    npm install @aws-lambda-powertools/idempotency
+    ```
+
+The first request with a given `Idempotency-Key` header runs the handler, and the middleware stores its response. A retry with the same key gets the stored response, with the same status code, headers, and body, without running the handler again.
+
+=== "index.ts"
+
+    ```ts hl_lines="2 15-18"
+    --8<-- "examples/snippets/event-handler/http/advanced_mw_idempotency.ts"
+    ```
+
+The middleware:
+
+* Combines the key with the request's method and path, so that the same key sent to two paths identifies two requests
+* Returns `400` when the header is missing. Set `required: false` to run these requests without idempotency
+* Returns `409` when a retry arrives while the first request is still running
+* Returns `422` when a key is reused with a different request body
+* Stores responses with a `2xx` or `4xx` status code. When the handler throws an error or returns a `5xx` response, it deletes the record so that the client can retry
+
+The `400`, `409`, and `422` responses come from a `BadRequestError`, a `ConflictError`, and an `UnprocessableContentError`, so you can change them with an [error handler](#error-handling). Use the `header` option to read the key from another header.
+
+!!! tip "Give the middleware its own persistence store"
+    A persistence store is configured with the first configuration it's used with. Don't share the store instance with functions that you make idempotent with `makeIdempotent`, or one of them uses the wrong settings.
+
+    The middleware takes the expiry, local cache, and hash function settings from `config`. It picks the idempotency key and payload validation itself, so it ignores `eventKeyJmesPath`, `payloadValidationJmesPath`, and `responseHook`.
+
+!!! warning "Streaming responses aren't stored"
+    When a handler returns a `ReadableStream` or a Node.js `Readable`, the middleware lets the response stream and doesn't store it, so retries run the handler again. A `Response` that the handler builds around a stream is read in full and stored.
+
+On [Lambda Web Functions](#lambda-web-functions), which don't expose the function name, set `keyPrefix` so that functions sharing a table don't share keys.
 
 ### Binary responses
 
@@ -870,6 +929,46 @@ Cookies from handlers and middleware remain separate, including values containin
 
     For most use cases, the standard `resolve` method is sufficient.
 
+### Lambda Web Functions
+
+[Lambda Web Functions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html){target="_blank"} run your code as an HTTP server instead of invoking a handler with an event.
+Use `serve` to run your router as a Web Function: it listens on the address in `AWS_LAMBDA_HTTP_ENDPOINT`, routes each request as a Web `Request` without converting it to an event, and streams responses as your handlers produce them.
+
+=== "index.ts"
+
+    ```ts hl_lines="2 21"
+    --8<-- "examples/snippets/event-handler/http/advanced_web_function.ts"
+    ```
+
+The runtime loads `index.js` at the root of your deployment package, or the file in `AWS_LAMBDA_NODEJS_ENTRYPOINT`. When you run the same file locally, for example with `node index.js`, the server listens on `127.0.0.1:3000`.
+
+Handlers and middleware work the same way as with other integrations, with these differences:
+
+* **Request data.** Read the request from `reqCtx.req`; `reqCtx.responseType` is `'WebFunction'`. There is no Lambda event: `reqCtx.event` is a deprecated view with only the request headers and query string parameters, and its `body` is always `undefined`.
+* **Lambda context.** `serve` creates `reqCtx.context` for each request. Its `awsRequestId` is the `lambda-web-request-id` that Lambda assigned. Web Functions don't expose the function name, version, or log group, so those fields are empty. Set `timeoutSeconds` to your revision's timeout so that `getRemainingTimeInMillis()` is accurate.
+  Logger adds the request ID to your logs without `addContext()`, see [Logger](../logger.md#lambda-web-functions-and-managed-instances).
+* **Concurrency.** One execution environment serves many requests at the same time. Logger, Metrics, and the other Powertools utilities keep their state per request automatically, but your own code shouldn't keep per-request state in module scope.
+* **Client disconnects.** `reqCtx.req.signal` aborts when the client disconnects. On Web Functions, a disconnect only reaches your code while the handler is writing a streaming response; otherwise the signal aborts when the request times out.
+* **Middleware.** The client IP used by the Metrics and Tracer middleware is the last `X-Forwarded-For` address, which Lambda adds. The Metrics middleware adds `webRequestId` metadata. Web Functions don't create AWS X-Ray segments for requests.
+* **Compression.** The [`compress`](#compress) middleware reads the whole response body to decide whether to compress it, so don't apply it to routes that stream their response.
+
+#### Shutdown
+
+Lambda sends `SIGTERM` to your server before it removes an idle execution environment, and stops the process about one second later.
+When this happens, `serve` stops accepting connections, waits up to `shutdown.timeoutMs` (500 ms by default) for in-flight requests, and then runs `shutdown.onShutdown`. Use it to close connections or flush data your code buffers across requests.
+
+=== "index.ts"
+
+    ```ts hl_lines="10-17"
+    --8<-- "examples/snippets/event-handler/http/advanced_web_function_shutdown.ts:6"
+    ```
+
+Pass `shutdown: false` to handle `SIGTERM` yourself.
+
+#### Using your own server
+
+If you run your own HTTP server, for example to share it with other handlers, call `app.resolveRequest(request, context)` with a Web `Request` and a Lambda `Context`. It returns a Web `Response`.
+
 ### Debug mode
 
 You can enable debug mode via the `POWERTOOLS_DEV` environment variable.
@@ -904,13 +1003,79 @@ When an unhandled error occurs in your route handler or middleware, Event Handle
 
 ### OpenAPI
 
-!!! note "Coming soon"
+Event Handler can generate an [OpenAPI 3.1](https://www.openapis.org/){target="_blank"} document from your routes, similar to [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
 
-Currently, Event Handler does not support automatic generation of OpenAPI documentation from your route definitions.
+The generator is a separate import: pass `buildOpenAPIDocument` from `@aws-lambda-powertools/event-handler/http/openapi` to the `Router` as `openAPIDocumentFn`, then call `getOpenAPIDocument()`. Functions that don't generate a document don't bundle it. Without `openAPIDocumentFn`, `getOpenAPIDocument()` throws an error.
 
-We plan to add this feature in a future release with an experience similar to what described in the [utility's RFC](https://github.com/aws-powertools/powertools-lambda-typescript/discussions/3500){target="_blank"} and to what available in [Powertools for AWS Lambda (Python)](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/#openapi){target="_blank"}.
+Parameters, request bodies, and responses come from the schemas you already pass to the [`validation` option](#data-validation).
 
-Please [check this issue](https://github.com/aws-powertools/powertools-lambda-typescript/issues/4515) for more details, and add 👍 if you would like us to prioritize it.
+Schemas are converted with [Standard JSON Schema](https://standardschema.dev/json-schema){target="_blank"}, so no extra dependency is needed with libraries that implement it, like Zod 4 and ArkType. Wrap Valibot schemas with `toStandardJsonSchema()` from `@valibot/to-json-schema`. Schemas from other libraries are left out of the document with a warning.
+
+=== "Valibot"
+
+    ```ts hl_lines="3 9-15"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_valibot.ts"
+    ```
+
+Event Handler generates the document as follows:
+
+* Every route with a string path is included, with or without `validation`. Routes registered with a regular expression path are left out.
+* Query and header schemas become one parameter per property. Path parameters come from the `:param` segments of the path, and use the matching property of the path schema, or a string schema when there's none.
+* The request body schema becomes the `application/json` request body.
+* The response body schema becomes the content of the `200` response. Your own `responses` replace the default `200`, and a `200` without `content` still gets the response body schema.
+* Routes that validate the request body, headers, path, or query document a `422` response with the validation error, unless they document their own `422`.
+* Schemas with an ID, e.g. `.meta({ id: 'Todo' })` in Zod, become reusable `components.schemas`. Two different schemas with the same ID throw an error.
+* The default `operationId` comes from the method and path, e.g. `get_todos_todoId`. Two operations with the same `operationId` throw an error, so set `openapi.operationId` on one of them, e.g. for `/todos/:id` and `/todos/id`.
+
+Use the `openapi` route option to add metadata, such as `summary`, `description`, `tags`, `operationId`, `deprecated`, `security`, `responses`, `responseDescription`, and `extensions`, or to exclude a route with `includeInDocument: false`. Then, call `getOpenAPIDocument()` with document-level configuration, like `title`, `version`, `servers`, `securitySchemes`, and `tags`.
+
+=== "index.ts"
+
+    ```ts hl_lines="9 17 31-38 43"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_schema.ts"
+    ```
+
+    1. Pass the generator to enable `getOpenAPIDocument()`
+    2. Schemas with an ID become reusable components, referenced with `$ref`
+    3. Route metadata goes in the `openapi` option
+    4. Exclude a route from the OpenAPI document
+
+`getOpenAPIDocument()` builds the document on every call. Generate it at build time with a script that imports your router, for example to publish it or to generate clients, or build it once on a route of your own, as shown in the next section.
+
+=== "generate-openapi.ts"
+
+    ```ts
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_build.ts"
+    ```
+
+    1. Import the router without resolving any event
+
+#### Serving the document with a viewer
+
+Event Handler doesn't include a viewer for the document. Serve the document and a viewer, such as [Swagger UI](https://swagger.io/tools/swagger-ui/){target="_blank"} or [Scalar](https://github.com/scalar/scalar){target="_blank"}, from your own routes.
+
+This way, you choose the viewer and its version, where its assets come from, your Content Security Policy, and how the routes are protected.
+
+=== "Swagger UI"
+
+    ```ts hl_lines="10-20 24-48"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_swagger.ts"
+    ```
+
+    1. The document is built on the first request and reused while the execution environment lives
+    2. Pin the version and keep the `integrity` hashes in sync with it
+    3. Leave the routes that serve the document out of it
+
+=== "Scalar"
+
+    ```ts hl_lines="10-20 22-44"
+    --8<-- "examples/snippets/event-handler/http/advanced_openapi_scalar.ts"
+    ```
+
+The viewer loads the document from the relative URL `./openapi.json`, so the page also works when API Gateway includes the stage in the path. To serve the viewer without internet access, host its assets yourself, for example in an S3 bucket, and change the URLs.
+
+!!! warning "Protect the document routes"
+    The document describes every route in the router. Add [middleware](#middleware), for example to require authentication, when your API is not public.
 
 ### Split routers
 

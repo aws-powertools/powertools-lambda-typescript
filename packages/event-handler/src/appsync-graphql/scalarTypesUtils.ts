@@ -12,6 +12,9 @@ const formattedTime = (
   format: string,
   timezoneOffset: number
 ): string => {
+  if (!Number.isFinite(timezoneOffset)) {
+    throw new RangeError('timezoneOffset must be a finite number of hours');
+  }
   if (timezoneOffset < -12 || timezoneOffset > 14) {
     // Reference: https://en.wikipedia.org/wiki/List_of_UTC_offsets
     throw new RangeError(
@@ -71,6 +74,9 @@ const awsTimestamp = () => Math.floor(Date.now() / 1000);
  *
  * An extended ISO 8601 date string in the format `YYYY-MM-DD`.
  *
+ * The offset must be a finite number of hours between -12 and +14, so that the
+ * value carries a valid timezone offset; any other offset is rejected with a `RangeError`.
+ *
  * @param timezoneOffset - Timezone offset in hours, defaults to 0
  */
 const awsDate = (timezoneOffset = 0) =>
@@ -80,6 +86,9 @@ const awsDate = (timezoneOffset = 0) =>
  * Generate an `AWSTime` value for use in GraphQL.
  *
  * An extended ISO 8601 time string in the format `hh:mm:ss.sss`.
+ *
+ * The offset must be a finite number of hours between -12 and +14, so that the
+ * value carries a valid timezone offset; any other offset is rejected with a `RangeError`.
  *
  * @param timezoneOffset - Timezone offset in hours, defaults to 0
  */
@@ -91,6 +100,9 @@ const awsTime = (timezoneOffset = 0) =>
  *
  * An extended ISO 8601 date and time string in the format
  * `YYYY-MM-DDThh:mm:ss.sssZ`.
+ *
+ * The offset must be a finite number of hours between -12 and +14, so that the
+ * value carries a valid timezone offset; any other offset is rejected with a `RangeError`.
  *
  * @param timezoneOffset - Timezone offset in hours, defaults to `0`
  */

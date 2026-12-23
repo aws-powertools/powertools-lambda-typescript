@@ -372,6 +372,23 @@ describe('Class: RouteHandlerRegistry', () => {
     });
   });
 
+  describe('Route compilation', () => {
+    it('treats static text in a parameterized string route literally', () => {
+      // Prepare
+      const registry = new RouteHandlerRegistry({ logger: console });
+      const handler = () => ({ matched: true });
+      registry.register(new Route(HttpVerbs.GET, '/files/:name/v1.0', handler));
+
+      // Act
+      const literal = registry.resolve(HttpVerbs.GET, '/files/report/v1.0');
+      const other = registry.resolve(HttpVerbs.GET, '/files/report/v1X0');
+
+      // Assess
+      expect(literal?.handler).toBe(handler);
+      expect(other).toBeNull();
+    });
+  });
+
   describe('Parameter Processing', () => {
     it('extracts single parameter correctly', () => {
       // Prepare

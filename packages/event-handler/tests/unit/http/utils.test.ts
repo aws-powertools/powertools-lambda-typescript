@@ -226,6 +226,56 @@ describe('Path Utilities', () => {
           { url: '/public/groups/123', shouldMatch: false, params: {} },
         ],
       },
+      {
+        path: '/files/:name/v1.0',
+        expectedParams: ['name'],
+        testMatches: [
+          {
+            url: '/files/report/v1.0',
+            shouldMatch: true,
+            params: { name: 'report' },
+          },
+          { url: '/files/report/v1X0', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: '/price/:id/total+tax',
+        expectedParams: ['id'],
+        testMatches: [
+          {
+            url: '/price/1/total+tax',
+            shouldMatch: true,
+            params: { id: '1' },
+          },
+          { url: '/price/1/totaltax', shouldMatch: false, params: {} },
+          { url: '/price/1/totalllltax', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: '/users/:id/posts|/groups',
+        expectedParams: ['id'],
+        testMatches: [
+          {
+            url: '/users/1/posts|/groups',
+            shouldMatch: true,
+            params: { id: '1' },
+          },
+          { url: '/groups', shouldMatch: false, params: {} },
+          { url: '/users/1/posts', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: String.raw`/a/:id/(b)?[c]{1}*^$\d`,
+        expectedParams: ['id'],
+        testMatches: [
+          {
+            url: String.raw`/a/1/(b)?[c]{1}*^$\d`,
+            shouldMatch: true,
+            params: { id: '1' },
+          },
+          { url: '/a/1/bc', shouldMatch: false, params: {} },
+        ],
+      },
     ])(
       'should compile path "$path" correctly',
       ({ path, expectedParams, testMatches }) => {
@@ -908,6 +958,16 @@ describe('Path Utilities', () => {
         path: /\/[a]|\/b/,
         prefix: '/admin',
         expected: /\/admin(\/[a]|\/b)/,
+      },
+      {
+        path: /\/items\/\d+/,
+        prefix: '/v1.0',
+        expected: /\/v1\.0\/items\/\d+/,
+      },
+      {
+        path: '/users/:id/posts|/groups',
+        prefix: /\/v1|\/v2/,
+        expected: /(\/v1|\/v2)\/users\/:id\/posts\|\/groups/,
       },
     ])('resolves prefixed path', ({ path, prefix, expected }) => {
       // Prepare & Act

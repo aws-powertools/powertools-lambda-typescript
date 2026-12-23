@@ -39,10 +39,29 @@ export function getPathString(path: Path): string {
   return isString(path) ? path : path.source.replaceAll(String.raw`\/`, '/');
 }
 
+/**
+ * Escapes the regex metacharacters in a string route, so its static text
+ * matches literally once compiled. `:param` placeholders contain no
+ * metacharacters, so they're left as they are.
+ *
+ * @param path - The string route to escape
+ */
+const escapeStaticText = (path: string): string =>
+  path.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`);
+
+/**
+ * Returns the regex source for a route: a `RegExp` route's source, or a string
+ * route with its static text escaped.
+ *
+ * @param path - The route to convert
+ */
+const getRegexSource = (path: Path): string =>
+  isString(path) ? escapeStaticText(path) : getPathString(path);
+
 export function compilePath(path: Path): CompiledRoute {
   const paramNames: string[] = [];
 
-  const pathString = getPathString(path);
+  const pathString = getRegexSource(path);
   const regexPattern = pathString.replace(
     PARAM_PATTERN,
     (_match, paramName) => {
@@ -391,7 +410,8 @@ const groupTopLevelAlternation = (source: string): string =>
  *
  * When joining regex sources, a prefix or path with a top-level alternation
  * (e.g. `/v1|/v2`) is wrapped in a group so the alternation stays scoped to
- * its own part of the path.
+ * its own part of the path. A string prefix or path joined with a `RegExp`
+ * has its static text escaped, so it still matches literally.
  *
  * Returns a `RegExp` if either argument is a `RegExp`; otherwise a
  * `/${string}` typed value.
@@ -401,15 +421,15 @@ const groupTopLevelAlternation = (source: string): string =>
  */
 export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
   if (!prefix) return path;
-  const prefixStr = stripTrailingSlashes(getPathString(prefix));
   if (isRegExp(prefix) || isRegExp(path)) {
-    const pathStr = getPathString(path);
+    const prefixStr = stripTrailingSlashes(getRegexSource(prefix));
+    const pathStr = getRegexSource(path);
     const sep = pathStr.startsWith('/') ? '' : '/';
     return new RegExp(
       `${groupTopLevelAlternation(prefixStr)}${sep}${groupTopLevelAlternation(pathStr)}`
     );
   }
-  const joined = `${prefixStr}${path}`;
+  const joined = `${stripTrailingSlashes(prefix)}${path}`;
   const resolved = joined.endsWith('/') ? joined.slice(0, -1) : joined;
   return (resolved || '/') as Path;
 };

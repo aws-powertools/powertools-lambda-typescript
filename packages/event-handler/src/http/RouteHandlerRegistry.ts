@@ -62,13 +62,12 @@ class RouteHandlerRegistry {
    * @returns Processed parameters with URL-decoded values
    */
   #processParams(params: Record<string, string>): Record<string, string> {
-    const processed: Record<string, string> = {};
-
-    for (const [key, value] of Object.entries(params)) {
-      processed[key] = decodeURIComponent(value);
-    }
-
-    return processed;
+    return Object.fromEntries(
+      Object.entries(params).map(([key, value]) => [
+        key,
+        decodeURIComponent(value),
+      ])
+    );
   }
   /**
    * Validates route parameters to ensure they are not empty or whitespace-only.

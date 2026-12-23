@@ -470,6 +470,125 @@ describe.each([
     // Assess
     expect(JSON.parse(result.body ?? '{}').api).toEqual(expectedApi);
   });
+
+  it.each([
+    { path: '/users', expectedStatus: HttpStatusCodes.OK },
+    { path: '/groups', expectedStatus: HttpStatusCodes.OK },
+    { path: '/users/123', expectedStatus: HttpStatusCodes.NOT_FOUND },
+    { path: '/public/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+  ])(
+    'returns $expectedStatus for $path on a regex route with alternation',
+    async ({ path, expectedStatus }) => {
+      // Prepare
+      const app = new Router();
+      app.get(/\/users|\/groups/, () => ({ ok: true }));
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(expectedStatus);
+    }
+  );
+
+  it.each([
+    { path: '/admin/users', expectedStatus: HttpStatusCodes.OK },
+    { path: '/admin/groups', expectedStatus: HttpStatusCodes.OK },
+    { path: '/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+    { path: '/public/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+    { path: '/admin/users/123', expectedStatus: HttpStatusCodes.NOT_FOUND },
+  ])(
+    'returns $expectedStatus for $path on a regex route with alternation under a prefix',
+    async ({ path, expectedStatus }) => {
+      // Prepare
+      const app = new Router({ prefix: '/admin' });
+      app.get(/\/users|\/groups/, () => ({ ok: true }));
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(expectedStatus);
+    }
+  );
+
+  it.each([
+    { path: '/admin/users', expectedStatus: HttpStatusCodes.OK },
+    { path: '/admin/groups', expectedStatus: HttpStatusCodes.OK },
+    { path: '/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+    { path: '/public/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+  ])(
+    'returns $expectedStatus for $path on a regex route with alternation in an included router',
+    async ({ path, expectedStatus }) => {
+      // Prepare
+      const adminRouter = new Router();
+      adminRouter.get(/\/users|\/groups/, () => ({ ok: true }));
+      const app = new Router();
+      app.includeRouter(adminRouter, { prefix: '/admin' });
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(expectedStatus);
+    }
+  );
+
+  it.each([
+    { path: '/v1/secret', expectedStatus: HttpStatusCodes.OK },
+    { path: '/v2/secret', expectedStatus: HttpStatusCodes.OK },
+    { path: '/v1', expectedStatus: HttpStatusCodes.NOT_FOUND },
+    { path: '/v1/anything', expectedStatus: HttpStatusCodes.NOT_FOUND },
+  ])(
+    'returns $expectedStatus for $path on a route under a regex prefix with alternation',
+    async ({ path, expectedStatus }) => {
+      // Prepare
+      const app = new Router({ prefix: /\/v1|\/v2/ });
+      app.get('/secret', () => ({ ok: true }));
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(expectedStatus);
+    }
+  );
+
+  it.each([
+    { path: '/admin/users', expectedStatus: HttpStatusCodes.OK },
+    { path: '/admin/groups', expectedStatus: HttpStatusCodes.OK },
+    { path: '/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+  ])(
+    'routes $path for a non-capturing group regex route under a prefix with status $expectedStatus',
+    async ({ path, expectedStatus }) => {
+      // Prepare
+      const app = new Router({ prefix: '/admin' });
+      app.get(/\/(?:users|groups)/, async () => ({ ok: true }));
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(expectedStatus);
+    }
+  );
+
+  it('sets reqCtx.route to the joined pattern for a prefixed regex route without alternation', async () => {
+    // Prepare
+    const app = new Router({ prefix: '/api' });
+    let capturedRoute: string | null = null;
+    app.use(async ({ reqCtx, next }) => {
+      await next();
+      capturedRoute = reqCtx.route;
+    });
+    app.get(/\/(users|groups)\/.+/, async () => ({ ok: true }));
+
+    // Act
+    await app.resolve(createEvent('/api/users/123', 'GET'), context);
+
+    // Assess
+    expect(capturedRoute).toBe('GET /api/(users|groups)/.+');
+  });
 });
 
 describe('Class: Router - GET request with a body', () => {

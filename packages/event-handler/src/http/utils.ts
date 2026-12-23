@@ -11,6 +11,7 @@ import type {
   StreamifyHandler,
 } from 'aws-lambda';
 import type {
+  ClassifiedEvent,
   CompiledRoute,
   CompressionOptions,
   ExtendedAPIGatewayProxyResult,
@@ -39,23 +40,74 @@ export function getPathString(path: Path): string {
   return isString(path) ? path : path.source.replaceAll(String.raw`\/`, '/');
 }
 
+/**
+ * Escapes the regex metacharacters in a string route, so its static text
+ * matches literally once compiled. `:param` placeholders contain no
+ * metacharacters, so they're left as they are.
+ *
+ * @param path - The string route to escape
+ */
+const escapeStaticText = (path: string): string =>
+  path.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`);
+
+/**
+ * Returns the regex source for a route: a `RegExp` route's source, or a string
+ * route with its static text escaped.
+ *
+ * @param path - The route to convert
+ */
+const getRegexSource = (path: Path): string =>
+  isString(path) ? escapeStaticText(path) : getPathString(path);
+
+/**
+ * Returns the combined flags of the `RegExp` routes given. `g` and `y` are
+ * left out because they make `RegExp.exec()` stateful across requests.
+ *
+ * @param paths - The routes to read the flags from
+ */
+const getRouteFlags = (...paths: Path[]): string =>
+  [...new Set(paths.flatMap((path) => (isRegExp(path) ? [...path.flags] : [])))]
+    .filter((flag) => flag !== 'g' && flag !== 'y')
+    .join('');
+
+/**
+ * Skips a `:` that opens a group in a regex, such as `(?:` or `(?i:`.
+ */
+const NOT_A_GROUP_OPENER = String.raw`(?<!\(\?[a-zA-Z-]*)`;
+
+const REGEX_PARAM_PATTERN = new RegExp(
+  `${NOT_A_GROUP_OPENER}${PARAM_PATTERN.source}`,
+  'g'
+);
+
+const REGEX_PARAM_COLON_PATTERN = new RegExp(`${NOT_A_GROUP_OPENER}:`, 'g');
+
+/**
+ * Returns the pattern that finds the `:param` placeholders of a route. In a
+ * `RegExp` route, the `:` of a group such as `(?:...)` isn't a placeholder.
+ *
+ * @param path - The route to find the placeholders in
+ */
+const getParamPattern = (path: Path): RegExp =>
+  isRegExp(path) ? REGEX_PARAM_PATTERN : PARAM_PATTERN;
+
 export function compilePath(path: Path): CompiledRoute {
   const paramNames: string[] = [];
 
-  const pathString = getPathString(path);
+  const pathString = getRegexSource(path);
   const regexPattern = pathString.replace(
-    PARAM_PATTERN,
+    getParamPattern(path),
     (_match, paramName) => {
       paramNames.push(paramName);
       return String.raw`(?<${paramName}>[${SAFE_CHARS}${UNSAFE_CHARS}\w]+)`;
     }
   );
 
-  const finalPattern = `^${regexPattern}$`;
+  const finalPattern = `^(?:${regexPattern})$`;
 
   return {
     path,
-    regex: new RegExp(finalPattern),
+    regex: new RegExp(finalPattern, getRouteFlags(path)),
     paramNames,
     isDynamic: paramNames.length > 0,
   };
@@ -65,10 +117,12 @@ export function validatePathPattern(path: Path): ValidationResult {
   const issues: string[] = [];
 
   const pathString = getPathString(path);
-  const matches = [...pathString.matchAll(PARAM_PATTERN)];
-  if (pathString.includes(':')) {
-    const expectedParams = pathString.split(':').length;
-    if (matches.length !== expectedParams - 1) {
+  const matches = [...pathString.matchAll(getParamPattern(path))];
+  const colons =
+    pathString.match(isRegExp(path) ? REGEX_PARAM_COLON_PATTERN : /:/g)
+      ?.length ?? 0;
+  if (colons > 0) {
+    if (matches.length !== colons) {
       issues.push('Malformed parameter syntax. Use :paramName format.');
     }
 
@@ -320,6 +374,43 @@ export const composeMiddleware = (middleware: Middleware[]): Middleware => {
   };
 };
 
+const DOT_SEGMENT_PATTERN = /^(?:\.|%2e){1,2}$/i;
+
+/**
+ * Checks whether a character is a C0 control or a space, which URL parsing
+ * strips from the start and end of a URL.
+ *
+ * @param char - The character to check
+ */
+const isC0ControlOrSpace = (char: string | undefined): boolean =>
+  char !== undefined && char <= ' ';
+
+/**
+ * Checks whether parsing the event's path as a URL would rewrite it, so the
+ * path the router matches would differ from the path the upstream
+ * integration matched, for example with an authorizer scoped to a path.
+ *
+ * URL parsing resolves `.` and `..` segments, including percent-encoded ones,
+ * treats `\` as `/`, removes tabs and newlines, strips C0 controls and spaces
+ * at the start and end, and ends the path at `?` or `#`. For API Gateway v1
+ * and ALB events, whose path is resolved against a base URL, a leading `//`
+ * also starts a new host. Paths that URL parsing only percent-encodes, such as
+ * ones with spaces or non-ASCII characters, aren't rewritten.
+ *
+ * @param classified - The event and its integration
+ */
+export const isRewrittenEventPath = (classified: ClassifiedEvent): boolean => {
+  const isV2 = classified.responseType === 'ApiGatewayV2';
+  const path = isV2 ? classified.event.rawPath : classified.event.path;
+  return (
+    (!isV2 && path.startsWith('//')) ||
+    /[\\\t\r\n?#]/.test(path) ||
+    isC0ControlOrSpace(path.at(0)) ||
+    isC0ControlOrSpace(path.at(-1)) ||
+    path.split('/').some((segment) => DOT_SEGMENT_PATTERN.test(segment))
+  );
+};
+
 /**
  * Strips trailing forward slashes from a path string in linear time.
  *
@@ -338,6 +429,64 @@ export const stripTrailingSlashes = (input: string): string => {
 };
 
 /**
+ * Splits a regex source on each `|` outside any group or character class.
+ *
+ * @param source - The regex source to split
+ */
+const splitTopLevelAlternatives = (source: string): string[] => {
+  const alternatives: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let inCharacterClass = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (char === '\\') {
+      index++;
+    } else if (inCharacterClass) {
+      inCharacterClass = char !== ']';
+    } else if (char === '[') {
+      inCharacterClass = true;
+    } else if (char === '(') {
+      depth++;
+    } else if (char === ')') {
+      depth--;
+    } else if (char === '|' && depth === 0) {
+      alternatives.push(source.slice(start, index));
+      start = index + 1;
+    }
+  }
+  alternatives.push(source.slice(start));
+  return alternatives;
+};
+
+/**
+ * Removes the leading `^` of each top-level alternative of a regex source.
+ *
+ * When a regex is joined with a prefix, a `^` in the middle of the joined
+ * pattern can never match. {@link compilePath | `compilePath`} anchors the
+ * whole route, so the leading anchors aren't needed.
+ *
+ * @param source - The regex source to strip
+ */
+const stripLeadingAnchors = (source: string): string =>
+  splitTopLevelAlternatives(source)
+    .map((alternative) =>
+      alternative.startsWith('^') ? alternative.slice(1) : alternative
+    )
+    .join('|');
+
+/**
+ * Wraps a regex source in a group when it has a top-level alternation.
+ *
+ * Sources without a top-level `|` are returned unchanged, so the path string
+ * exposed via `reqCtx.route` stays the same for them.
+ *
+ * @param source - The regex source to wrap
+ */
+const groupTopLevelAlternation = (source: string): string =>
+  splitTopLevelAlternatives(source).length > 1 ? `(?:${source})` : source;
+
+/**
  * Resolves a prefixed path by combining the provided path and prefix.
  *
  * Trailing slashes on the prefix are stripped before joining, so a prefix of
@@ -348,6 +497,14 @@ export const stripTrailingSlashes = (input: string): string => {
  * route registered with path `/` under prefix `/api` matches both `/api` and
  * `/api/`. A `/` prefix with a `/` path resolves to `/`.
  *
+ * When joining regex sources, a prefix or path with a top-level alternation
+ * (e.g. `/v1|/v2`) is wrapped in a group so the alternation stays scoped to
+ * its own part of the path. A string prefix or path joined with a `RegExp`
+ * has its static text escaped, so it still matches literally. The joined
+ * `RegExp` keeps the flags of both. Leading `^` anchors are removed from both
+ * sides, since the route is anchored as a whole when it's compiled; a
+ * trailing `$` on the path is kept.
+ *
  * Returns a `RegExp` if either argument is a `RegExp`; otherwise a
  * `/${string}` typed value.
  *
@@ -356,13 +513,18 @@ export const stripTrailingSlashes = (input: string): string => {
  */
 export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
   if (!prefix) return path;
-  const prefixStr = stripTrailingSlashes(getPathString(prefix));
   if (isRegExp(prefix) || isRegExp(path)) {
-    const pathStr = getPathString(path);
+    const prefixStr = stripTrailingSlashes(
+      stripLeadingAnchors(getRegexSource(prefix))
+    );
+    const pathStr = stripLeadingAnchors(getRegexSource(path));
     const sep = pathStr.startsWith('/') ? '' : '/';
-    return new RegExp(`${prefixStr}${sep}${pathStr}`);
+    return new RegExp(
+      `${groupTopLevelAlternation(prefixStr)}${sep}${groupTopLevelAlternation(pathStr)}`,
+      getRouteFlags(prefix, path)
+    );
   }
-  const joined = `${prefixStr}${path}`;
+  const joined = `${stripTrailingSlashes(prefix)}${path}`;
   const resolved = joined.endsWith('/') ? joined.slice(0, -1) : joined;
   return (resolved || '/') as Path;
 };

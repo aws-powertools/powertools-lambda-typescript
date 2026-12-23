@@ -409,6 +409,47 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       );
     });
 
+    it('identifies the existing record by its sort key when the conditional check fails on composite keys', async () => {
+      // Prepare
+      const compositePersistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.INPROGRESS,
+        expiryTimestamp: 0,
+      });
+      client.on(PutItemCommand).rejects(
+        new ConditionalCheckFailedException({
+          $metadata: {
+            httpStatusCode: 400,
+            requestId: 'someRequestId',
+          },
+          message: 'Conditional check failed',
+          Item: marshall({
+            id: 'idempotency#my-lambda-function',
+            sortKey: dummyKey,
+            status: IdempotencyRecordStatus.INPROGRESS,
+            expiration: getFutureTimestamp(10),
+          }),
+        })
+      );
+
+      // Act & Assess
+      await expect(
+        compositePersistenceLayer._putRecord(record)
+      ).rejects.toThrow(
+        expect.objectContaining({
+          existingRecord: expect.objectContaining({
+            idempotencyKey: dummyKey,
+            sortKey: dummyKey,
+          }),
+        })
+      );
+    });
+
     it.each([
       {
         keys: {
@@ -468,7 +509,7 @@ describe('Class: DynamoDBPersistenceLayer', () => {
                 : record.idempotencyKey
             }`,
             new IdempotencyRecord({
-              idempotencyKey: 'test-key',
+              idempotencyKey: sortKey ?? 'test-key',
               sortKey,
               status: IdempotencyRecordStatus.INPROGRESS,
               expiryTimestamp: expiration,
@@ -589,6 +630,29 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
     });
 
+    it('reads the idempotency key from the sort key when using composite keys', async () => {
+      // Prepare
+      const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
+        tableName: dummyTableName,
+        staticPkValue: 'idempotency#my-lambda-function',
+        sortKeyAttr: 'sortKey',
+      });
+      client.on(GetItemCommand).resolves({
+        Item: marshall({
+          id: 'idempotency#my-lambda-function',
+          sortKey: dummyKey,
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiration: getFutureTimestamp(15),
+        }),
+      });
+
+      // Act
+      const record = await persistenceLayer._getRecord(dummyKey);
+
+      // Assess
+      expect(record.idempotencyKey).toEqual(dummyKey);
+    });
+
     it('gets the record and validates the hash correctly', async () => {
       // Prepare
       const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
@@ -598,7 +662,8 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
       client.on(GetItemCommand).resolves({
         Item: marshall({
-          id: dummyKey,
+          id: 'idempotency#my-lambda-function',
+          sortKey: dummyKey,
           status: IdempotencyRecordStatus.INPROGRESS,
           expiration: getFutureTimestamp(15),
           in_progress_expiration: getFutureTimestamp(10),

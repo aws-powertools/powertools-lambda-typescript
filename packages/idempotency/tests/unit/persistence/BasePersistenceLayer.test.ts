@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import {
@@ -414,6 +415,23 @@ describe('Class: BasePersistenceLayer', () => {
       );
     });
 
+    it('skips the persistence store when the key expression selects no value', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      persistenceLayer.configure({
+        config: new IdempotencyConfig({
+          eventKeyJmesPath: 'idempotencyKey',
+        }),
+      });
+      const deleteRecordSpy = vi.spyOn(persistenceLayer, '_deleteRecord');
+
+      // Act
+      await persistenceLayer.deleteRecord({ foo: 'bar' });
+
+      // Assess
+      expect(deleteRecordSpy).not.toHaveBeenCalled();
+    });
+
     it('it deletes the record from the local cache', async () => {
       // Prepare
       const persistenceLayer = new PersistenceLayerTestClass();
@@ -475,6 +493,22 @@ describe('Class: BasePersistenceLayer', () => {
         idempotencyKey: 'my-lambda-function#mocked-hash',
         payloadHash: '',
       });
+    });
+
+    it('returns no identity when the key expression selects no value', () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      persistenceLayer.configure({
+        config: new IdempotencyConfig({
+          eventKeyJmesPath: 'idempotencyKey',
+        }),
+      });
+
+      // Act
+      const identity = persistenceLayer.getRecordIdentity({ foo: 'bar' });
+
+      // Assess
+      expect(identity).toBeUndefined();
     });
   });
 
@@ -565,6 +599,83 @@ describe('Class: BasePersistenceLayer', () => {
       );
     });
 
+    it.each([
+      { case: 'null', data: { idempotencyKey: null } },
+      { case: 'undefined', data: { idempotencyKey: undefined } },
+      { case: 'an absent property', data: { foo: 'bar' } },
+      { case: 'an empty string', data: { idempotencyKey: '' } },
+      { case: 'an empty array', data: { idempotencyKey: [] } },
+      {
+        case: 'an object whose properties are all undefined',
+        data: { idempotencyKey: { user: undefined } },
+      },
+      {
+        case: 'an array whose values are all null',
+        data: { idempotencyKey: [null, null] },
+      },
+    ])(
+      'skips the persistence store when the key expression selects $case',
+      async ({ data }) => {
+        // Prepare
+        const persistenceLayer = new PersistenceLayerTestClass();
+        persistenceLayer.configure({
+          config: new IdempotencyConfig({
+            eventKeyJmesPath: 'idempotencyKey',
+          }),
+        });
+        const getRecordSpy = vi.spyOn(persistenceLayer, '_getRecord');
+
+        // Act
+        const record = await persistenceLayer.getRecord(
+          data as unknown as JSONValue
+        );
+
+        // Assess
+        expect(record).toBeUndefined();
+        expect(getRecordSpy).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      { case: 'zero', data: { idempotencyKey: 0 } },
+      { case: 'false', data: { idempotencyKey: false } },
+    ])(
+      'fetches the record when the key expression selects $case',
+      async ({ data }) => {
+        // Prepare
+        const persistenceLayer = new PersistenceLayerTestClass();
+        persistenceLayer.configure({
+          config: new IdempotencyConfig({
+            eventKeyJmesPath: 'idempotencyKey',
+          }),
+        });
+        const getRecordSpy = vi.spyOn(persistenceLayer, '_getRecord');
+
+        // Act
+        await persistenceLayer.getRecord(data);
+
+        // Assess
+        expect(getRecordSpy).toHaveBeenCalledWith(
+          'my-lambda-function#mocked-hash'
+        );
+      }
+    );
+
+    it('fetches the record when the payload has no key of its own and no key expression is configured', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      persistenceLayer.configure({ config: new IdempotencyConfig({}) });
+      const getRecordSpy = vi.spyOn(persistenceLayer, '_getRecord');
+
+      // Act
+      await persistenceLayer.getRecord({});
+
+      // Assess
+      expect(getRecordSpy).toHaveBeenCalledWith(
+        'my-lambda-function#mocked-hash'
+      );
+    });
+
     it('uses the record from the local cache when called multiple times', async () => {
       // Prepare
       const persistenceLayer = new PersistenceLayerTestClass();
@@ -634,7 +745,7 @@ describe('Class: BasePersistenceLayer', () => {
         expect.objectContaining({
           idempotencyKey: 'my-lambda-function#mocked-hash',
           status: IdempotencyRecordStatus.INPROGRESS,
-          expiryTimestamp: Math.round(Date.now() / 1000 + 3600),
+          expiryTimestamp: Math.trunc(Date.now() / 1000 + 3600),
           payloadHash: '',
           inProgressExpiryTimestamp: Date.now() + remainingTimeInMs,
           responseData: undefined,
@@ -663,6 +774,39 @@ describe('Class: BasePersistenceLayer', () => {
           status: IdempotencyRecordStatus.INPROGRESS,
         })
       );
+    });
+
+    it('stores an in progress expiry when no execution time is left', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      const putRecordSpy = vi.spyOn(persistenceLayer, '_putRecord');
+
+      // Act
+      await persistenceLayer.saveInProgress({ foo: 'bar' }, 0);
+
+      // Assess
+      expect(putRecordSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          inProgressExpiryTimestamp: Date.now(),
+        })
+      );
+    });
+
+    it('skips the persistence store when the key expression selects no value', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      persistenceLayer.configure({
+        config: new IdempotencyConfig({
+          eventKeyJmesPath: 'idempotencyKey',
+        }),
+      });
+      const putRecordSpy = vi.spyOn(persistenceLayer, '_putRecord');
+
+      // Act
+      await persistenceLayer.saveInProgress({ foo: 'bar' }, 2000);
+
+      // Assess
+      expect(putRecordSpy).not.toHaveBeenCalled();
     });
 
     it('hashes the idempotency key before yielding to the event loop', async () => {
@@ -770,7 +914,7 @@ describe('Class: BasePersistenceLayer', () => {
         expect.objectContaining({
           idempotencyKey: 'my-lambda-function#mocked-hash',
           status: IdempotencyRecordStatus.COMPLETED,
-          expiryTimestamp: Math.round(Date.now() / 1000 + 3600),
+          expiryTimestamp: Math.trunc(Date.now() / 1000 + 3600),
           payloadHash: '',
           inProgressExpiryTimestamp: undefined,
           responseData: result,
@@ -822,6 +966,23 @@ describe('Class: BasePersistenceLayer', () => {
           status: IdempotencyRecordStatus.COMPLETED,
         })
       );
+    });
+
+    it('skips the persistence store when the key expression selects no value', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      persistenceLayer.configure({
+        config: new IdempotencyConfig({
+          eventKeyJmesPath: 'idempotencyKey',
+        }),
+      });
+      const updateRecordSpy = vi.spyOn(persistenceLayer, '_updateRecord');
+
+      // Act
+      await persistenceLayer.saveSuccess({ foo: 'bar' }, { bar: 'baz' });
+
+      // Assess
+      expect(updateRecordSpy).not.toHaveBeenCalled();
     });
   });
 

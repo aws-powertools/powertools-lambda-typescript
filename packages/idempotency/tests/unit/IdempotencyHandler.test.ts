@@ -7,6 +7,7 @@ import {
   IdempotencyConfig,
   IdempotencyInconsistentStateError,
   IdempotencyItemAlreadyExistsError,
+  IdempotencyItemNotFoundError,
   IdempotencyPersistenceLayerError,
 } from '../../src/index.js';
 import { IdempotencyRecord } from '../../src/persistence/index.js';
@@ -65,6 +66,15 @@ describe('Class IdempotencyHandler', () => {
         expectedErrorMsg:
           'There is already an execution in progress with idempotency key: idempotencyKey',
         case: 'pk only',
+      },
+      {
+        keys: {
+          idempotencyKey: 'idempotencyKey',
+          sortKey: 'idempotencyKey',
+        },
+        expectedErrorMsg:
+          'There is already an execution in progress with idempotency key: idempotencyKey',
+        case: 'sk as the key',
       },
     ])(
       'throws when the record is in progress and within expiry window ($case)',
@@ -193,14 +203,23 @@ describe('Class IdempotencyHandler', () => {
   });
 
   describe('Method: handle', () => {
-    it('retries once when IdempotencyAlreadyInProgressError is thrown', async () => {
+    it('throws without retrying when the record fetched from the store is in progress', async () => {
       // Prepare
       const saveInProgressSpy = vi
         .spyOn(persistenceStore, 'saveInProgress')
         .mockRejectedValueOnce(new IdempotencyItemAlreadyExistsError());
+      vi.spyOn(persistenceStore, 'getRecord').mockResolvedValueOnce(
+        new IdempotencyRecord({
+          idempotencyKey: 'idempotencyKey',
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiryTimestamp: Date.now() / 1000 + 3600,
+        })
+      );
 
       // Act & Assess
-      await expect(idempotentHandler.handle()).rejects.toThrow();
+      await expect(idempotentHandler.handle()).rejects.toThrow(
+        IdempotencyAlreadyInProgressError
+      );
       expect(saveInProgressSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -224,6 +243,72 @@ describe('Class IdempotencyHandler', () => {
       await expect(idempotentHandler.handle()).resolves.toEqual('Hi');
       expect(saveInProgressSpy).toHaveBeenCalledTimes(1);
       expect(getRecordSpy).toHaveBeenCalledTimes(0);
+    });
+
+    it('retries the acquisition when the existing record is deleted before it is read', async () => {
+      // Prepare
+      const saveInProgressSpy = vi
+        .spyOn(persistenceStore, 'saveInProgress')
+        .mockRejectedValueOnce(new IdempotencyItemAlreadyExistsError())
+        .mockResolvedValueOnce();
+      vi.spyOn(persistenceStore, 'getRecord').mockRejectedValueOnce(
+        new IdempotencyItemNotFoundError('Record not found')
+      );
+      mockFunctionToMakeIdempotent.mockResolvedValueOnce('result');
+
+      // Act
+      const result = await idempotentHandler.handle();
+
+      // Assess
+      expect(result).toBe('result');
+      expect(saveInProgressSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws an IdempotencyInconsistentStateError when the existing record is deleted before it is read', async () => {
+      // Prepare
+      vi.spyOn(persistenceStore, 'saveInProgress').mockRejectedValue(
+        new IdempotencyItemAlreadyExistsError()
+      );
+      vi.spyOn(persistenceStore, 'getRecord').mockRejectedValue(
+        new IdempotencyItemNotFoundError('Record not found')
+      );
+
+      // Act & Assess
+      await expect(idempotentHandler.handle()).rejects.toThrow(
+        new IdempotencyInconsistentStateError(
+          'An existing idempotency record was deleted before we could fetch it.'
+        )
+      );
+    });
+
+    it('throws the original error when the existing record cannot be read', async () => {
+      // Prepare
+      vi.spyOn(persistenceStore, 'saveInProgress').mockRejectedValueOnce(
+        new IdempotencyItemAlreadyExistsError()
+      );
+      vi.spyOn(persistenceStore, 'getRecord').mockRejectedValueOnce(
+        new Error('Connection reset')
+      );
+
+      // Act & Assess
+      await expect(idempotentHandler.handle()).rejects.toThrow(
+        new Error('Connection reset')
+      );
+    });
+
+    it('runs the function when the store has no record to return', async () => {
+      // Prepare
+      vi.spyOn(persistenceStore, 'saveInProgress').mockRejectedValueOnce(
+        new IdempotencyItemAlreadyExistsError()
+      );
+      vi.spyOn(persistenceStore, 'getRecord').mockResolvedValueOnce(undefined);
+      mockFunctionToMakeIdempotent.mockResolvedValueOnce('result');
+
+      // Act
+      const result = await idempotentHandler.handle();
+
+      // Assess
+      expect(result).toBe('result');
     });
 
     it('retries and runs the function when the in-progress record has an expired deadline', async () => {

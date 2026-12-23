@@ -138,4 +138,56 @@ describe('Protobuf deserialiser: ', () => {
       KafkaConsumerDeserializationError
     );
   });
+
+  it.each([
+    { length: 1, schemaId: '1' },
+    { length: 9, schemaId: '123456789' },
+    { length: 10, schemaId: '4294967295' },
+  ])(
+    'treats a $length character schemaId as a Confluent schema ID',
+    ({ schemaId }) => {
+      // Prepare
+      const data = 'AgII6QcSBkxhcHRvcBlSuB6F6z+PQA=='; // message indexes [1] and the Product payload
+      const expected = { id: 1001, name: 'Laptop', price: 999.99 };
+
+      // Act
+      const result = deserialize(data, Product, {
+        dataFormat: 'PROTOBUF',
+        schemaId,
+      });
+
+      // Assess
+      expect(result).toEqual(expected);
+    }
+  );
+
+  it.each([
+    { length: 11, schemaId: '12345678901' },
+    { length: 36, schemaId: '12345678-1234-1234-1234-123456789012' },
+  ])(
+    'treats a $length character schemaId as a Glue schema ID',
+    ({ schemaId }) => {
+      // Prepare
+      const data = 'AQjpBxIGTGFwdG9wGVK4HoXrP49A'; // Glue message index 0x01 and the Product payload
+      const expected = { id: 1001, name: 'Laptop', price: 999.99 };
+
+      // Act
+      const result = deserialize(data, Product, {
+        dataFormat: 'PROTOBUF',
+        schemaId,
+      });
+
+      // Assess
+      expect(result).toEqual(expected);
+    }
+  );
+
+  it('returns the same deserializer on repeated calls', async () => {
+    // Prepare & Act
+    const first = await createDeserializer();
+    const second = await createDeserializer();
+
+    // Assess
+    expect(first).toBe(second);
+  });
 });

@@ -1,7 +1,11 @@
 import type { Context } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
-import { KafkaConsumerMissingSchemaError } from '../../src/errors.js';
+import {
+  KafkaConsumerDeserializationError,
+  KafkaConsumerDeserializationFormatMismatchError,
+  KafkaConsumerMissingSchemaError,
+} from '../../src/errors.js';
 import { kafkaConsumer, SchemaType } from '../../src/index.js';
 import type { ConsumerRecords, MSKEvent } from '../../src/types/types.js';
 import { loadEvent } from '../helpers/loadEvent.js';
@@ -705,5 +709,245 @@ describe('Kafka consumer', () => {
 
     // Assess
     expect(result).toBeUndefined();
+  });
+
+  it('returns the same value on repeated reads', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    const handler = kafkaConsumer(
+      async (event) => {
+        const record = event.records[0];
+        return { first: record.value, second: record.value };
+      },
+      { value: { type: SchemaType.JSON } }
+    );
+
+    // Act
+    const { first, second } = (await handler(event, context)) as {
+      first: unknown;
+      second: unknown;
+    };
+
+    // Assess
+    expect(first).toBe(second);
+  });
+
+  it('keeps changes made to the value visible on later reads', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    const handler = kafkaConsumer(
+      async (event) => {
+        const record = event.records[0] as { value: Record<string, unknown> };
+        record.value.enriched = true;
+        return record.value.enriched;
+      },
+      { value: { type: SchemaType.JSON } }
+    );
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toBe(true);
+  });
+
+  it('returns the same headers on repeated reads', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    const handler = kafkaConsumer(async (event) => {
+      const record = event.records[0];
+      return { first: record.headers, second: record.headers };
+    });
+
+    // Act
+    const { first, second } = (await handler(event, context)) as {
+      first: unknown;
+      second: unknown;
+    };
+
+    // Assess
+    expect(first).toBe(second);
+  });
+
+  it('throws on every read when the value cannot be deserialized', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    event.records['mytopic-0'][0].value = 'not-valid-base64!!!';
+    const handler = kafkaConsumer(
+      async (event) => {
+        const record = event.records[0];
+        const errors: unknown[] = [];
+        try {
+          void record.value;
+        } catch (error) {
+          errors.push(error);
+        }
+        try {
+          void record.value;
+        } catch (error) {
+          errors.push(error);
+        }
+        return errors;
+      },
+      { value: { type: SchemaType.JSON } }
+    );
+
+    // Act
+    const result = (await handler(event, context)) as unknown[];
+
+    // Assess
+    expect(result).toEqual([
+      expect.any(KafkaConsumerDeserializationError),
+      expect.any(KafkaConsumerDeserializationError),
+    ]);
+  });
+
+  it('throws a KafkaConsumerDeserializationError when the value is not valid base64', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    event.records['mytopic-0'][0].value = 'not-valid-base64!!!';
+    const handler = kafkaConsumer(async (event) => event.records[0].value, {
+      value: { type: SchemaType.JSON },
+    });
+
+    // Act & Assess
+    await expect(handler(event, context)).rejects.toEqual(
+      expect.objectContaining({
+        name: 'KafkaConsumerDeserializationError',
+        message:
+          'Failed to deserialize message: the payload is not valid base64',
+        cause: expect.any(TypeError),
+      })
+    );
+  });
+
+  it('returns null headers when the record has no headers property', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    delete event.records['mytopic-0'][0].headers;
+    const handler = kafkaConsumer(async (event) => ({
+      headers: event.records[0].headers,
+      originalHeaders: event.records[0].originalHeaders,
+    }));
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toEqual({ headers: null, originalHeaders: undefined });
+  });
+
+  it.each([
+    { field: 'value', dataFormat: 'AVRO' },
+    { field: 'key', dataFormat: 'PROTOBUF' },
+  ])(
+    'throws when the $field data format does not match the configured schema type',
+    async ({ field, dataFormat }) => {
+      // Prepare
+      const event = structuredClone(jsonTestEvent);
+      event.records['mytopic-0'][0][
+        field === 'value' ? 'valueSchemaMetadata' : 'keySchemaMetadata'
+      ] = { dataFormat };
+      const handler = kafkaConsumer(
+        async (event) =>
+          field === 'value' ? event.records[0].value : event.records[0].key,
+        {
+          value: { type: SchemaType.JSON },
+          key: { type: SchemaType.JSON },
+        }
+      );
+
+      // Act & Assess
+      await expect(handler(event, context)).rejects.toEqual(
+        expect.objectContaining({
+          name: 'KafkaConsumerDeserializationFormatMismatchError',
+          message: `Expected the record data format to be JSON, but the record reports ${dataFormat}`,
+        })
+      );
+    }
+  );
+
+  it('throws a KafkaConsumerDeserializationError subclass when the data format does not match', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    event.records['mytopic-0'][0].valueSchemaMetadata = {
+      dataFormat: 'PROTOBUF',
+    };
+    const handler = kafkaConsumer(async (event) => event.records[0].value, {
+      value: { type: SchemaType.JSON },
+    });
+
+    // Act & Assess
+    await expect(handler(event, context)).rejects.toThrow(
+      KafkaConsumerDeserializationFormatMismatchError
+    );
+  });
+
+  it('deserializes the value when the data format matches the configured schema type', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    event.records['mytopic-0'][0].valueSchemaMetadata = {
+      dataFormat: 'JSON',
+    };
+    const handler = kafkaConsumer(async (event) => event.records[0].value, {
+      value: { type: SchemaType.JSON },
+    });
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toEqual({ id: 12345, name: 'product5', price: 45 });
+  });
+
+  it('throws a KafkaConsumerParserError when the parser schema validates asynchronously', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    const handler = kafkaConsumer(async (event) => event.records[0].value, {
+      value: {
+        type: SchemaType.JSON,
+        parserSchema: {
+          '~standard': {
+            version: 1,
+            vendor: 'test',
+            validate: async (value: unknown) => ({ value }),
+          },
+        },
+      },
+    });
+
+    // Act & Assess
+    await expect(handler(event, context)).rejects.toEqual(
+      expect.objectContaining({
+        name: 'KafkaConsumerParserError',
+        message: 'Schema parsing supports only synchronous validation',
+      })
+    );
+  });
+
+  it('throws when a topic of the event does not map to an array of records', async () => {
+    // Prepare
+    const event = {
+      ...jsonTestEvent,
+      records: { 'mytopic-0': [], 'mytopic-1': { offset: 1 } },
+    } as unknown as MSKEvent;
+    const handler = kafkaConsumer(async (event) => event.records);
+
+    // Act & Assess
+    await expect(handler(event, context)).rejects.toThrow(
+      'Event is not a valid MSKEvent. Expected an object with a "records" property.'
+    );
+  });
+
+  it('passes an empty record list to the handler when the event has no topics', async () => {
+    // Prepare
+    const event = { ...jsonTestEvent, records: {} } as MSKEvent;
+    const handler = kafkaConsumer(async (event) => event.records);
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toEqual([]);
   });
 });

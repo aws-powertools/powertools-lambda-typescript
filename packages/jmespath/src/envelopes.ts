@@ -2,6 +2,8 @@ import { PowertoolsFunctions } from './PowertoolsFunctions.js';
 import { search } from './search.js';
 import type { JMESPathParsingOptions, JSONObject } from './types.js';
 
+const powertoolsFunctions = new PowertoolsFunctions();
+
 /**
  * Searches and extracts data using JMESPath
  *
@@ -61,7 +63,7 @@ const extractDataFromEnvelope = <T>(
 ): T => {
   return search(envelope, data, {
     ...options,
-    customFunctions: options?.customFunctions ?? new PowertoolsFunctions(),
+    customFunctions: options?.customFunctions ?? powertoolsFunctions,
   }) as T;
 };
 

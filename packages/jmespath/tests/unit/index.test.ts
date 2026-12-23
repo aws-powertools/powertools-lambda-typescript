@@ -612,6 +612,134 @@ describe('Coverage tests', () => {
     });
   });
 
+  describe('function lookup', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('does not introspect the functions when the expression calls none', () => {
+      // Prepare
+      const customFunctions = new PowertoolsFunctions();
+      const introspectSpy = vi.spyOn(customFunctions, 'introspectMethods');
+
+      // Act
+      const result = search('a.b', { a: { b: 1 } }, { customFunctions });
+
+      // Assess
+      expect(result).toBe(1);
+      expect(introspectSpy).not.toHaveBeenCalled();
+    });
+
+    it('introspects a reused functions instance only once', () => {
+      // Prepare
+      const customFunctions = new PowertoolsFunctions();
+      const introspectSpy = vi.spyOn(customFunctions, 'introspectMethods');
+
+      // Act
+      const results = [1, 2, 3].map((id) =>
+        search(
+          'powertools_json(body).id',
+          { body: JSON.stringify({ id }) },
+          { customFunctions }
+        )
+      );
+
+      // Assess
+      expect(results).toStrictEqual([1, 2, 3]);
+      expect(introspectSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('finds built-in and inherited custom functions when the instance is reused', () => {
+      // Prepare
+      class ChildFunctions extends PowertoolsFunctions {
+        @ChildFunctions.signature({ argumentsSpecs: [['string']] })
+        public funcShout(value: string): string {
+          return value.toUpperCase();
+        }
+      }
+      const customFunctions = new ChildFunctions();
+
+      // Act
+      const results = ['shout(a)', 'powertools_json(b)', 'length(a)'].map(
+        (expression) =>
+          search(expression, { a: 'é', b: '[1]' }, { customFunctions })
+      );
+
+      // Assess
+      expect(results).toStrictEqual(['É', [1], 1]);
+    });
+
+    it('finds a function added to the class after the first search', () => {
+      // Prepare
+      class LateFunctions extends Functions {}
+      const customFunctions = new LateFunctions();
+      search('length(@)', 'abc', { customFunctions });
+
+      // Act
+      Object.defineProperty(LateFunctions.prototype, 'funcLate', {
+        value: () => 'late',
+      });
+      const result = search('late(@)', {}, { customFunctions });
+
+      // Assess
+      expect(result).toBe('late');
+    });
+
+    it('throws on every search for an unknown function when the instance is reused', () => {
+      // Prepare
+      const customFunctions = new PowertoolsFunctions();
+
+      // Act & Assess
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(() => search('nope(@)', {}, { customFunctions })).toThrow(
+          UnknownFunctionError
+        );
+      }
+    });
+
+    it('keeps the Powertools functions out of the default functions', () => {
+      // Prepare
+      const data = { body: '{"id":1}' };
+      extractDataFromEnvelope(data, API_GATEWAY_REST);
+
+      // Act & Assess
+      expect(() => search(API_GATEWAY_REST, data)).toThrow(
+        UnknownFunctionError
+      );
+    });
+
+    it('shares the default functions between searches', () => {
+      // Prepare
+      const lengthSpy = vi.spyOn(Functions.prototype, 'funcLength');
+
+      // Act
+      const results = ['a', 'ab'].map((data) => search('length(@)', data));
+
+      // Assess
+      expect(results).toStrictEqual([1, 2]);
+      expect(lengthSpy).toHaveBeenCalledTimes(2);
+      expect(lengthSpy.mock.contexts[1]).toBe(lengthSpy.mock.contexts[0]);
+    });
+
+    it('shares the default Powertools functions between extractions', () => {
+      // Prepare
+      const jsonSpy = vi.spyOn(
+        PowertoolsFunctions.prototype,
+        'funcPowertoolsJson'
+      );
+
+      // Act
+      const results = ['[1]', '[2]'].map((body) =>
+        extractDataFromEnvelope({ body }, API_GATEWAY_REST)
+      );
+
+      // Assess
+      expect(results).toStrictEqual([[1], [2]]);
+      expect(jsonSpy).toHaveBeenCalledTimes(2);
+      expect(jsonSpy.mock.contexts[1]).toBe(jsonSpy.mock.contexts[0]);
+    });
+  });
+
   describe('class: Parser', () => {
     it('clears the cache when purgeCache is called', () => {
       // Prepare

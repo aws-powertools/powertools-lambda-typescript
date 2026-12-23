@@ -133,6 +133,56 @@ describe('Idempotency Middleware', () => {
     expect(await refund.json()).toEqual({ calls: 2 });
   });
 
+  it('treats the same key on two paths of one route as different requests', async () => {
+    // Prepare
+    app.post(
+      '/orders/:id',
+      [idempotency({ persistenceStore })],
+      ({ params }) => ({
+        id: params.id,
+        calls: ++calls,
+      })
+    );
+
+    // Act
+    const first = await app.resolveRequest(post('/orders/one'), context);
+    const second = await app.resolveRequest(post('/orders/two'), context);
+
+    // Assess
+    expect(await first.json()).toEqual({ id: 'one', calls: 1 });
+    expect(await second.json()).toEqual({ id: 'two', calls: 2 });
+  });
+
+  it('replays the response to a retry with a trailing slash', async () => {
+    // Prepare
+    app.post('/orders', [idempotency({ persistenceStore })], () => ({
+      calls: ++calls,
+    }));
+
+    // Act
+    const first = await app.resolveRequest(post('/orders'), context);
+    const retry = await app.resolveRequest(post('/orders/'), context);
+
+    // Assess
+    expect(await first.json()).toEqual({ calls: 1 });
+    expect(await retry.json()).toEqual({ calls: 1 });
+  });
+
+  it('identifies a request to the root path by its path', async () => {
+    // Prepare
+    const middleware = idempotency({ persistenceStore });
+    app.post('/', [middleware], () => ({ calls: ++calls }));
+    app.post('/orders', [middleware], () => ({ calls: ++calls }));
+
+    // Act
+    const root = await app.resolveRequest(post('/'), context);
+    const orders = await app.resolveRequest(post('/orders'), context);
+
+    // Assess
+    expect(await root.json()).toEqual({ calls: 1 });
+    expect(await orders.json()).toEqual({ calls: 2 });
+  });
+
   it('returns 422 when a key is reused with a different body', async () => {
     // Prepare
     app.post('/orders', [idempotency({ persistenceStore })], () => ({

@@ -1,8 +1,8 @@
+import { setTimeout } from 'node:timers/promises';
 import context from '@aws-lambda-powertools/testing-utils/context';
-import type { Context, SQSRecord } from 'aws-lambda';
+import type { Context, DynamoDBRecord, SQSRecord } from 'aws-lambda';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BatchProcessingError,
   BatchProcessor,
   EventType,
   FullBatchFailureError,
@@ -111,7 +111,11 @@ describe('Class: AsyncBatchProcessor', () => {
 
         // Assess
         await expect(processor.process()).rejects.toThrowError(
-          FullBatchFailureError
+          expect.objectContaining({
+            name: 'FullBatchFailureError',
+            message:
+              'All records failed processing. See individual errors below.',
+          })
         );
       });
 
@@ -361,6 +365,7 @@ describe('Class: AsyncBatchProcessor', () => {
 
     it.each([
       { description: 'undefined', thrown: undefined, message: 'undefined' },
+      { description: 'null', thrown: null, message: 'null' },
       { description: 'a string', thrown: 'boom', message: 'boom' },
       {
         description: 'an object with a message',
@@ -432,6 +437,109 @@ describe('Class: AsyncBatchProcessor', () => {
     const processor = new BatchProcessor(EventType.SQS);
 
     // Act & Assess
-    expect(() => processor.processSync()).toThrowError(BatchProcessingError);
+    expect(() => processor.processSync()).toThrowError(
+      expect.objectContaining({
+        name: 'BatchProcessingError',
+        message: 'Not implemented. Use asyncProcess() instead.',
+      })
+    );
   });
+
+  it('processes the records in parallel when no option is passed', async () => {
+    // Prepare
+    const order: string[] = [];
+    const handler = async (record: SQSRecord) => {
+      order.push(`start:${record.body}`);
+      await setTimeout(record.body === 'slow' ? 10 : 0);
+      order.push(`end:${record.body}`);
+      return record.body;
+    };
+    const records = [sqsRecordFactory('slow'), sqsRecordFactory('fast')];
+    const processor = new BatchProcessor(EventType.SQS);
+    processor.register(records, handler);
+
+    // Act
+    await processor.process();
+
+    // Assess
+    expect(order).toStrictEqual([
+      'start:slow',
+      'start:fast',
+      'end:fast',
+      'end:slow',
+    ]);
+  });
+
+  it('reports only the successful records of the current invocation', async () => {
+    // Prepare
+    const records = [sqsRecordFactory('success')];
+    const processor = new BatchProcessor(EventType.SQS);
+    processor.register(records, asyncSqsRecordHandler, options);
+    await processor.process();
+
+    // Act
+    processor.register(records, asyncSqsRecordHandler, options);
+    await processor.process();
+
+    // Assess
+    expect(processor.successMessages).toStrictEqual(records);
+  });
+
+  it('clears the options of the previous invocation when registered without options', async () => {
+    // Prepare
+    const records = [sqsRecordFactory('fail')];
+    const handler = vi.fn((record: SQSRecord) => {
+      throw new Error(`Failed to process ${record.messageId}`);
+    });
+    const processor = new BatchProcessor(EventType.SQS);
+    processor.register(records, handler, {
+      ...options,
+      throwOnFullBatchFailure: false,
+    });
+    await processor.process();
+
+    // Act
+    processor.register(records, handler);
+
+    // Assess
+    await expect(processor.process()).rejects.toThrowError(
+      FullBatchFailureError
+    );
+    expect(handler).toHaveBeenLastCalledWith(records[0], undefined);
+  });
+
+  it.each([
+    {
+      case: 'without a sequence number',
+      mutate: (record: DynamoDBRecord) => {
+        delete record.dynamodb?.SequenceNumber;
+      },
+    },
+    {
+      case: 'without stream data',
+      mutate: (record: DynamoDBRecord) => {
+        record.dynamodb = undefined;
+      },
+    },
+  ])(
+    'reports a failed DynamoDB record $case with an empty identifier',
+    async ({ mutate }) => {
+      // Prepare
+      const record = dynamodbRecordFactory('fail');
+      mutate(record);
+      const processor = new BatchProcessor(EventType.DynamoDBStreams);
+      processor.register([record], asyncDynamodbRecordHandler, {
+        ...options,
+        throwOnFullBatchFailure: false,
+      });
+
+      // Act
+      await processor.process();
+
+      // Assess
+      expect(processor.response()).toStrictEqual({
+        batchItemFailures: [{ itemIdentifier: '' }],
+      });
+    }
+  );
 });

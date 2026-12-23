@@ -4,8 +4,8 @@ import { EventType } from './constants.js';
  * Base error thrown by the Batch Processing utility
  */
 class BatchProcessingError extends Error {
-  public constructor(message: string) {
-    super(message);
+  public constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'BatchProcessingError';
   }
 }
@@ -78,10 +78,12 @@ class UnexpectedBatchTypeError extends BatchProcessingError {
 
 /**
  * Error thrown by the Batch Processing utility when a record fails to be parsed.
+ *
+ * The error reported by the schema, when there is one, is kept as the `cause`.
  */
 class ParsingError extends BatchProcessingError {
-  public constructor(message: string) {
-    super(message);
+  public constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'ParsingError';
   }
 }

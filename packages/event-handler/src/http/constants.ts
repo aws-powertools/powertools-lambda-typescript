@@ -139,6 +139,20 @@ const COMPRESSION_ENCODING_TYPES = {
 } as const;
 
 /**
+ * Media types whose bodies are worth compressing, as whole types, prefixes, and
+ * structured syntax suffixes.
+ *
+ * Types that are already compressed, such as images, audio, or archives, are left
+ * alone, while `image/svg+xml` and other XML- or JSON-based types are compressed
+ * through their suffix.
+ */
+const COMPRESSIBLE_CONTENT_TYPES = {
+  PREFIXES: ['text/'],
+  TYPES: ['application/json', 'application/javascript', 'application/xml'],
+  SUFFIXES: ['+json', '+xml'],
+} as const;
+
+/**
  * Known headers that are defined as a comma-separated list of values (1#element).
  * These headers can be safely split by commas to populate multiValueHeaders.
  */
@@ -290,6 +304,7 @@ const REQUEST_VALIDATION_ERROR_SCHEMA = {
 export {
   CACHE_CONTROL_NO_TRANSFORM_REGEX,
   COMPONENTS_REF_PREFIX,
+  COMPRESSIBLE_CONTENT_TYPES,
   COMPRESSION_ENCODING_TYPES,
   DECIMAL_QVALUE_REGEX,
   DEFAULT_COMPRESSION_RESPONSE_THRESHOLD,

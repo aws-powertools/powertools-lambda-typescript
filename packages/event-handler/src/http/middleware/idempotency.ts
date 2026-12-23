@@ -13,6 +13,7 @@ import {
   ConflictError,
   UnprocessableContentError,
 } from '../errors.js';
+import { stripTrailingSlashes } from '../utils.js';
 
 /**
  * Options for the {@link idempotency | `idempotency`} middleware.
@@ -122,8 +123,8 @@ const restoreResponse = (stored: StoredResponse): Response =>
  *
  * The first request with a key runs the handler, and its response is stored.
  * A retry with the same key gets the stored response back, without running the
- * handler again. The key is combined with the route, so the same key on two
- * routes identifies two requests.
+ * handler again. The key is combined with the request's method and path, so the same
+ * key sent to two paths identifies two requests.
  *
  * - A request without the header gets a 400 response, unless `required` is `false`.
  * - A retry while the first request is still running gets a 409 response.
@@ -209,13 +210,11 @@ const idempotency = (options: IdempotencyMiddlewareOptions): Middleware => {
     }
 
     idempotencyConfig.registerLambdaContext(reqCtx.context);
-    const url = new URL(reqCtx.req.url);
+    const { pathname } = new URL(reqCtx.req.url);
+    const path = pathname === '/' ? pathname : stripTrailingSlashes(pathname);
     const body = await reqCtx.req.clone().arrayBuffer();
     const payload = {
-      key: [
-        reqCtx.route ?? `${reqCtx.req.method} ${url.pathname}`,
-        idempotencyKey,
-      ],
+      key: [`${reqCtx.req.method} ${path}`, idempotencyKey],
       fingerprint: Buffer.from(body).toString('base64'),
     };
 

@@ -44,23 +44,28 @@ export class ErrorHandlerRegistry {
    * Resolves an error handler for the given error instance.
    *
    * The resolution process follows this order:
-   * 1. Exact constructor match
-   * 2. instanceof checks for inheritance
-   * 3. Name-based matching (fallback for bundling issues)
+   * 1. The error's own class, then each of its base classes, nearest first
+   * 2. Name-based matching (fallback for bundling issues)
+   *
+   * Handlers are keyed by class, so the registration order doesn't affect which
+   * handler is picked and two classes that share a name keep their own handler.
    *
    * @param error - The error instance to find a handler for
+   * @param options - The options for the lookup
+   * @param options.ignoreCatchAll - Whether a handler registered for `Error` is ignored, for errors the application didn't throw
    * @returns The error handler function or null if no match found
    */
-  public resolve(error: Error): ErrorHandler | null {
-    const exactHandler = this.#handlers.get(
-      error.constructor as ErrorConstructor
-    );
-    if (exactHandler != null) return exactHandler;
-
-    for (const [errorType, handler] of this.#handlers) {
-      if (error instanceof errorType) {
-        return handler;
-      }
+  public resolve(
+    error: Error,
+    options?: { ignoreCatchAll?: boolean }
+  ): ErrorHandler | null {
+    let prototype: object | null = Object.getPrototypeOf(error);
+    while (prototype !== null) {
+      const errorType = prototype.constructor as ErrorConstructor;
+      if (options?.ignoreCatchAll && errorType === Error) break;
+      const handler = this.#handlers.get(errorType);
+      if (handler != null) return handler;
+      prototype = Object.getPrototypeOf(prototype);
     }
 
     for (const [errorType, handler] of this.#handlers) {

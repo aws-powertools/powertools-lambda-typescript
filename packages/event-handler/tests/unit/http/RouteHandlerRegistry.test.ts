@@ -504,6 +504,24 @@ describe('Class: RouteHandlerRegistry', () => {
       expect(result?.handler).toBe(handler);
     });
 
+    it('extracts a parameter named __proto__ as an own property', () => {
+      // Prepare
+      const registry = new RouteHandlerRegistry({ logger: console });
+      const handler = async () => ({ message: 'test' });
+      registry.register(
+        new Route(HttpVerbs.GET, '/objects/:__proto__', handler)
+      );
+
+      // Act
+      const result = registry.resolve(HttpVerbs.GET, '/objects/value');
+
+      // Assess
+      expect(Object.hasOwn(result?.params ?? {}, '__proto__')).toBe(true);
+      expect(
+        Object.getOwnPropertyDescriptor(result?.params, '__proto__')?.value
+      ).toBe('value');
+    });
+
     it('decodes URL-encoded spaces in parameters', () => {
       // Prepare
       const registry = new RouteHandlerRegistry({ logger: console });

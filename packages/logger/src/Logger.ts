@@ -23,13 +23,16 @@ import {
   LogJsonIndent,
   LogLevelThreshold,
   ReservedKeys,
+  SamplingBuckets,
   UncaughtErrorLogMessage,
+  UnreadablePropertyValue,
 } from './constants.js';
 import type { LogFormatter } from './formatter/LogFormatter.js';
 import type { LogItem } from './formatter/LogItem.js';
 import { PowertoolsLogFormatter } from './formatter/PowertoolsLogFormatter.js';
 import { LogAttributesStore } from './LogAttributesStore.js';
 import { LogInvocationStore } from './LogInvocationStore.js';
+import { readPropertySafely } from './readPropertySafely.js';
 import type { ConfigServiceInterface } from './types/ConfigServiceInterface.js';
 import type {
   ConstructorOptions,
@@ -44,6 +47,7 @@ import type {
 } from './types/Logger.js';
 import type {
   LambdaFunctionContext,
+  LogAttributesWithMessage,
   LogKeys,
   PowertoolsLogData,
   UnformattedAttributes,
@@ -778,7 +782,6 @@ class Logger extends Utility implements LoggerInterface {
         while (ancestors.length > 0 && ancestors.at(-1) !== this) {
           ancestors.pop();
         }
-        /* v8 ignore next -- @preserve */
         if (ancestors.includes(replacedValue)) {
           return;
         }
@@ -800,9 +803,9 @@ class Logger extends Utility implements LoggerInterface {
 
   #filterReservedAttributeKeys(attributes: LogKeys) {
     const filtered: LogKeys = {};
-    for (const [key, value] of Object.entries(attributes)) {
+    for (const key of Object.keys(attributes)) {
       if (!this.#checkReservedKeyAndWarn(key)) {
-        filtered[key] = value;
+        filtered[key] = readPropertySafely(attributes, key);
       }
     }
     return filtered;
@@ -880,6 +883,10 @@ class Logger extends Utility implements LoggerInterface {
 
   /**
    * Process the main input message and add it to the attributes
+   *
+   * A `null` or `undefined` input leaves the message empty, so that a log call
+   * made with no message still prints the rest of the log item, like Python's
+   * Logger does.
    */
   #processMainInput(
     input: LogItemMessage,
@@ -890,14 +897,30 @@ class Logger extends Utility implements LoggerInterface {
       baseAttributes.message = input;
       return;
     }
+    if (isNullOrUndefined(input)) {
+      return;
+    }
 
-    const { message, ...rest } = input;
-    baseAttributes.message = message;
+    baseAttributes.message = this.#readMessage(input);
 
-    for (const [key, value] of Object.entries(rest)) {
-      if (!this.#checkReservedKeyAndWarn(key)) {
-        additionalAttributes[key] = value;
+    for (const key of Object.keys(input)) {
+      if (key === 'message' || this.#checkReservedKeyAndWarn(key)) {
+        continue;
       }
+      additionalAttributes[key] = readPropertySafely(input, key);
+    }
+  }
+
+  /**
+   * Read the message of a log item input, without letting the read fail the log call.
+   *
+   * @param input - The log item input to read the message from
+   */
+  #readMessage(input: LogAttributesWithMessage): string {
+    try {
+      return input.message;
+    } catch {
+      return UnreadablePropertyValue;
     }
   }
 
@@ -929,20 +952,26 @@ class Logger extends Utility implements LoggerInterface {
     item: Record<string, unknown>,
     additionalAttributes: LogAttributes
   ): void {
-    for (const [key, value] of Object.entries(item)) {
+    for (const key of Object.keys(item)) {
       if (!this.#checkReservedKeyAndWarn(key)) {
-        additionalAttributes[key] = value;
+        additionalAttributes[key] = readPropertySafely(item, key);
       }
     }
   }
 
   /**
    * Make a new debug log sampling decision based on the sample rate value.
+   *
+   * The decision draws one of {@link SamplingBuckets | `SamplingBuckets`}
+   * buckets and samples the invocation when the bucket falls below the sampling
+   * rate, so that the share of sampled invocations matches the rate: a rate of
+   * `1` always samples, and a rate of `0` never does.
    */
   #shouldEnableDebugSampling() {
     return (
-      this.#debugLogSampling.sampleRateValue &&
-      randomInt(0, 100) / 100 <= this.#debugLogSampling.sampleRateValue
+      this.#debugLogSampling.sampleRateValue > 0 &&
+      randomInt(0, SamplingBuckets) / SamplingBuckets <
+        this.#debugLogSampling.sampleRateValue
     );
   }
 
@@ -1202,6 +1231,8 @@ class Logger extends Utility implements LoggerInterface {
    *
    * If none of the above is true, the default log level applies (`INFO`).
    *
+   * Log levels are matched regardless of case, wherever they come from.
+   *
    * @param logLevel - Log level passed to the constructor
    */
   private setInitialLogLevel(logLevel?: ConstructorOptions['logLevel']): void {
@@ -1241,7 +1272,9 @@ class Logger extends Utility implements LoggerInterface {
       defaultValue: '',
     });
 
-    const logLevelValue = logLevelVariable || logLevelVariableAlias;
+    const logLevelValue = (
+      logLevelVariable || logLevelVariableAlias
+    ).toUpperCase();
 
     if (this.isValidLogLevel(logLevelValue)) {
       this.#invocationStore.setBaseLogLevel(LogLevelThreshold[logLevelValue]);
@@ -1546,7 +1579,12 @@ class Logger extends Utility implements LoggerInterface {
   }
 
   /**
-   * Empties the buffer for the current request
+   * Empties the buffer for the current request.
+   *
+   * When invocations run sequentially, the whole buffer is emptied, so that
+   * logs buffered by an earlier request are not kept in memory, like Python's
+   * `clear_buffer()` does. Under concurrency only the logs of the current
+   * invocation are dropped.
    */
   public clearBuffer(): void {
     if (this.#bufferConfig.enabled === false) {
@@ -1556,7 +1594,7 @@ class Logger extends Utility implements LoggerInterface {
     if (traceId === undefined) {
       return;
     }
-    this.#invocationStore.delete(traceId);
+    this.#invocationStore.clear(traceId);
   }
 
   /**
@@ -1580,6 +1618,10 @@ class Logger extends Utility implements LoggerInterface {
    * Set the correlation ID for the log item.
    *
    * This method can be used to set the correlation ID for the log item or to search for the correlation ID in the event.
+   *
+   * When searching the event, a correlation ID of `null` or `undefined` - i.e. the
+   * event carries none - removes the one of a previous invocation instead of
+   * keeping it, while any other value, including `0` and `false`, is set.
    *
    * @example
    * ```typescript
@@ -1613,7 +1655,11 @@ class Logger extends Utility implements LoggerInterface {
         correlationIdPath,
         value
       );
-      if (correlationId) this.appendKeys({ correlation_id: correlationId });
+      if (isNullOrUndefined(correlationId)) {
+        this.removeKeys(['correlation_id']);
+      } else {
+        this.appendKeys({ correlation_id: correlationId });
+      }
       return;
     }
 

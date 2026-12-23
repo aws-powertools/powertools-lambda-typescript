@@ -2,6 +2,7 @@ import {
   getStringFromEnv,
   isDevMode,
 } from '@aws-lambda-powertools/commons/utils/env';
+import { readPropertySafely } from '../readPropertySafely.js';
 import type { LogAttributes } from '../types/Logger.js';
 import type { UnformattedAttributes } from '../types/logKeys.js';
 import type { LogItem } from './LogItem.js';
@@ -104,6 +105,13 @@ abstract class LogFormatter {
   /**
    * Format an error into a loggable object.
    *
+   * An error that appears more than once in the chain of causes - an error that
+   * is its own cause, or a longer cycle - is left out the second time, the same
+   * way a circular reference is left out of a serialized log item.
+   *
+   * The errors an `AggregateError` was created with are formatted too, as an
+   * `errors` array, even though the property is not enumerable.
+   *
    * @example
    * ```json
    * {
@@ -121,27 +129,58 @@ abstract class LogFormatter {
    * ```
    *
    * @param error - Error to format
+   * @param formattedErrors - Errors being formatted higher up in this chain, used to stop at a cycle
    */
-  public formatError(error: Error): LogAttributes {
-    const { name, message, stack, cause, ...errorAttributes } = error;
+  public formatError(
+    error: Error,
+    formattedErrors: Set<Error> = new Set()
+  ): LogAttributes {
+    formattedErrors.add(error);
+    const stack = readPropertySafely(error, 'stack');
     const formattedError: LogAttributes = {
-      name,
-      location: this.getCodeLocation(error.stack),
-      message,
+      name: readPropertySafely(error, 'name'),
+      location: this.getCodeLocation(typeof stack === 'string' ? stack : ''),
+      message: readPropertySafely(error, 'message'),
       stack:
-        isDevMode() && typeof stack === 'string' ? stack?.split('\n') : stack,
-      cause: cause instanceof Error ? this.formatError(cause) : cause,
+        isDevMode() && typeof stack === 'string' ? stack.split('\n') : stack,
+      cause: this.#formatNestedError(
+        readPropertySafely(error, 'cause'),
+        formattedErrors
+      ),
     };
-    for (const key in error) {
-      if (
-        typeof key === 'string' &&
-        !['name', 'message', 'stack', 'cause'].includes(key)
-      ) {
-        formattedError[key] = (errorAttributes as Record<string, unknown>)[key];
+    if (error instanceof AggregateError) {
+      const errors = readPropertySafely(error, 'errors');
+      formattedError.errors = Array.isArray(errors)
+        ? errors.map((nestedError) =>
+            this.#formatNestedError(nestedError, formattedErrors)
+          )
+        : errors;
+    }
+    for (const key of Object.keys(error)) {
+      if (!Object.hasOwn(formattedError, key)) {
+        formattedError[key] = readPropertySafely(error, key);
       }
     }
+    formattedErrors.delete(error);
 
     return formattedError;
+  }
+
+  /**
+   * Format a value nested in an error, when it is an error that is not part of a cycle.
+   *
+   * @param value - The cause or aggregated error to format
+   * @param formattedErrors - Errors already formatted in this chain
+   */
+  #formatNestedError(value: unknown, formattedErrors: Set<Error>): unknown {
+    if (!(value instanceof Error)) {
+      return value;
+    }
+    if (formattedErrors.has(value)) {
+      return undefined;
+    }
+
+    return this.formatError(value, formattedErrors);
   }
 
   /**
@@ -173,6 +212,11 @@ abstract class LogFormatter {
   /**
    * Get the location of an error from a stack trace.
    *
+   * Both the frames of named functions, `at myFunction (/var/task/index.js:1:2)`,
+   * and anonymous ones, `at /var/task/index.js:1:2`, are parsed, including paths
+   * that contain spaces and `file://` URLs. When no frame carries a location,
+   * an empty string is returned.
+   *
    * @param stack - stack trace to parse
    */
   public getCodeLocation(stack?: string): string {
@@ -181,13 +225,18 @@ abstract class LogFormatter {
     }
 
     const stackLines = stack.split('\n');
-    const regex = /\(([^()]*?):(\d+?):(\d+?)\)\\?$/;
+    const patterns = [
+      /\(([^()]*?):(\d+?):(\d+?)\)\\?$/,
+      /^\s*at\s+(.+?):(\d+?):(\d+?)\\?$/,
+    ];
 
     for (const item of stackLines) {
-      const match = regex.exec(item);
+      for (const pattern of patterns) {
+        const match = pattern.exec(item);
 
-      if (Array.isArray(match)) {
-        return `${match[1]}:${Number(match[2])}`;
+        if (Array.isArray(match)) {
+          return `${match[1]}:${Number(match[2])}`;
+        }
       }
     }
 

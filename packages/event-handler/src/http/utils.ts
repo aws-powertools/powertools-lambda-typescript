@@ -51,7 +51,7 @@ export function compilePath(path: Path): CompiledRoute {
     }
   );
 
-  const finalPattern = `^${regexPattern}$`;
+  const finalPattern = `^(?:${regexPattern})$`;
 
   return {
     path,
@@ -338,6 +338,47 @@ export const stripTrailingSlashes = (input: string): string => {
 };
 
 /**
+ * Checks whether a regex source contains a `|` outside any group or character class.
+ *
+ * @param source - The regex source to inspect
+ */
+const hasTopLevelAlternation = (source: string): boolean => {
+  let depth = 0;
+  let inCharacterClass = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (char === '\\') {
+      index++;
+    } else if (inCharacterClass) {
+      inCharacterClass = char !== ']';
+    } else if (char === '[') {
+      inCharacterClass = true;
+    } else if (char === '(') {
+      depth++;
+    } else if (char === ')') {
+      depth--;
+    } else if (char === '|' && depth === 0) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Wraps a regex source in a group when it has a top-level alternation.
+ *
+ * Sources without a top-level `|` are returned unchanged, so the path string
+ * exposed via `reqCtx.route` stays the same for them. The group is capturing
+ * rather than `(?:...)` because the `:` in `(?:` would be read as a route
+ * parameter by {@link validatePathPattern | `validatePathPattern`} and
+ * {@link compilePath | `compilePath`}.
+ *
+ * @param source - The regex source to wrap
+ */
+const groupTopLevelAlternation = (source: string): string =>
+  hasTopLevelAlternation(source) ? `(${source})` : source;
+
+/**
  * Resolves a prefixed path by combining the provided path and prefix.
  *
  * Trailing slashes on the prefix are stripped before joining, so a prefix of
@@ -347,6 +388,10 @@ export const stripTrailingSlashes = (input: string): string => {
  * Incoming request paths are normalized the same way at lookup time, so a
  * route registered with path `/` under prefix `/api` matches both `/api` and
  * `/api/`. A `/` prefix with a `/` path resolves to `/`.
+ *
+ * When joining regex sources, a prefix or path with a top-level alternation
+ * (e.g. `/v1|/v2`) is wrapped in a group so the alternation stays scoped to
+ * its own part of the path.
  *
  * Returns a `RegExp` if either argument is a `RegExp`; otherwise a
  * `/${string}` typed value.
@@ -360,7 +405,9 @@ export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
   if (isRegExp(prefix) || isRegExp(path)) {
     const pathStr = getPathString(path);
     const sep = pathStr.startsWith('/') ? '' : '/';
-    return new RegExp(`${prefixStr}${sep}${pathStr}`);
+    return new RegExp(
+      `${groupTopLevelAlternation(prefixStr)}${sep}${groupTopLevelAlternation(pathStr)}`
+    );
   }
   const joined = `${prefixStr}${path}`;
   const resolved = joined.endsWith('/') ? joined.slice(0, -1) : joined;

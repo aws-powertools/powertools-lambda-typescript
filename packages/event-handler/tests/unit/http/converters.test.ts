@@ -448,6 +448,25 @@ describe('Converters', () => {
       expect(url.searchParams.get('sort')).toBe('desc');
     });
 
+    it('uses the single query string value when the multi-value entry is empty', () => {
+      // Prepare
+      const event = {
+        ...baseEvent,
+        queryStringParameters: {
+          tag: 'one',
+        },
+        multiValueQueryStringParameters: {
+          tag: [],
+        },
+      };
+
+      // Act
+      const request = proxyEventToWebRequest(event);
+
+      // Assess
+      expect(new URL(request.url).searchParams.getAll('tag')).toEqual(['one']);
+    });
+
     it('handles both queryStringParameters and multiValueQueryStringParameters', () => {
       // Prepare
       const event = {
@@ -1253,6 +1272,40 @@ describe('Converters', () => {
       expect(result.body).toBe(Buffer.from('Hello World').toString('base64'));
     });
 
+    it('keeps each value of a custom multi-value header apart', async () => {
+      // Prepare
+      const response = handlerResultToWebResponse({
+        statusCode: HttpStatusCodes.OK,
+        body: 'ok',
+        multiValueHeaders: { 'X-Audit': ['first,second', 'third'] },
+      });
+
+      // Act
+      const result = await webResponseToProxyResult(response, 'ALB', {
+        multiValueHeaders: true,
+      });
+
+      // Assess
+      expect(result.multiValueHeaders?.['x-audit']).toEqual([
+        'first,second',
+        'third',
+      ]);
+    });
+
+    it('keeps a custom status description returned by a handler', async () => {
+      // Prepare
+      const response = new Response('accepted', {
+        status: 299,
+        statusText: 'Custom',
+      });
+
+      // Act
+      const result = await webResponseToProxyResult(response, 'ALB');
+
+      // Assess
+      expect(result.statusDescription).toBe('299 Custom');
+    });
+
     it('splits comma-list headers as for API Gateway REST when multiValueHeaders is omitted', async () => {
       // Prepare
       const response = new Response('Hello', {
@@ -1589,6 +1642,43 @@ describe('Converters', () => {
       expect(result.headers.get('content-type')).toBe('text/plain');
       expect(result.headers.get('x-custom')).toBe('value');
       await expect(result.text()).resolves.toBe('Hello');
+    });
+
+    it('keeps the multi-value headers of a response when merging response headers', async () => {
+      // Prepare
+      const response = handlerResultToWebResponse({
+        statusCode: HttpStatusCodes.OK,
+        body: 'ok',
+        multiValueHeaders: { 'X-Audit': ['first,second', 'third'] },
+      });
+
+      // Act
+      const merged = handlerResultToWebResponse(response, {
+        resHeaders: new Headers({ 'x-middleware': 'value' }),
+      });
+
+      // Assess
+      const result = await webResponseToProxyResult(merged, 'ApiGatewayV1');
+      expect(result.multiValueHeaders?.['x-audit']).toEqual([
+        'first,second',
+        'third',
+      ]);
+    });
+
+    it('keeps the status text of a response when merging response headers', () => {
+      // Prepare
+      const response = new Response('accepted', {
+        status: 299,
+        statusText: 'Custom',
+      });
+
+      // Act
+      const result = handlerResultToWebResponse(response, {
+        resHeaders: new Headers({ 'x-middleware': 'value' }),
+      });
+
+      // Assess
+      expect(result.statusText).toBe('Custom');
     });
 
     it('serializes JSON object body in APIGatewayProxyResult', async () => {
@@ -2003,6 +2093,60 @@ describe('Converters', () => {
         headers: {},
         multiValueHeaders: {},
       });
+    });
+
+    it('keeps each value of a custom multi-value header apart', async () => {
+      // Prepare
+      const response = handlerResultToWebResponse({
+        statusCode: HttpStatusCodes.OK,
+        body: 'ok',
+        multiValueHeaders: { 'X-Audit': ['first,second', 'third'] },
+      });
+
+      // Act
+      const result = await webResponseToProxyResult(response, 'ApiGatewayV1');
+
+      // Assess
+      expect(result.multiValueHeaders?.['x-audit']).toEqual([
+        'first,second',
+        'third',
+      ]);
+      expect(result.headers?.['x-audit']).toBeUndefined();
+    });
+
+    it('keeps a single-value header out of multiValueHeaders', async () => {
+      // Prepare
+      const response = handlerResultToWebResponse({
+        statusCode: HttpStatusCodes.OK,
+        body: 'ok',
+        multiValueHeaders: { 'X-Audit': ['only'] },
+      });
+
+      // Act
+      const result = await webResponseToProxyResult(response, 'ApiGatewayV1');
+
+      // Assess
+      expect(result.headers?.['x-audit']).toBe('only');
+      expect(result.multiValueHeaders).toBeUndefined();
+    });
+
+    it('splits a comma-list header when middleware replaced the recorded values', async () => {
+      // Prepare
+      const response = handlerResultToWebResponse({
+        statusCode: HttpStatusCodes.OK,
+        body: 'ok',
+        multiValueHeaders: { 'Cache-Control': ['no-cache', 'no-store'] },
+      });
+      response.headers.set('cache-control', 'private, max-age=60');
+
+      // Act
+      const result = await webResponseToProxyResult(response, 'ApiGatewayV1');
+
+      // Assess
+      expect(result.multiValueHeaders?.['cache-control']).toEqual([
+        'private',
+        'max-age=60',
+      ]);
     });
 
     it('handles mixed single and multi-value headers', () => {

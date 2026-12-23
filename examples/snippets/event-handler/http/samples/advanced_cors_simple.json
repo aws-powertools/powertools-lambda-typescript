@@ -1,8 +1,8 @@
 {
   "statusCode": 200,
   "headers": {
-    "access-control-allow-credentials": "false",
     "access-control-allow-origin": "https://example.com",
+    "vary": "Origin",
     "content-type": "application/json"
   },
   "multiValueHeaders": {

@@ -13,7 +13,7 @@
     "test": "vitest --run",
     "test:unit": "vitest --run tests/unit",
     "test:unit:coverage": "vitest --run tests/unit --coverage.enabled --coverage.thresholds.100 --coverage.include='src/**'",
-    "test:unit:types": "echo 'Not Implemented'",
+    "test:unit:types": "vitest --run tests/types --typecheck",
     "test:e2e:nodejs22x": "RUNTIME=nodejs22x vitest --run tests/e2e --exclude '**/tests/e2e/lmi.*'",
     "test:e2e:nodejs24x": "RUNTIME=nodejs24x vitest --run tests/e2e --exclude '**/tests/e2e/lmi.*'",
     "test:e2e:nodejs26x": "RUNTIME=nodejs26x vitest --run tests/e2e --exclude '**/tests/e2e/lmi.*'",

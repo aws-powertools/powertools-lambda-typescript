@@ -1,9 +1,17 @@
+import { randomInt } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SamplingBuckets } from '../../src/constants.js';
 import { Logger, LogLevel, LogLevelThreshold } from '../../src/index.js';
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('node:crypto')>();
+  return { ...mod, randomInt: vi.fn(mod.randomInt) };
+});
 
 describe('Log sampling', () => {
   beforeEach(() => {
     vi.stubEnv('POWERTOOLS_DEV', 'true');
+    vi.mocked(randomInt).mockReset();
   });
 
   afterEach(() => {
@@ -99,6 +107,24 @@ describe('Log sampling', () => {
     expect(logger.getLevelName()).toBe(LogLevel.INFO);
   });
 
+  it('ignores a negative sample rate', () => {
+    // Prepare
+    const logger = new Logger({
+      logLevel: LogLevel.INFO,
+      sampleRateValue: -1,
+    });
+
+    // Act
+    logger.info('Hello, world!');
+
+    // Assess
+    expect(logger.getLevelName()).toBe(LogLevel.INFO);
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({ sampling_rate: 0 })
+    );
+  });
+
   it('refreshes and applies log sampling', () => {
     // Prepare
     const logger = new Logger({
@@ -140,5 +166,86 @@ describe('Log sampling', () => {
       1,
       expect.objectContaining({ sampling_rate: 0.5 })
     );
+  });
+
+  it('samples the invocation when the drawn bucket falls below the sample rate', () => {
+    // Prepare
+    vi.mocked(randomInt).mockReturnValue(2 as never);
+
+    // Act
+    const logger = new Logger({
+      logLevel: LogLevel.INFO,
+      sampleRateValue: 3 / SamplingBuckets,
+    });
+
+    // Assess
+    expect(randomInt).toHaveBeenCalledWith(0, SamplingBuckets);
+    expect(logger.getLevelName()).toBe(LogLevel.DEBUG);
+  });
+
+  it('does not sample the invocation when the drawn bucket equals the sample rate', () => {
+    // Prepare
+    vi.mocked(randomInt).mockReturnValue(3 as never);
+
+    // Act
+    const logger = new Logger({
+      logLevel: LogLevel.INFO,
+      sampleRateValue: 3 / SamplingBuckets,
+    });
+
+    // Assess
+    expect(logger.getLevelName()).toBe(LogLevel.INFO);
+  });
+
+  it('samples every invocation when the sample rate is 1', () => {
+    // Prepare
+    vi.mocked(randomInt).mockReturnValue((SamplingBuckets - 1) as never);
+
+    // Act
+    const logger = new Logger({
+      logLevel: LogLevel.INFO,
+      sampleRateValue: 1,
+    });
+
+    // Assess
+    expect(logger.getLevelName()).toBe(LogLevel.DEBUG);
+  });
+
+  it('does not draw a bucket when the sample rate is 0', () => {
+    // Act
+    const logger = new Logger({
+      logLevel: LogLevel.INFO,
+      sampleRateValue: 0,
+    });
+
+    // Assess
+    expect(randomInt).not.toHaveBeenCalled();
+    expect(logger.getLevelName()).toBe(LogLevel.INFO);
+  });
+
+  it('keeps the TRACE log level when the invocation is sampled at initialization', () => {
+    // Act
+    const logger = new Logger({
+      logLevel: LogLevel.TRACE,
+      sampleRateValue: 1,
+    });
+
+    // Assess
+    expect(logger.getLevelName()).toBe(LogLevel.TRACE);
+  });
+
+  it('keeps the TRACE log level when the invocation is sampled on refresh', () => {
+    // Prepare
+    const logger = new Logger({
+      logLevel: LogLevel.TRACE,
+      sampleRateValue: 1,
+    });
+
+    // Act
+    logger.refreshSampleRateCalculation();
+    logger.refreshSampleRateCalculation();
+
+    // Assess
+    expect(logger.getLevelName()).toBe(LogLevel.TRACE);
   });
 });

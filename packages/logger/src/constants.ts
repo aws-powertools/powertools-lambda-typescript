@@ -56,10 +56,30 @@ const ReservedKeys = [
 const UncaughtErrorLogMessage =
   'Uncaught error detected, flushing log buffer before exit';
 
+/**
+ * Value logged in place of a property whose getter throws while the log item is built.
+ *
+ * Logging must never throw, so the property is logged with this marker instead
+ * of letting the failure reach the caller.
+ */
+const UnreadablePropertyValue = '[Unable to read property]';
+
+/**
+ * Number of buckets a debug log sampling decision picks from.
+ *
+ * A log is sampled when the bucket drawn for it falls below the sampling rate,
+ * so the number of buckets is the resolution of the decision: the smallest rate
+ * that can be told apart from zero is `1 / SamplingBuckets`. It is the widest
+ * range Node's `randomInt` accepts, i.e. 2^48.
+ */
+const SamplingBuckets = 2 ** 48 - 1;
+
 export {
   LogJsonIndent,
   LogLevel,
   LogLevelThreshold,
   ReservedKeys,
+  SamplingBuckets,
   UncaughtErrorLogMessage,
+  UnreadablePropertyValue,
 };

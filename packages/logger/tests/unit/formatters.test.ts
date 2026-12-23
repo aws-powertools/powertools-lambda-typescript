@@ -340,6 +340,166 @@ describe('Formatters', () => {
     });
   });
 
+  it('reads an additional key listed twice in `logRecordOrder` only once', () => {
+    // Prepare
+    const formatter = new PowertoolsLogFormatter({
+      logRecordOrder: ['additional_key', 'message', 'additional_key'],
+    });
+    let reads = 0;
+    const additionalLogAttributes: LogAttributes = {};
+    Object.defineProperty(additionalLogAttributes, 'additional_key', {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return `additional_value_${reads}`;
+      },
+    });
+
+    // Act
+    const value = formatter.formatAttributes(
+      unformattedAttributes,
+      additionalLogAttributes
+    );
+
+    const response = value.getAttributes();
+
+    // Assess
+    expect(reads).toBe(1);
+    expect(response.additional_key).toBe('additional_value_1');
+    expect(Object.keys(response).slice(0, 2)).toStrictEqual([
+      'additional_key',
+      'message',
+    ]);
+  });
+
+  it('keeps the keys of the log item in the order of `logRecordOrder`', () => {
+    // Prepare
+    const formatter = new PowertoolsLogFormatter({
+      logRecordOrder: ['additional_key', 'not_present', 'message', 'level'],
+    });
+    const additionalLogAttributes: LogAttributes = {
+      additional_key: 'additional_value',
+      another_key: 'another_value',
+    };
+
+    // Act
+    const value = formatter.formatAttributes(
+      unformattedAttributes,
+      additionalLogAttributes
+    );
+
+    // Assess
+    expect(Object.keys(value.getAttributes())).toStrictEqual([
+      'additional_key',
+      'message',
+      'level',
+      'timestamp',
+      'service',
+      'cold_start',
+      'function_arn',
+      'function_memory_size',
+      'function_name',
+      'function_request_id',
+      'sampling_rate',
+      'xray_trace_id',
+      'tenant_id',
+      'another_key',
+    ]);
+  });
+
+  it('does not let an additional key overwrite an ordered standard key', () => {
+    // Prepare
+    const formatter = new PowertoolsLogFormatter({
+      logRecordOrder: ['message'],
+    });
+
+    // Act
+    const value = formatter.formatAttributes(unformattedAttributes, {
+      message: 'additional message',
+    });
+
+    // Assess
+    expect(value.getAttributes().message).toBe('This is a WARN log');
+  });
+
+  it('orders an additional key named like a property every object inherits', () => {
+    // Prepare
+    const formatter = new PowertoolsLogFormatter({
+      logRecordOrder: ['constructor', 'message'],
+    });
+    const additionalLogAttributes: LogAttributes = {};
+    Object.defineProperty(additionalLogAttributes, 'constructor', {
+      enumerable: true,
+      value: 'additional_value',
+    });
+
+    // Act
+    const value = formatter.formatAttributes(
+      unformattedAttributes,
+      additionalLogAttributes
+    );
+
+    const response = value.getAttributes();
+
+    // Assess
+    expect(response.constructor).toBe('additional_value');
+    expect(Object.keys(response).slice(0, 2)).toStrictEqual([
+      'constructor',
+      'message',
+    ]);
+  });
+
+  it('logs an additional key that cannot be read as unreadable', () => {
+    // Prepare
+    const formatter = new PowertoolsLogFormatter({
+      logRecordOrder: ['message'],
+    });
+    const additionalLogAttributes: LogAttributes = {};
+    Object.defineProperty(additionalLogAttributes, 'additional_key', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    const value = formatter.formatAttributes(
+      unformattedAttributes,
+      additionalLogAttributes
+    );
+
+    // Assess
+    expect(value.getAttributes().additional_key).toBe(
+      '[Unable to read property]'
+    );
+  });
+
+  it('logs an ordered additional key that cannot be read as unreadable', () => {
+    // Prepare
+    const formatter = new PowertoolsLogFormatter({
+      logRecordOrder: ['additional_key'],
+    });
+    const additionalLogAttributes: LogAttributes = {};
+    Object.defineProperty(additionalLogAttributes, 'additional_key', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    const value = formatter.formatAttributes(
+      unformattedAttributes,
+      additionalLogAttributes
+    );
+
+    // Assess
+    expect(Object.keys(value.getAttributes())[0]).toBe('additional_key');
+    expect(value.getAttributes().additional_key).toBe(
+      '[Unable to read property]'
+    );
+  });
+
   // #region format errors
 
   it.each([
@@ -529,6 +689,174 @@ describe('Formatters', () => {
       code: 500,
       otherProperty: 'otherProperty',
       extraProperty: 'extraProperty',
+    });
+  });
+
+  it('drops the cause of an error that is its own cause', () => {
+    // Prepare
+    const error = new Error('Something went wrong');
+    error.cause = error;
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual({
+      location: expect.any(String),
+      stack: expect.any(Array),
+      name: 'Error',
+      message: 'Something went wrong',
+      cause: undefined,
+    });
+  });
+
+  it('drops the error that closes a longer cycle of causes', () => {
+    // Prepare
+    const root = new Error('root');
+    const intermediate = new Error('intermediate', { cause: root });
+    root.cause = intermediate;
+
+    // Act
+    const formattedError = formatter.formatError(root);
+
+    // Assess
+    expect(formattedError).toEqual(
+      expect.objectContaining({
+        message: 'root',
+        cause: expect.objectContaining({
+          message: 'intermediate',
+          cause: undefined,
+        }),
+      })
+    );
+  });
+
+  it('formats the errors an AggregateError was created with', () => {
+    // Prepare
+    const error = new AggregateError(
+      [new TypeError('first'), new RangeError('second')],
+      'many failures'
+    );
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual(
+      expect.objectContaining({
+        name: 'AggregateError',
+        message: 'many failures',
+        errors: [
+          expect.objectContaining({ name: 'TypeError', message: 'first' }),
+          expect.objectContaining({ name: 'RangeError', message: 'second' }),
+        ],
+      })
+    );
+  });
+
+  it('formats an error that is both the cause and an aggregated error of an AggregateError in both places', () => {
+    // Prepare
+    const nested = new Error('nested');
+    const error = new AggregateError([nested], 'many failures', {
+      cause: nested,
+    });
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual(
+      expect.objectContaining({
+        cause: expect.objectContaining({ message: 'nested' }),
+        errors: [expect.objectContaining({ message: 'nested' })],
+      })
+    );
+  });
+
+  it('drops an aggregated error that is the AggregateError itself', () => {
+    // Prepare
+    const error = new AggregateError([], 'many failures');
+    error.errors.push(error);
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual(
+      expect.objectContaining({ errors: [undefined] })
+    );
+  });
+
+  it('keeps the errors of an AggregateError as they are when they are not an array', () => {
+    // Prepare
+    const error = new AggregateError([], 'many failures');
+    Object.defineProperty(error, 'errors', { value: 'not an array' });
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual(
+      expect.objectContaining({ errors: 'not an array' })
+    );
+  });
+
+  it('formats a property of an error that cannot be read as unreadable', () => {
+    // Prepare
+    const error = new Error('Something went wrong');
+    Object.defineProperty(error, 'detail', {
+      enumerable: true,
+      get: () => {
+        throw new Error('getter failed');
+      },
+    });
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual(
+      expect.objectContaining({
+        message: 'Something went wrong',
+        detail: '[Unable to read property]',
+      })
+    );
+  });
+
+  it('formats an error without a stack with no location', () => {
+    // Prepare
+    const error = new Error('Something went wrong');
+    error.stack = undefined;
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual({
+      location: '',
+      stack: undefined,
+      name: 'Error',
+      message: 'Something went wrong',
+      cause: undefined,
+    });
+  });
+
+  it('formats an error whose stack is not a string with no location', () => {
+    // Prepare
+    const error = new Error('Something went wrong');
+    // @ts-expect-error - the stack is typed as a string, but JavaScript callers can set anything
+    error.stack = 42;
+
+    // Act
+    const formattedError = formatter.formatError(error);
+
+    // Assess
+    expect(formattedError).toEqual({
+      location: '',
+      stack: 42,
+      name: 'Error',
+      message: 'Something went wrong',
+      cause: undefined,
     });
   });
 
@@ -782,19 +1110,41 @@ describe('Formatters', () => {
 
   it.each([
     {
-      action: 'returns a location for a stack with relative file path',
+      action:
+        'returns the location of the topmost frame without a function name',
       stack:
         'Error: Things keep happening!\n' +
         '   at /home/foo/bar/file-that-threw-the-error.ts:22:5\n' +
         '   at SomeOther.function (/home/foo/bar/some-file.ts:154:19)',
-      expected: '/home/foo/bar/some-file.ts:154',
+      expected: '/home/foo/bar/file-that-threw-the-error.ts:22',
+    },
+    {
+      action: 'returns a location for a frame whose path contains spaces',
+      stack:
+        'Error: Things keep happening!\n' +
+        '   at /var/task/folder with spaces/index.js:42:7',
+      expected: '/var/task/folder with spaces/index.js:42',
+    },
+    {
+      action: 'returns a location for a frame whose path is a file URL',
+      stack:
+        'Error: Things keep happening!\n' +
+        '   at file:///home/foo/bar/some-file.ts:154:19',
+      expected: 'file:///home/foo/bar/some-file.ts:154',
+    },
+    {
+      action:
+        'returns a location for a frame without a function name whose path contains colons',
+      stack:
+        'Error: Things keep happening!\n' +
+        '   at node:internal/run_main:36:49',
+      expected: 'node:internal/run_main:36',
     },
     {
       action:
         'returns a location for a stack ending with an optional backslash',
       stack:
         'Error: Reference Error!\n' +
-        '   at /home/foo/bar/file-that-threw-the-error.ts:22:5\n' +
         '   at SomeOther.function (/home/foo/bar/some-frame-with-ending-backslash.ts:154:19)\\',
       expected: '/home/foo/bar/some-frame-with-ending-backslash.ts:154',
     },
@@ -802,7 +1152,6 @@ describe('Formatters', () => {
       action: 'returns a location for a path containing multiple colons',
       stack:
         'Error: The message failed to send\n' +
-        'at REPL2:1:17\n' +
         'at Script.runInThisContext (node:vm:130:12)\n' +
         '... 7 lines matching cause stack trace ...\n' +
         'at [_line] [as _line] (node:internal/readline/interface:886:18) {\n' +
@@ -841,12 +1190,37 @@ describe('Formatters', () => {
       stack: 'A weird stack trace...',
       expected: '',
     },
+    {
+      action:
+        'returns an empty location when a frame without a function name has no line and column',
+      stack: 'Error: Things keep happening!\n   at native:1',
+      expected: '',
+    },
+    {
+      action:
+        'returns an empty location when the line and column of a frame are not numbers',
+      stack: 'Error: Things keep happening!\n   at /var/task/index.js:a:b',
+      expected: '',
+    },
   ])('it $action', ({ stack, expected }) => {
     // Act
     const errorLocation = formatter.getCodeLocation(stack);
 
     // Assess
     expect(errorLocation).toEqual(expected);
+  });
+
+  it('parses a long frame without a function name in linear time', () => {
+    // Prepare
+    const stack = `at ${' '.repeat(100_000)}x`;
+    const start = performance.now();
+
+    // Act
+    const errorLocation = formatter.getCodeLocation(stack);
+
+    // Assess
+    expect(errorLocation).toEqual('');
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   // #region custom JSON replacer
@@ -916,6 +1290,29 @@ describe('Formatters', () => {
     );
   });
 
+  it('ignores keys with circular references of a class instance when stringifying', () => {
+    // Prepare
+    class Node {
+      public readonly name = 'root';
+      public self?: Node;
+    }
+    const node = new Node();
+    node.self = node;
+
+    // Act
+    logger.info('foo', { node });
+
+    // Assess
+    expect(console.info).toHaveBeenCalledTimes(1);
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({
+        message: 'foo',
+        node: { name: 'root' },
+      })
+    );
+  });
+
   it('replaces bigints with their string representation when stringifying', () => {
     // Prepare
     const bigIntValue = { bigint: BigInt(9007199254740991) };
@@ -956,7 +1353,16 @@ describe('Formatters', () => {
         level: 'INFO',
         message: 'foo',
         zero: 0,
+        falseValue: false,
       })
+    );
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.not.objectContaining({ nullValue: null })
+    );
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.not.objectContaining({ emptyString: '' })
     );
   });
 

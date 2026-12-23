@@ -1,3 +1,4 @@
+import { readPropertySafely } from '../readPropertySafely.js';
 import type {
   LogRecordOrderKeys,
   PowertoolsLogFormatterOptions,
@@ -34,6 +35,10 @@ class PowertoolsLogFormatter extends LogFormatter {
   /**
    * It formats key-value pairs of log attributes.
    *
+   * Only the keys an object owns are considered, so an additional attribute
+   * named like a property every object inherits, e.g. `constructor`, is ordered
+   * and logged with the value the caller gave it.
+   *
    * @param {UnformattedAttributes} attributes - unformatted attributes
    * @param {LogAttributes} additionalLogAttributes - additional log attributes
    */
@@ -68,27 +73,33 @@ class PowertoolsLogFormatter extends LogFormatter {
     const orderedAttributes: LogAttributes = {};
     // If logRecordOrder is set, order the attributes in the log item
     for (const key of this.#logRecordOrder) {
-      if (key in baseAttributes && !(key in orderedAttributes)) {
+      if (Object.hasOwn(orderedAttributes, key)) {
+        continue;
+      }
+      if (Object.hasOwn(baseAttributes, key)) {
         orderedAttributes[key] = baseAttributes[key];
-      } else if (
-        key in additionalLogAttributes &&
-        !(key in orderedAttributes)
-      ) {
-        orderedAttributes[key] = additionalLogAttributes[key];
+      } else if (Object.hasOwn(additionalLogAttributes, key)) {
+        orderedAttributes[key] = readPropertySafely(
+          additionalLogAttributes,
+          key
+        );
       }
     }
 
     // Add remaining attributes from baseAttributes
-    for (const key in baseAttributes) {
-      if (!(key in orderedAttributes)) {
+    for (const key of Object.keys(baseAttributes)) {
+      if (!Object.hasOwn(orderedAttributes, key)) {
         orderedAttributes[key] = baseAttributes[key];
       }
     }
 
     // Add remaining attributes from additionalLogAttributes
-    for (const key in additionalLogAttributes) {
-      if (!(key in orderedAttributes)) {
-        orderedAttributes[key] = additionalLogAttributes[key];
+    for (const key of Object.keys(additionalLogAttributes)) {
+      if (!Object.hasOwn(orderedAttributes, key)) {
+        orderedAttributes[key] = readPropertySafely(
+          additionalLogAttributes,
+          key
+        );
       }
     }
 

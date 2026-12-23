@@ -554,6 +554,25 @@ describe.each([
     }
   );
 
+  it.each([
+    { path: '/admin/users', expectedStatus: HttpStatusCodes.OK },
+    { path: '/admin/groups', expectedStatus: HttpStatusCodes.OK },
+    { path: '/groups', expectedStatus: HttpStatusCodes.NOT_FOUND },
+  ])(
+    'routes $path for a non-capturing group regex route under a prefix with status $expectedStatus',
+    async ({ path, expectedStatus }) => {
+      // Prepare
+      const app = new Router({ prefix: '/admin' });
+      app.get(/\/(?:users|groups)/, async () => ({ ok: true }));
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(expectedStatus);
+    }
+  );
+
   it('sets reqCtx.route to the joined pattern for a prefixed regex route without alternation', async () => {
     // Prepare
     const app = new Router({ prefix: '/api' });

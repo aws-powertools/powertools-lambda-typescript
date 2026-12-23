@@ -92,6 +92,19 @@ describe('Path Utilities', () => {
         expected: false,
         issues: ['Malformed parameter syntax. Use :paramName format.'],
       },
+      { path: /\/(?:users|groups)/, expected: true, issues: [] },
+      { path: /\/(?:v1\/a|v2)\/:id/, expected: true, issues: [] },
+      { path: /\/(?:users)\/(?:groups)/, expected: true, issues: [] },
+      {
+        path: /\/(?:users)\/:id:/,
+        expected: false,
+        issues: ['Malformed parameter syntax. Use :paramName format.'],
+      },
+      {
+        path: '/(?:users)',
+        expected: false,
+        issues: ['Malformed parameter syntax. Use :paramName format.'],
+      },
     ])(
       'should validate path "$path" correctly',
       ({ path, expected, issues }) => {
@@ -224,6 +237,15 @@ describe('Path Utilities', () => {
           },
           { url: '/users/123/posts/456', shouldMatch: false, params: {} },
           { url: '/public/groups/123', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: /\/(?:v1\/a|v2)\/:id/,
+        expectedParams: ['id'],
+        testMatches: [
+          { url: '/v1/a/1', shouldMatch: true, params: { id: '1' } },
+          { url: '/v2/1', shouldMatch: true, params: { id: '1' } },
+          { url: '/v1/1', shouldMatch: false, params: {} },
         ],
       },
       {
@@ -942,22 +964,22 @@ describe('Path Utilities', () => {
       {
         path: /\/users|\/groups/,
         prefix: '/admin',
-        expected: /\/admin(\/users|\/groups)/,
+        expected: /\/admin(?:\/users|\/groups)/,
       },
       {
         path: '/secret',
         prefix: /\/v1|\/v2/,
-        expected: /(\/v1|\/v2)\/secret/,
+        expected: /(?:\/v1|\/v2)\/secret/,
       },
       {
         path: /\/users|\/groups/,
         prefix: /\/v1|\/v2/,
-        expected: /(\/v1|\/v2)(\/users|\/groups)/,
+        expected: /(?:\/v1|\/v2)(?:\/users|\/groups)/,
       },
       {
         path: /\/[a]|\/b/,
         prefix: '/admin',
-        expected: /\/admin(\/[a]|\/b)/,
+        expected: /\/admin(?:\/[a]|\/b)/,
       },
       {
         path: /\/items\/\d+/,
@@ -967,7 +989,7 @@ describe('Path Utilities', () => {
       {
         path: '/users/:id/posts|/groups',
         prefix: /\/v1|\/v2/,
-        expected: /(\/v1|\/v2)\/users\/:id\/posts\|\/groups/,
+        expected: /(?:\/v1|\/v2)\/users\/:id\/posts\|\/groups/,
       },
       { path: /\/users/i, prefix: '/api', expected: /\/api\/users/i },
       { path: '/users', prefix: /\/api/s, expected: /\/api\/users/s },
@@ -981,7 +1003,7 @@ describe('Path Utilities', () => {
       {
         path: /^\/users$|^\/groups$/,
         prefix: '/admin',
-        expected: /\/admin(\/users$|\/groups$)/,
+        expected: /\/admin(?:\/users$|\/groups$)/,
       },
       { path: /\/a\^b/, prefix: '/api', expected: /\/api\/a\^b/ },
     ])('resolves prefixed path', ({ path, prefix, expected }) => {

@@ -69,12 +69,33 @@ const getRouteFlags = (...paths: Path[]): string =>
     .filter((flag) => flag !== 'g' && flag !== 'y')
     .join('');
 
+/**
+ * Skips a `:` that opens a group in a regex, such as `(?:` or `(?i:`.
+ */
+const NOT_A_GROUP_OPENER = String.raw`(?<!\(\?[a-zA-Z-]*)`;
+
+const REGEX_PARAM_PATTERN = new RegExp(
+  `${NOT_A_GROUP_OPENER}${PARAM_PATTERN.source}`,
+  'g'
+);
+
+const REGEX_PARAM_COLON_PATTERN = new RegExp(`${NOT_A_GROUP_OPENER}:`, 'g');
+
+/**
+ * Returns the pattern that finds the `:param` placeholders of a route. In a
+ * `RegExp` route, the `:` of a group such as `(?:...)` isn't a placeholder.
+ *
+ * @param path - The route to find the placeholders in
+ */
+const getParamPattern = (path: Path): RegExp =>
+  isRegExp(path) ? REGEX_PARAM_PATTERN : PARAM_PATTERN;
+
 export function compilePath(path: Path): CompiledRoute {
   const paramNames: string[] = [];
 
   const pathString = getRegexSource(path);
   const regexPattern = pathString.replace(
-    PARAM_PATTERN,
+    getParamPattern(path),
     (_match, paramName) => {
       paramNames.push(paramName);
       return String.raw`(?<${paramName}>[${SAFE_CHARS}${UNSAFE_CHARS}\w]+)`;
@@ -95,10 +116,12 @@ export function validatePathPattern(path: Path): ValidationResult {
   const issues: string[] = [];
 
   const pathString = getPathString(path);
-  const matches = [...pathString.matchAll(PARAM_PATTERN)];
-  if (pathString.includes(':')) {
-    const expectedParams = pathString.split(':').length;
-    if (matches.length !== expectedParams - 1) {
+  const matches = [...pathString.matchAll(getParamPattern(path))];
+  const colons =
+    pathString.match(isRegExp(path) ? REGEX_PARAM_COLON_PATTERN : /:/g)
+      ?.length ?? 0;
+  if (colons > 0) {
+    if (matches.length !== colons) {
       issues.push('Malformed parameter syntax. Use :paramName format.');
     }
 
@@ -418,15 +441,12 @@ const stripLeadingAnchors = (source: string): string =>
  * Wraps a regex source in a group when it has a top-level alternation.
  *
  * Sources without a top-level `|` are returned unchanged, so the path string
- * exposed via `reqCtx.route` stays the same for them. The group is capturing
- * rather than `(?:...)` because the `:` in `(?:` would be read as a route
- * parameter by {@link validatePathPattern | `validatePathPattern`} and
- * {@link compilePath | `compilePath`}.
+ * exposed via `reqCtx.route` stays the same for them.
  *
  * @param source - The regex source to wrap
  */
 const groupTopLevelAlternation = (source: string): string =>
-  splitTopLevelAlternatives(source).length > 1 ? `(${source})` : source;
+  splitTopLevelAlternatives(source).length > 1 ? `(?:${source})` : source;
 
 /**
  * Resolves a prefixed path by combining the provided path and prefix.

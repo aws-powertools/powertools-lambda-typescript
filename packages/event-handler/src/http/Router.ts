@@ -90,6 +90,7 @@ import {
   isBinaryResult,
   isExtendedAPIGatewayProxyResult,
   isHttpMethod,
+  isRewrittenEventPath,
   resolvePrefixedPath,
   stripTrailingSlashes,
 } from './utils.js';
@@ -506,7 +507,10 @@ class Router<TEnv extends Env = Env> {
         rawPath === '/' ? rawPath : stripTrailingSlashes(rawPath)
       ) as Path;
 
-      const route = this.routeRegistry.resolve(method, path);
+      const route =
+        source.responseType !== 'WebFunction' && isRewrittenEventPath(source)
+          ? null
+          : this.routeRegistry.resolve(method, path);
 
       if (route !== null) {
         requestContext.route = route.route;

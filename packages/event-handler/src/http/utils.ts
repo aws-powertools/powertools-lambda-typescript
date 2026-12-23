@@ -11,6 +11,7 @@ import type {
   StreamifyHandler,
 } from 'aws-lambda';
 import type {
+  ClassifiedEvent,
   CompiledRoute,
   CompressionOptions,
   ExtendedAPIGatewayProxyResult,
@@ -371,6 +372,43 @@ export const composeMiddleware = (middleware: Middleware[]): Middleware => {
     await dispatch(0);
     return result;
   };
+};
+
+const DOT_SEGMENT_PATTERN = /^(?:\.|%2e){1,2}$/i;
+
+/**
+ * Checks whether a character is a C0 control or a space, which URL parsing
+ * strips from the start and end of a URL.
+ *
+ * @param char - The character to check
+ */
+const isC0ControlOrSpace = (char: string | undefined): boolean =>
+  char !== undefined && char <= ' ';
+
+/**
+ * Checks whether parsing the event's path as a URL would rewrite it, so the
+ * path the router matches would differ from the path the upstream
+ * integration matched, for example with an authorizer scoped to a path.
+ *
+ * URL parsing resolves `.` and `..` segments, including percent-encoded ones,
+ * treats `\` as `/`, removes tabs and newlines, strips C0 controls and spaces
+ * at the start and end, and ends the path at `?` or `#`. For API Gateway v1
+ * and ALB events, whose path is resolved against a base URL, a leading `//`
+ * also starts a new host. Paths that URL parsing only percent-encodes, such as
+ * ones with spaces or non-ASCII characters, aren't rewritten.
+ *
+ * @param classified - The event and its integration
+ */
+export const isRewrittenEventPath = (classified: ClassifiedEvent): boolean => {
+  const isV2 = classified.responseType === 'ApiGatewayV2';
+  const path = isV2 ? classified.event.rawPath : classified.event.path;
+  return (
+    (!isV2 && path.startsWith('//')) ||
+    /[\\\t\r\n?#]/.test(path) ||
+    isC0ControlOrSpace(path.at(0)) ||
+    isC0ControlOrSpace(path.at(-1)) ||
+    path.split('/').some((segment) => DOT_SEGMENT_PATTERN.test(segment))
+  );
 };
 
 /**

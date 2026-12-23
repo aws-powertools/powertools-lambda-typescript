@@ -155,6 +155,9 @@ describe('Class: SecretsProvider', () => {
       // Assess
       expect(error).toBeInstanceOf(GetParameterError);
       expect(error).not.toBeInstanceOf(ParameterNotFoundError);
+      expect((error as GetParameterError).cause).toBeInstanceOf(
+        ResourceNotFoundException
+      );
     });
 
     it('gets the secret binary when called with only a name', async () => {

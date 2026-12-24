@@ -58,24 +58,28 @@ const isHttpSubsegment = (
 };
 
 /**
- * Convert the origin url to a URL object when it is a string and append the path if provided
+ * Gets the URL of a request made with `undici` or `fetch`.
  *
- * @param origin The request object containing the origin url and path
+ * When a request to an `http:` URL goes through a proxy, `request.path` is the full URL
+ * and `request.origin` is the proxy.
+ *
+ * When `request.origin` is a `URL`, it can be the object that the caller passed to `undici`,
+ * so it's never modified.
+ *
+ * @param request The request published by `undici`
  */
 const getRequestURL = (
   request: DiagnosticsChannel.Request
 ): URL | undefined => {
-  if (typeof request.origin === 'string') {
-    return new URL(`${request.origin}${request.path || ''}`);
+  const path = request.path || '';
+  if (URL.canParse(path)) {
+    return new URL(path);
   }
 
-  if (request.origin instanceof URL) {
-    request.origin.pathname = request.path || '';
+  const origin =
+    request.origin instanceof URL ? request.origin.origin : request.origin;
 
-    return request.origin;
-  }
-
-  return undefined;
+  return typeof origin === 'string' ? new URL(`${origin}${path}`) : undefined;
 };
 
 export { findHeaderAndDecode, getRequestURL, isHttpSubsegment };

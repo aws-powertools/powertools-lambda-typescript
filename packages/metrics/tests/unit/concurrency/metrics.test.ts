@@ -1,6 +1,7 @@
 import { InvokeStore } from '@aws/lambda-invoke-store';
 import { sequence } from '@aws-lambda-powertools/testing-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_METRIC_VALUES_SIZE } from '../../../src/constants.js';
 import { Metrics, MetricUnit } from '../../../src/index.js';
 
 const firstTimestamp = Date.now() - 2_000;
@@ -156,4 +157,35 @@ describe('Metrics concurrent invocation isolation', () => {
       }
     }
   );
+
+  it('throws only in the invocation without metrics when others were flushed outside of it', async () => {
+    // Prepare
+    vi.stubEnv('AWS_LAMBDA_MAX_CONCURRENCY', '10');
+    await InvokeStore.getInstanceAsync();
+    const metrics = new Metrics({ singleMetric: false });
+    metrics.setThrowOnEmptyMetrics(true);
+    const fillBuffer = () => {
+      for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+        metrics.addMetric('count', MetricUnit.Count, i);
+      }
+    };
+    fillBuffer(); // During initialization, before any invocation
+
+    // Act & Assess
+    await sequence(
+      {
+        sideEffects: [fillBuffer],
+        return: () =>
+          expect(() => metrics.publishStoredMetrics()).not.toThrow(),
+      },
+      {
+        sideEffects: [() => {}], // Wait for inv1 to fill the buffer
+        return: () =>
+          expect(() => metrics.publishStoredMetrics()).toThrowError(
+            'The number of metrics recorded must be higher than zero'
+          ),
+      },
+      { useInvokeStore: true }
+    );
+  });
 });

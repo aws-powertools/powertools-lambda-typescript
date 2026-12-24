@@ -27,6 +27,10 @@ class MetricsStore {
     'powertools.metrics.timestamp',
     { initial: undefined }
   );
+  readonly #flushed = new InvocationScoped<boolean>(
+    'powertools.metrics.flushed',
+    { fresh: () => false }
+  );
 
   #getStorage(): Map<string, StoredMetric> {
     return this.#storedMetrics.get();
@@ -107,11 +111,13 @@ class MetricsStore {
   }
 
   /**
-   * Discards the stored metrics and the timestamp set for the invocation.
+   * Discards the stored metrics, the timestamp set for the invocation, and whether an automatic
+   * flush emptied the buffer.
    */
   public clearMetrics(): void {
     this.clearMetricsPreservingTimestamp();
     this.#timestamp.set(undefined);
+    this.#flushed.reset();
   }
 
   /**
@@ -122,6 +128,23 @@ class MetricsStore {
    */
   public clearMetricsPreservingTimestamp(): void {
     this.#storedMetrics.reset();
+  }
+
+  /**
+   * Records that an automatic flush emptied the buffer.
+   */
+  public markAsFlushed(): void {
+    this.#flushed.set(true);
+  }
+
+  /**
+   * Whether an automatic flush emptied the buffer since the metrics were last cleared.
+   *
+   * This tells an invocation that recorded no metrics apart from one whose last metric filled
+   * the buffer: both end with nothing left to emit.
+   */
+  public hasFlushedMetrics(): boolean {
+    return this.#flushed.get();
   }
 
   public hasMetrics(): boolean {

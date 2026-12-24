@@ -635,7 +635,8 @@ class Metrics extends Utility implements MetricsInterface {
    */
   public publishStoredMetrics(): this {
     const hasMetrics = this.hasStoredMetrics();
-    if (!this.shouldThrowOnEmptyMetrics && !hasMetrics) {
+    const wasFlushed = this.#metricsStore.hasFlushedMetrics();
+    if (!this.shouldThrowOnEmptyMetrics && !hasMetrics && !wasFlushed) {
       this.#logger.warn(
         'No application metrics to publish. The cold-start metric may be published if enabled. ' +
           'If application metrics should never be empty, consider using `throwOnEmptyMetrics`'
@@ -643,7 +644,7 @@ class Metrics extends Utility implements MetricsInterface {
     }
 
     try {
-      if (!this.disabled) {
+      if (!this.disabled && (hasMetrics || !wasFlushed)) {
         const emfOutput = this.serializeMetrics();
         hasMetrics && this.console.log(JSON.stringify(emfOutput));
       }
@@ -1233,6 +1234,7 @@ class Metrics extends Utility implements MetricsInterface {
       if (!this.disabled) {
         this.console.log(JSON.stringify(this.serializeMetrics()));
       }
+      this.#metricsStore.markAsFlushed();
     } finally {
       this.#metricsStore.clearMetricsPreservingTimestamp();
     }

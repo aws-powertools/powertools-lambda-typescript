@@ -435,6 +435,91 @@ describe('Creating metrics', () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      case: 'metrics',
+      limit: MAX_METRICS_SIZE,
+      getName: (index: number) => `test-${index}`,
+    },
+    {
+      case: 'values per metric',
+      limit: MAX_METRIC_VALUES_SIZE,
+      getName: () => 'test',
+    },
+  ])(
+    'publishes without throwing when the max number of $case was already flushed',
+    ({ limit, getName }) => {
+      // Prepare
+      const metrics = new Metrics({
+        singleMetric: false,
+        namespace: DEFAULT_NAMESPACE,
+      });
+      metrics.setThrowOnEmptyMetrics(true);
+      for (let i = 0; i < limit; i++) {
+        metrics.addMetric(getName(i), MetricUnit.Count, i);
+      }
+
+      // Act & Assess
+      expect(() => metrics.publishStoredMetrics()).not.toThrow();
+      expect(console.log).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('publishes without a warning when the metrics were already flushed', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+      metrics.addMetric('test', MetricUnit.Count, i);
+    }
+
+    // Act
+    metrics.publishStoredMetrics();
+
+    // Assess
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('throws on the next empty buffer after publishing metrics that were already flushed', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+    for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+      metrics.addMetric('test', MetricUnit.Count, i);
+    }
+    metrics.publishStoredMetrics();
+
+    // Act & Assess
+    expect(() => metrics.publishStoredMetrics()).toThrowError(
+      'The number of metrics recorded must be higher than zero'
+    );
+  });
+
+  it('throws on an empty buffer when the automatic flush failed', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: false,
+      namespace: DEFAULT_NAMESPACE,
+    });
+    metrics.setThrowOnEmptyMetrics(true);
+    metrics.addDimension('test', 'same key as the metric');
+    expect(() => {
+      for (let i = 0; i < MAX_METRIC_VALUES_SIZE; i++) {
+        metrics.addMetric('test', MetricUnit.Count, i);
+      }
+    }).toThrowError('EMF key collision on "test"');
+
+    // Act & Assess
+    expect(() => metrics.publishStoredMetrics()).toThrowError(
+      'The number of metrics recorded must be higher than zero'
+    );
+  });
+
   it('throws when an invalid metric name is passed', () => {
     // Prepare
     const metrics = new Metrics();

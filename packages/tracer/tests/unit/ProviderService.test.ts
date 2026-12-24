@@ -592,6 +592,63 @@ describe('Class: ProviderService', () => {
       );
     });
 
+    it('traces the target URL when an HTTP request goes through a proxy', () => {
+      // Prepare
+      const provider: ProviderService = new ProviderService();
+      const segment = new Subsegment('## dummySegment');
+      const subsegment = segment.addNewSubsegment('api.example.com');
+      vi.spyOn(segment, 'addNewSubsegment').mockImplementationOnce(
+        () => subsegment
+      );
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+
+      // Act
+      provider.instrumentFetch();
+      mockFetch({
+        origin: 'http://proxy.example.com:8080',
+        path: 'http://api.example.com/orders?id=1',
+      });
+
+      // Assess
+      expect(segment.addNewSubsegment).toHaveBeenCalledWith('api.example.com');
+      expect((subsegment as HttpSubsegment).http).toEqual({
+        request: {
+          url: 'http://api.example.com/orders',
+          method: 'GET',
+        },
+        response: {
+          status: 200,
+        },
+      });
+    });
+
+    it('does not modify the origin when it is a URL object', () => {
+      // Prepare
+      const provider: ProviderService = new ProviderService();
+      const segment = new Subsegment('## dummySegment');
+      const subsegment = segment.addNewSubsegment('aws.amazon.com');
+      vi.spyOn(segment, 'addNewSubsegment').mockImplementationOnce(
+        () => subsegment
+      );
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+      const origin = new URL('https://aws.amazon.com');
+
+      // Act
+      provider.instrumentFetch();
+      mockFetch({ origin, path: '/blogs?page=2' });
+
+      // Assess
+      expect(origin.href).toBe('https://aws.amazon.com/');
+      expect((subsegment as HttpSubsegment).http).toEqual(
+        expect.objectContaining({
+          request: {
+            url: 'https://aws.amazon.com/blogs',
+            method: 'GET',
+          },
+        })
+      );
+    });
+
     it('closes the subsegment of the request that received the response when requests overlap', () => {
       // Prepare
       const provider: ProviderService = new ProviderService();

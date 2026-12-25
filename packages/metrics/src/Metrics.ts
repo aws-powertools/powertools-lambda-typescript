@@ -618,6 +618,9 @@ class Metrics extends Utility implements MetricsInterface {
    *
    * When using the {@link Metrics.logMetrics | `logMetrics()`} decorator, or the Middy.js middleware, the metrics are automatically flushed after the handler function returns or throws an error.
    *
+   * When there are no metrics to emit, a warning is logged, or an error is thrown if `throwOnEmptyMetrics` is enabled.
+   * Neither happens when the metrics were already emitted because the buffer reached its maximum size.
+   *
    * @example
    * ```typescript
    * import { Metrics, MetricUnit } from '@aws-lambda-powertools/metrics';
@@ -635,7 +638,9 @@ class Metrics extends Utility implements MetricsInterface {
    */
   public publishStoredMetrics(): this {
     const hasMetrics = this.hasStoredMetrics();
-    if (!this.shouldThrowOnEmptyMetrics && !hasMetrics) {
+    const alreadyFlushed =
+      !hasMetrics && this.#metricsStore.hasFlushedMetrics();
+    if (!this.shouldThrowOnEmptyMetrics && !hasMetrics && !alreadyFlushed) {
       this.#logger.warn(
         'No application metrics to publish. The cold-start metric may be published if enabled. ' +
           'If application metrics should never be empty, consider using `throwOnEmptyMetrics`'
@@ -643,7 +648,7 @@ class Metrics extends Utility implements MetricsInterface {
     }
 
     try {
-      if (!this.disabled) {
+      if (!this.disabled && !alreadyFlushed) {
         const emfOutput = this.serializeMetrics();
         hasMetrics && this.console.log(JSON.stringify(emfOutput));
       }
@@ -1233,6 +1238,7 @@ class Metrics extends Utility implements MetricsInterface {
       if (!this.disabled) {
         this.console.log(JSON.stringify(this.serializeMetrics()));
       }
+      this.#metricsStore.markAsFlushed();
     } finally {
       this.#metricsStore.clearMetricsPreservingTimestamp();
     }

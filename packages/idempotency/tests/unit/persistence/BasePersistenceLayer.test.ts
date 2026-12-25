@@ -415,6 +415,23 @@ describe('Class: BasePersistenceLayer', () => {
       );
     });
 
+    it('passes the owner to the _deleteRecord method when an owner is provided', async () => {
+      // Prepare
+      const persistenceLayer = new PersistenceLayerTestClass();
+      const deleteRecordSpy = vi.spyOn(persistenceLayer, '_deleteRecord');
+
+      // Act
+      await persistenceLayer.deleteRecord(
+        { foo: 'bar' },
+        { owner: 'durable-execution-arn' }
+      );
+
+      // Assess
+      expect(deleteRecordSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ owner: 'durable-execution-arn' })
+      );
+    });
+
     it('skips the persistence store when the key expression selects no value', async () => {
       // Prepare
       const persistenceLayer = new PersistenceLayerTestClass();

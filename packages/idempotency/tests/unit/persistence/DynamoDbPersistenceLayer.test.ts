@@ -721,6 +721,115 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       });
     });
 
+    it.each([
+      { case: 'the default owner attribute', ownerAttr: undefined },
+      { case: 'a custom owner attribute', ownerAttr: 'executionArn' },
+    ])(
+      'updates the item only when the record has no other owner, using $case',
+      async ({ ownerAttr }) => {
+        // Prepare
+        const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
+          tableName: dummyTableName,
+          ownerAttr,
+        });
+        const expiryTimestamp = Date.now();
+        const record = new IdempotencyRecord({
+          idempotencyKey: dummyKey,
+          status: IdempotencyRecordStatus.COMPLETED,
+          expiryTimestamp,
+          owner: 'durable-execution-arn',
+        });
+
+        // Act
+        await persistenceLayer._updateRecord(record);
+
+        // Assess
+        expect(client).toReceiveCommandWith(UpdateItemCommand, {
+          TableName: dummyTableName,
+          Key: marshall({ id: dummyKey }),
+          UpdateExpression: 'SET #expiry = :expiry, #status = :status',
+          ConditionExpression:
+            'attribute_not_exists(#owner) OR #owner = :owner',
+          ExpressionAttributeNames: {
+            '#status': 'status',
+            '#expiry': 'expiration',
+            '#owner': ownerAttr ?? 'owner',
+          },
+          ExpressionAttributeValues: marshall({
+            ':status': IdempotencyRecordStatus.COMPLETED,
+            ':expiry': expiryTimestamp,
+            ':owner': 'durable-execution-arn',
+          }),
+        });
+      }
+    );
+
+    it('updates the item without a condition when the record has no owner', async () => {
+      // Prepare
+      const expiryTimestamp = Date.now();
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp,
+      });
+
+      // Act
+      await persistenceLayer._updateRecord(record);
+
+      // Assess
+      expect(client.commandCalls(UpdateItemCommand)[0].args[0].input).toEqual({
+        TableName: dummyTableName,
+        Key: marshall({ id: dummyKey }),
+        UpdateExpression: 'SET #expiry = :expiry, #status = :status',
+        ExpressionAttributeNames: {
+          '#status': 'status',
+          '#expiry': 'expiration',
+        },
+        ExpressionAttributeValues: marshall({
+          ':status': IdempotencyRecordStatus.COMPLETED,
+          ':expiry': expiryTimestamp,
+        }),
+      });
+    });
+
+    it('throws when the record to update is owned by another durable execution', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: Date.now(),
+        owner: 'durable-execution-arn',
+      });
+      client.on(UpdateItemCommand).rejects(
+        new ConditionalCheckFailedException({
+          $metadata: { httpStatusCode: 400, requestId: 'someRequestId' },
+          message: 'Conditional check failed',
+        })
+      );
+
+      // Act & Assess
+      await expect(persistenceLayer._updateRecord(record)).rejects.toThrow(
+        new IdempotencyItemAlreadyExistsError(
+          `Failed to update record owned by another durable execution for idempotency key: ${dummyKey}`
+        )
+      );
+    });
+
+    it('throws when the update fails with an unknown error', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: Date.now(),
+      });
+      client.on(UpdateItemCommand).rejects(new Error('Service unavailable'));
+
+      // Act & Assess
+      await expect(persistenceLayer._updateRecord(record)).rejects.toThrow(
+        'Service unavailable'
+      );
+    });
+
     it('updates the item when the response_data is undefined', () => {
       // Prepare
       const status = IdempotencyRecordStatus.EXPIRED;
@@ -864,6 +973,93 @@ describe('Class: DynamoDBPersistenceLayer', () => {
         TableName: dummyTableName,
         Key: marshall({ id: dummyKey }),
       });
+    });
+
+    it.each([
+      { case: 'the default owner attribute', ownerAttr: undefined },
+      { case: 'a custom owner attribute', ownerAttr: 'executionArn' },
+    ])(
+      'deletes the record only when it has no other owner, using $case',
+      async ({ ownerAttr }) => {
+        // Prepare
+        const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
+          tableName: dummyTableName,
+          ownerAttr,
+        });
+        const record = new IdempotencyRecord({
+          idempotencyKey: dummyKey,
+          status: IdempotencyRecordStatus.EXPIRED,
+          owner: 'durable-execution-arn',
+        });
+
+        // Act
+        await persistenceLayer._deleteRecord(record);
+
+        // Assess
+        expect(client).toReceiveCommandWith(DeleteItemCommand, {
+          TableName: dummyTableName,
+          Key: marshall({ id: dummyKey }),
+          ConditionExpression:
+            'attribute_not_exists(#owner) OR #owner = :owner',
+          ExpressionAttributeNames: { '#owner': ownerAttr ?? 'owner' },
+          ExpressionAttributeValues: marshall({
+            ':owner': 'durable-execution-arn',
+          }),
+        });
+      }
+    );
+
+    it('deletes the record without a condition when it has no owner', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+      });
+
+      // Act
+      await persistenceLayer._deleteRecord(record);
+
+      // Assess
+      expect(client.commandCalls(DeleteItemCommand)[0].args[0].input).toEqual({
+        TableName: dummyTableName,
+        Key: marshall({ id: dummyKey }),
+      });
+    });
+
+    it('throws when the record to delete is owned by another durable execution', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+        owner: 'durable-execution-arn',
+      });
+      client.on(DeleteItemCommand).rejects(
+        new ConditionalCheckFailedException({
+          $metadata: { httpStatusCode: 400, requestId: 'someRequestId' },
+          message: 'Conditional check failed',
+        })
+      );
+
+      // Act & Assess
+      await expect(persistenceLayer._deleteRecord(record)).rejects.toThrow(
+        new IdempotencyItemAlreadyExistsError(
+          `Failed to delete record owned by another durable execution for idempotency key: ${dummyKey}`
+        )
+      );
+    });
+
+    it('throws when the delete fails with an unknown error', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+      });
+      client.on(DeleteItemCommand).rejects(new Error('Service unavailable'));
+
+      // Act & Assess
+      await expect(persistenceLayer._deleteRecord(record)).rejects.toThrow(
+        'Service unavailable'
+      );
     });
   });
 });

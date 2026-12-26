@@ -662,6 +662,49 @@ describe('Class: ProviderService', () => {
       expect(subsegment.addErrorFlag).toHaveBeenCalledTimes(0);
     });
 
+    it('traces each request once when multiple instances are instrumented', () => {
+      // Prepare
+      const segment = new Subsegment('## dummySegment');
+      const providers = [new ProviderService(), new ProviderService()];
+      for (const provider of providers) {
+        vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+      }
+
+      // Act
+      for (const provider of providers) {
+        provider.instrumentFetch();
+      }
+      const request = mockFetch({
+        origin: 'https://aws.amazon.com',
+        path: '/blogs',
+      });
+
+      // Assess
+      expect(segment.subsegments).toHaveLength(1);
+      expect(request.addHeader).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the subsegment of an in-flight request when another instance is instrumented', () => {
+      // Prepare
+      const segment = new Subsegment('## dummySegment');
+      const provider = new ProviderService();
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+      provider.instrumentFetch();
+      const request = mockFetchRequest({
+        origin: 'https://aws.amazon.com',
+        path: '/blogs',
+      });
+
+      // Act
+      new ProviderService().instrumentFetch();
+      mockFetchResponse(request);
+
+      // Assess
+      const [subsegment] = segment.subsegments as HttpSubsegment[];
+      expect(subsegment.http.response).toEqual({ status: 200 });
+      expect(subsegment.isClosed()).toBe(true);
+    });
+
     it('leaves the active segment unchanged for the duration of the request', () => {
       // Prepare
       const provider: ProviderService = new ProviderService();

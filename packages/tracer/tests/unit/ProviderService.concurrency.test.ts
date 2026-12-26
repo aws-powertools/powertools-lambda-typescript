@@ -117,4 +117,25 @@ describe('Fetch instrumentation: concurrent invocations', () => {
     expect(fetchSubsegments[1].isClosed()).toBe(true);
     expect(fetchSubsegments[0].parent).not.toBe(fetchSubsegments[1].parent);
   });
+
+  it('traces the request once, under the active segment set by another instance', async () => {
+    // Prepare
+    const tracer = new Tracer({ serviceName: 'handler' });
+    new Tracer({ serviceName: 'shared-module' });
+    const handlerSegment = new Segment('facade').addNewSubsegment('## handler');
+    const fetchSubsegments = trackFetchSubsegments();
+    const invokeStore = await InvokeStore.getInstanceAsync();
+
+    // Act
+    invokeStore.run({}, () => {
+      tracer.setSegment(handlerSegment);
+      mockFetchResponse(
+        mockFetchRequest({ origin: 'https://aws.amazon.com', path: '/blogs' })
+      );
+    });
+
+    // Assess
+    expect(fetchSubsegments).toHaveLength(1);
+    expect(fetchSubsegments[0].parent).toBe(handlerSegment);
+  });
 });

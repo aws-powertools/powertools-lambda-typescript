@@ -549,6 +549,53 @@ describe('Class: ProviderService', () => {
       expect(subsegment.close).toHaveBeenCalledTimes(1);
     });
 
+    it.each([102, 103])(
+      'traces the final response when a %i informational response comes first',
+      (informationalStatus) => {
+        // Prepare
+        const provider: ProviderService = new ProviderService();
+        const segment = new Subsegment('## dummySegment');
+        vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+
+        // Act
+        provider.instrumentFetch();
+        const request = mockFetchRequest({
+          origin: 'https://aws.amazon.com',
+          path: '/blogs',
+        });
+        mockFetchResponse(request, { statusCode: informationalStatus });
+        mockFetchResponse(request, {
+          statusCode: 500,
+          headers: { 'content-length': '100' },
+        });
+
+        // Assess
+        const [subsegment] = segment.subsegments as HttpSubsegment[];
+        expect(subsegment.http.response).toEqual({
+          status: 500,
+          content_length: 100,
+        });
+        expect(subsegment).toHaveProperty('fault', true);
+        expect(subsegment.isClosed()).toBe(true);
+      }
+    );
+
+    it('closes the subsegment when the connection is upgraded', () => {
+      // Prepare
+      const provider: ProviderService = new ProviderService();
+      const segment = new Subsegment('## dummySegment');
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+
+      // Act
+      provider.instrumentFetch();
+      mockFetch({ origin: 'https://aws.amazon.com', statusCode: 101 });
+
+      // Assess
+      const [subsegment] = segment.subsegments as HttpSubsegment[];
+      expect(subsegment.http.response).toEqual({ status: 101 });
+      expect(subsegment.isClosed()).toBe(true);
+    });
+
     it('skips the segment creation when the request has no origin', () => {
       // Prepare
       const provider: ProviderService = new ProviderService();

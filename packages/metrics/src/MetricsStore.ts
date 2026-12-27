@@ -29,7 +29,7 @@ class MetricsStore {
   );
   readonly #flushed = new InvocationScoped<boolean>(
     'powertools.metrics.flushed',
-    { initial: false }
+    { fresh: () => false }
   );
 
   #getStorage(): Map<string, StoredMetric> {
@@ -116,7 +116,7 @@ class MetricsStore {
   public clearMetrics(): void {
     this.clearMetricsPreservingTimestamp();
     this.#timestamp.set(undefined);
-    this.#flushed.set(false);
+    this.#flushed.reset();
   }
 
   /**

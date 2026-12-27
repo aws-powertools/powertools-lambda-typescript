@@ -322,6 +322,22 @@ describe('MetricsStore concurrent invocation isolation', () => {
     }
   );
 
+  it('does not carry a flush from outside an invocation into the invocations', async () => {
+    // Prepare
+    vi.stubEnv('AWS_LAMBDA_MAX_CONCURRENCY', '10');
+    const invokeStore = await InvokeStore.getInstanceAsync();
+    const store = new MetricsStore();
+    store.markAsFlushed(); // During initialization, before any invocation
+
+    // Act
+    const hasFlushedMetrics = invokeStore.run({}, () =>
+      store.hasFlushedMetrics()
+    );
+
+    // Assess
+    expect(hasFlushedMetrics).toBe(false);
+  });
+
   it.each([
     {
       description: 'without InvokeStore',

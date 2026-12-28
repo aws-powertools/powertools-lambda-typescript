@@ -286,9 +286,29 @@ class ProviderService implements ProviderServiceInterface {
       }
     };
 
-    subscribe('undici:request:create', onRequestStart);
-    subscribe('undici:request:headers', onResponse);
-    subscribe('undici:request:error', onError);
+    /**
+     * Log a warning when a handler throws.
+     *
+     * An error thrown in a diagnostics channel subscriber is an uncaught exception, which ends the invocation.
+     *
+     * @param handler The handler to wrap
+     */
+    const catchErrors =
+      (handler: (message: unknown) => void) =>
+      (message: unknown): void => {
+        try {
+          handler(message);
+        } catch (error) {
+          console.warn(
+            'Failed to trace a fetch request. We are catching the error but data might be lost.',
+            error
+          );
+        }
+      };
+
+    subscribe('undici:request:create', catchErrors(onRequestStart));
+    subscribe('undici:request:headers', catchErrors(onResponse));
+    subscribe('undici:request:error', catchErrors(onError));
   }
 
   public putAnnotation(key: string, value: string | number | boolean): void {

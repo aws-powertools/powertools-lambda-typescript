@@ -442,10 +442,8 @@ describe('AWSEncryptionSDKProvider', () => {
     const provider = createProvider();
     const encrypted = await provider.encrypt('secret');
     await stubStoredContext({ tenantId: 'acme' });
-    const context: Record<string, string> = Object.create({
-      classification: 'pii',
-    });
-    context.tenantId = 'acme';
+    const context = { tenantId: 'acme' };
+    Object.setPrototypeOf(context, { classification: 'pii' });
 
     // Act
     const decrypted = await provider.decrypt(encrypted, context);

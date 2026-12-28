@@ -962,11 +962,12 @@ describe('DataMasking.erase() - options validation', () => {
 
   it('throws for a mask format given as a non-string value', () => {
     // Prepare
+    const maskFormat: unknown = 42;
     const options: EraseOptions = {
       fields: ['ssn'],
       regexPattern: /\d+/,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
-      maskFormat: 42 as unknown as string,
+      maskFormat: maskFormat as string,
     };
 
     // Act & Assess

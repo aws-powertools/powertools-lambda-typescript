@@ -3,10 +3,13 @@ import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import { FunctionEvaluationError } from '@aws-lambda-powertools/jmespath';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import {
+  type AttributeValue,
   ConditionalCheckFailedException,
+  DeleteItemCommand,
   DynamoDBClient,
   GetItemCommand,
   PutItemCommand,
+  UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
 import { marshall } from '@aws-sdk/util-dynamodb';
 import middy from '@middy/core';
@@ -29,6 +32,7 @@ import {
   IdempotencyInconsistentStateError,
   IdempotencyItemAlreadyExistsError,
   IdempotencyItemNotFoundError,
+  IdempotencyPersistenceLayerError,
   IdempotencyRecordStatus,
   IdempotencyUnknownError,
   IdempotencyValidationError,
@@ -1704,6 +1708,148 @@ describe('Function: makeIdempotent', () => {
     ).resolves.toEqual({ shipped: 'order-1' });
     expect(shipOrder).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { outcome: 'fails', failA: true, outcomeOfA: new Error('A failed') },
+    { outcome: 'succeeds', failA: false, outcomeOfA: { by: executionA } },
+  ])(
+    'keeps the DynamoDB record of the durable execution that took over an expired record when the previous owner $outcome',
+    async ({ failA, outcomeOfA }) => {
+      // Prepare
+      vi.useFakeTimers({ toFake: ['Date'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const warn = vi.spyOn(console, 'warn');
+      const ddbClient = new DynamoDBClient({});
+      const client = mockClient(ddbClient);
+      // A table with one item that evaluates the conditions of the persistence layer
+      let item: Record<string, AttributeValue> | undefined;
+      const conflict = () =>
+        new ConditionalCheckFailedException({
+          $metadata: { httpStatusCode: 400, requestId: 'req-1' },
+          message: 'The conditional request failed',
+          Item: item,
+        });
+      const throwWhenOwnedByAnother = (input: {
+        ConditionExpression?: string;
+        ExpressionAttributeValues?: Record<string, AttributeValue>;
+      }) => {
+        if (
+          input.ConditionExpression !== undefined &&
+          item?.owner !== undefined &&
+          item.owner.S !== input.ExpressionAttributeValues?.[':owner']?.S
+        ) {
+          throw conflict();
+        }
+      };
+      client.on(PutItemCommand).callsFake((input) => {
+        if (
+          item !== undefined &&
+          Number(item.expiration.N) >=
+            Number(input.ExpressionAttributeValues[':now'].N)
+        ) {
+          throw conflict();
+        }
+        item = input.Item;
+        return {};
+      });
+      client.on(UpdateItemCommand).callsFake((input) => {
+        throwWhenOwnedByAnother(input);
+        item = {
+          ...item,
+          status: input.ExpressionAttributeValues[':status'],
+          data: input.ExpressionAttributeValues[':response_data'],
+        };
+        return {};
+      });
+      client.on(DeleteItemCommand).callsFake((input) => {
+        throwWhenOwnedByAnother(input);
+        item = undefined;
+        return {};
+      });
+      const executionC = executionA.replace(/a$/, 'c');
+      const endA = createGate();
+      const endB = createGate();
+      const started: string[] = [];
+      const handler = makeIdempotent(
+        async (_order: { id: string }, context: DurableTestContext) => {
+          const arn = context.executionContext?.durableExecutionArn as string;
+          started.push(arn);
+          if (arn === executionA) {
+            await endA.gate;
+            if (failA) throw new Error('A failed');
+          }
+          if (arn === executionB) await endB.gate;
+          return { by: arn };
+        },
+        {
+          persistenceStore: new DynamoDBPersistenceLayer({
+            tableName: 'idempotency-table',
+            awsSdkV3Client: ddbClient,
+          }),
+          config: new IdempotencyConfig({ expiresAfterSeconds: 60 }),
+        }
+      );
+      const order = { id: 'order-1' };
+      const run = (arn: string) =>
+        handler(order, createDurableContext(arn, 'ExecutionMode'));
+
+      // Act
+      const a = run(executionA).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(started).toEqual([executionA]));
+      // The record of execution A expires while its invocation is still running
+      vi.setSystemTime(Date.now() + 61_000);
+      const b = run(executionB);
+      await vi.waitFor(() => expect(started).toEqual([executionA, executionB]));
+      endA.open();
+
+      // Assess
+      await expect(a).resolves.toEqual(outcomeOfA);
+      expect(item).toEqual(
+        expect.objectContaining({
+          status: { S: IdempotencyRecordStatus.INPROGRESS },
+          owner: { S: executionB },
+        })
+      );
+      await expect(run(executionC)).rejects.toThrow(
+        IdempotencyAlreadyInProgressError
+      );
+      endB.open();
+      await expect(b).resolves.toEqual({ by: executionB });
+      expect(item?.data).toEqual(marshall({ data: { by: executionB } }).data);
+      expect(started).toEqual([executionA, executionB]);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('another durable execution')
+      );
+    }
+  );
+
+  it.each([
+    { write: 'update', fail: false, method: '_updateRecord' as const },
+    { write: 'delete', fail: true, method: '_deleteRecord' as const },
+  ])(
+    'throws when the $write of a regular invocation finds an existing record',
+    async ({ fail, method }) => {
+      // Prepare
+      const persistenceStore = new PersistenceLayerTestClass();
+      persistenceStore[method].mockRejectedValueOnce(
+        new IdempotencyItemAlreadyExistsError('Record already exists')
+      );
+      const handler = makeIdempotent(
+        async (_event: unknown, _context: Context) => {
+          if (fail) throw new Error('Something went wrong');
+          return true;
+        },
+        { persistenceStore }
+      );
+
+      // Act & Assess
+      await expect(handler(event, context)).rejects.toThrow(
+        IdempotencyPersistenceLayerError
+      );
+    }
+  );
 
   it('rejects a durable replay when another execution owns the in progress record', async () => {
     // Prepare

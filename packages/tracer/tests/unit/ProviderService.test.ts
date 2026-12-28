@@ -623,6 +623,63 @@ describe('Class: ProviderService', () => {
       );
     });
 
+    it('traces the target URL when an HTTP request goes through a proxy', () => {
+      // Prepare
+      const provider: ProviderService = new ProviderService();
+      const segment = new Subsegment('## dummySegment');
+      const subsegment = segment.addNewSubsegment('api.example.com');
+      vi.spyOn(segment, 'addNewSubsegment').mockImplementationOnce(
+        () => subsegment
+      );
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+
+      // Act
+      provider.instrumentFetch();
+      mockFetch({
+        origin: 'http://proxy.example.com:8080',
+        path: 'http://api.example.com/orders?id=1',
+      });
+
+      // Assess
+      expect(segment.addNewSubsegment).toHaveBeenCalledWith('api.example.com');
+      expect((subsegment as HttpSubsegment).http).toEqual({
+        request: {
+          url: 'http://api.example.com/orders',
+          method: 'GET',
+        },
+        response: {
+          status: 200,
+        },
+      });
+    });
+
+    it('does not modify the origin when it is a URL object', () => {
+      // Prepare
+      const provider: ProviderService = new ProviderService();
+      const segment = new Subsegment('## dummySegment');
+      const subsegment = segment.addNewSubsegment('aws.amazon.com');
+      vi.spyOn(segment, 'addNewSubsegment').mockImplementationOnce(
+        () => subsegment
+      );
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+      const origin = new URL('https://aws.amazon.com');
+
+      // Act
+      provider.instrumentFetch();
+      mockFetch({ origin, path: '/blogs?page=2' });
+
+      // Assess
+      expect(origin.href).toBe('https://aws.amazon.com/');
+      expect((subsegment as HttpSubsegment).http).toEqual(
+        expect.objectContaining({
+          request: {
+            url: 'https://aws.amazon.com/blogs',
+            method: 'GET',
+          },
+        })
+      );
+    });
+
     it('closes the subsegment of the request that received the response when requests overlap', () => {
       // Prepare
       const provider: ProviderService = new ProviderService();
@@ -710,6 +767,54 @@ describe('Class: ProviderService', () => {
       // Assess
       expect(provider.setSegment).toHaveBeenCalledTimes(0);
     });
+
+    it.each([
+      {
+        event: 'starts',
+        method: 'addNewSubsegment' as const,
+        publish: () => mockFetchRequest({ origin: 'https://aws.amazon.com' }),
+      },
+      {
+        event: 'receives the response',
+        method: 'close' as const,
+        publish: () => mockFetch({ origin: 'https://aws.amazon.com' }),
+      },
+      {
+        event: 'fails',
+        method: 'addError' as const,
+        publish: () =>
+          mockFetchError(
+            mockFetchRequest({ origin: 'https://aws.amazon.com' }),
+            new Error('Connection reset by peer')
+          ),
+      },
+    ])(
+      'logs a warning and does not throw when tracing fails as the request $event',
+      ({ method, publish }) => {
+        // Prepare
+        const provider: ProviderService = new ProviderService();
+        const segment = new Subsegment('## dummySegment');
+        const error = new Error('Tracing failed');
+        vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+        const methodSpy = vi
+          .spyOn(Subsegment.prototype, method)
+          .mockImplementation(() => {
+            throw error;
+          });
+        const logSpy = vi.spyOn(console, 'warn');
+
+        // Act
+        provider.instrumentFetch();
+        publish();
+        methodSpy.mockRestore();
+
+        // Assess
+        expect(logSpy).toHaveBeenCalledWith(
+          'Failed to trace a fetch request. We are catching the error but data might be lost.',
+          error
+        );
+      }
+    );
   });
 
   it('closes the segment and adds a fault flag when the connection fails', () => {

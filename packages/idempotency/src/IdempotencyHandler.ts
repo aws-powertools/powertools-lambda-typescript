@@ -449,9 +449,10 @@ export class IdempotencyHandler<Func extends AnyFunction> {
     try {
       await this.#persistenceStore.deleteRecord(
         this.#functionPayloadToBeHashed,
-        { identity: this.#recordIdentity }
+        { identity: this.#recordIdentity, owner: this.#durableExecutionArn }
       );
     } catch (error) {
+      if (this.#leaveRecordOfAnotherExecution(error)) return;
       throw new IdempotencyPersistenceLayerError(
         'Failed to delete record from idempotency store',
         { cause: error }
@@ -597,6 +598,30 @@ export class IdempotencyHandler<Func extends AnyFunction> {
   };
 
   /**
+   * Leave the record alone when a write made after the function ended was refused because
+   * another durable execution took the record over after it expired.
+   *
+   * The work of this execution is already done, so it logs a warning and keeps its own
+   * result or error. For any other error it returns `false`, and the caller handles it.
+   *
+   * @param error The error thrown by the persistence layer
+   */
+  readonly #leaveRecordOfAnotherExecution = (error: unknown): boolean => {
+    if (
+      this.#durableExecutionArn === undefined ||
+      !(error instanceof Error) ||
+      error.name !== 'IdempotencyItemAlreadyExistsError'
+    ) {
+      return false;
+    }
+    console.warn(
+      'The idempotency record expired while this durable execution was running and now belongs to another durable execution, so it was left unchanged. Set expiresAfterSeconds to at least the execution timeout.'
+    );
+
+    return true;
+  };
+
+  /**
    * Save a successful result to the idempotency store.
    *
    * This is called when the handler returns successfully.
@@ -613,6 +638,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         { identity: this.#recordIdentity, owner: this.#durableExecutionArn }
       );
     } catch (error) {
+      if (this.#leaveRecordOfAnotherExecution(error)) return;
       throw new IdempotencyPersistenceLayerError(
         'Failed to update success record to idempotency store',
         { cause: error }

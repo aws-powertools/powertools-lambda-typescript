@@ -435,6 +435,48 @@ describe('Creating metrics', () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      description: `${MAX_METRIC_VALUES_SIZE} values of a metric`,
+      count: MAX_METRIC_VALUES_SIZE,
+      getName: () => 'test',
+    },
+    {
+      description: `${MAX_METRICS_SIZE} metrics`,
+      count: MAX_METRICS_SIZE,
+      getName: (index: number) => `test_${index}`,
+    },
+  ])(
+    'does not report $description as empty after the automatic flush emitted them',
+    ({ count, getName }) => {
+      // Prepare
+      const metrics = new Metrics({
+        singleMetric: false,
+        namespace: DEFAULT_NAMESPACE,
+      });
+      const addMetrics = () => {
+        for (let i = 0; i < count; i++) {
+          metrics.addMetric(getName(i), MetricUnit.Count, 1);
+        }
+      };
+
+      // Act & Assess
+      addMetrics();
+      metrics.publishStoredMetrics();
+      expect(console.warn).not.toHaveBeenCalled();
+
+      metrics.setThrowOnEmptyMetrics(true);
+      addMetrics();
+      expect(() => metrics.publishStoredMetrics()).not.toThrowError();
+      expect(console.log).toHaveBeenCalledTimes(2);
+
+      // The next invocation adds no metrics
+      expect(() => metrics.publishStoredMetrics()).toThrowError(
+        'The number of metrics recorded must be higher than zero'
+      );
+    }
+  );
+
   it('throws when an invalid metric name is passed', () => {
     // Prepare
     const metrics = new Metrics();

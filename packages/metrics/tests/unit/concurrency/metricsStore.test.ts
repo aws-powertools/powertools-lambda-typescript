@@ -287,6 +287,61 @@ describe('MetricsStore concurrent invocation isolation', () => {
     {
       description: 'without InvokeStore',
       useInvokeStore: false,
+      expectedResult2: true,
+    },
+    {
+      description: 'with InvokeStore',
+      useInvokeStore: true,
+      expectedResult2: false,
+    },
+  ])(
+    'markAsFlushed() $description',
+    async ({ useInvokeStore, expectedResult2 }) => {
+      // Prepare
+      if (useInvokeStore) {
+        vi.stubEnv('AWS_LAMBDA_MAX_CONCURRENCY', '10');
+      }
+      const store = new MetricsStore();
+
+      // Act
+      const [result1, result2] = await sequence(
+        {
+          sideEffects: [() => store.markAsFlushed()],
+          return: () => store.hasFlushedMetrics(),
+        },
+        {
+          sideEffects: [() => {}], // Wait for inv1 to flush
+          return: () => store.hasFlushedMetrics(),
+        },
+        { useInvokeStore }
+      );
+
+      // Assess
+      expect(result1).toBe(true);
+      expect(result2).toBe(expectedResult2);
+    }
+  );
+
+  it('does not carry a flush from outside an invocation into the invocations', async () => {
+    // Prepare
+    vi.stubEnv('AWS_LAMBDA_MAX_CONCURRENCY', '10');
+    const invokeStore = await InvokeStore.getInstanceAsync();
+    const store = new MetricsStore();
+    store.markAsFlushed(); // During initialization, before any invocation
+
+    // Act
+    const hasFlushedMetrics = invokeStore.run({}, () =>
+      store.hasFlushedMetrics()
+    );
+
+    // Assess
+    expect(hasFlushedMetrics).toBe(false);
+  });
+
+  it.each([
+    {
+      description: 'without InvokeStore',
+      useInvokeStore: false,
       expectedResult1: { metrics: [], timestamp: undefined },
       expectedResult2: { metrics: [], timestamp: undefined },
     },

@@ -59,7 +59,7 @@ Issue type — bug, feature, documentation, or maintenance — is tracked with [
 | `customer-reference` | Authorization to use a customer name publicly          | `support_powertools.yml` issue template |
 | `community-content`  | Community content to feature in the documentation      | `share_your_work.yml` issue template    |
 
-Area labels flag which part of the library an item belongs to: `logger`, `metrics`, `tracer`, `parameters`, `idempotency`, `batch`, `parser`, `validation`, `jmespath`, `event-handler`, `data-masking`, `kafka`, `signer`, `commons`, `layers`, and `automation` for CI/CD and workflows.
+Area labels flag which part of the library an item belongs to: `logger`, `metrics`, `tracer`, `parameters`, `idempotency`, `batch`, `parser`, `validation`, `jmespath`, `event-handler`, `data-masking`, `kafka`, `signer`, `feature-flags`, `commons`, `layers`, and `automation` for CI/CD and workflows.
 
 ### Pull requests
 

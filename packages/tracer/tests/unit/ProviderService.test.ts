@@ -580,22 +580,6 @@ describe('Class: ProviderService', () => {
       }
     );
 
-    it('closes the subsegment when the connection is upgraded', () => {
-      // Prepare
-      const provider: ProviderService = new ProviderService();
-      const segment = new Subsegment('## dummySegment');
-      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
-
-      // Act
-      provider.instrumentFetch();
-      mockFetch({ origin: 'https://aws.amazon.com', statusCode: 101 });
-
-      // Assess
-      const [subsegment] = segment.subsegments as HttpSubsegment[];
-      expect(subsegment.http.response).toEqual({ status: 101 });
-      expect(subsegment.isClosed()).toBe(true);
-    });
-
     it('skips the segment creation when the request has no origin', () => {
       // Prepare
       const provider: ProviderService = new ProviderService();

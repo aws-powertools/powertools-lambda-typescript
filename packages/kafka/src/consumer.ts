@@ -331,13 +331,11 @@ const kafkaConsumer = <K, V>(
     assertIsMSKEvent(event);
 
     const kafkaRecords = Object.values(event.records).flat();
-    // An event without records must not load a deserializer
     if (kafkaRecords.length === 0) {
       return handler({ ...event, records: [] }, context);
     }
     const deserializerKey = await getDeserializer(config?.key?.type);
     const deserializerValue = await getDeserializer(config?.value?.type);
-    // `key`, `value`, and `headers` are defined at runtime, so the inferred type lacks them
     const consumerRecords = kafkaRecords.map((record) =>
       deserializeRecord(record, deserializerKey, deserializerValue, config)
     ) as unknown as ConsumerRecord<K, V>[];

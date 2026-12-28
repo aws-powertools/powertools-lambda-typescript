@@ -736,6 +736,54 @@ describe('Class: ProviderService', () => {
       // Assess
       expect(provider.setSegment).toHaveBeenCalledTimes(0);
     });
+
+    it.each([
+      {
+        event: 'starts',
+        method: 'addNewSubsegment' as const,
+        publish: () => mockFetchRequest({ origin: 'https://aws.amazon.com' }),
+      },
+      {
+        event: 'receives the response',
+        method: 'close' as const,
+        publish: () => mockFetch({ origin: 'https://aws.amazon.com' }),
+      },
+      {
+        event: 'fails',
+        method: 'addError' as const,
+        publish: () =>
+          mockFetchError(
+            mockFetchRequest({ origin: 'https://aws.amazon.com' }),
+            new Error('Connection reset by peer')
+          ),
+      },
+    ])(
+      'logs a warning and does not throw when tracing fails as the request $event',
+      ({ method, publish }) => {
+        // Prepare
+        const provider: ProviderService = new ProviderService();
+        const segment = new Subsegment('## dummySegment');
+        const error = new Error('Tracing failed');
+        vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+        const methodSpy = vi
+          .spyOn(Subsegment.prototype, method)
+          .mockImplementation(() => {
+            throw error;
+          });
+        const logSpy = vi.spyOn(console, 'warn');
+
+        // Act
+        provider.instrumentFetch();
+        publish();
+        methodSpy.mockRestore();
+
+        // Assess
+        expect(logSpy).toHaveBeenCalledWith(
+          'Failed to trace a fetch request. We are catching the error but data might be lost.',
+          error
+        );
+      }
+    );
   });
 
   it('closes the segment and adds a fault flag when the connection fails', () => {

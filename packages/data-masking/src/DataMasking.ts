@@ -213,10 +213,14 @@ export class DataMasking {
     assertFieldsNotEmpty(options?.fields, 'decrypt');
 
     if (isString(data)) {
-      // Safe by contract: a string payload is the output of `encrypt` without `fields`.
-      return parsePlaintext(
-        await provider.decrypt(data, options?.context, options?.providerOptions)
-      ) as T;
+      const plaintext = await provider.decrypt(
+        data,
+        options?.context,
+        options?.providerOptions
+      );
+
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a string payload is the output of `encrypt` without `fields`, and the caller declares the type of the data it holds
+      return parsePlaintext(plaintext) as T;
     }
     const fields = options?.fields;
     if (!fields) throw unsupportedTypeError(data);
@@ -584,9 +588,9 @@ const closestAncestor = (
  * @param key - Own property name or array index
  */
 const propertyOf = (node: unknown, key: string): unknown =>
-  // Safe: `key` always comes from `childEntries` on this same `node`, so it is an own
-  // property — shadowing any accessor of the same name on the prototype chain — and
-  // `node` is a container the path already walked through.
+  // `key` always comes from `childEntries` on this same `node`, so it is an own property,
+  // shadowing any accessor of the same name on the prototype chain.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `node` is an object or array the path already walked through
   (node as Record<string, unknown>)[key];
 
 /**
@@ -666,11 +670,13 @@ const setAtPath = (data: unknown, path: string[], value: unknown): void => {
   for (const key of path.slice(0, -1)) {
     parent = propertyOf(parent, key);
   }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the path was resolved against the same data, so the parent is an object or array
+  const container = parent as Record<string, unknown>;
   const key = path[path.length - 1];
   if (RESERVED_KEYS.has(key)) {
     // Defines an own property, so masking a `__proto__` key carried by the data
     // replaces that key instead of reassigning the object's prototype.
-    Object.defineProperty(parent as object, key, {
+    Object.defineProperty(container, key, {
       value,
       writable: true,
       enumerable: true,
@@ -679,7 +685,7 @@ const setAtPath = (data: unknown, path: string[], value: unknown): void => {
 
     return;
   }
-  (parent as Record<string, unknown>)[key] = value;
+  container[key] = value;
 };
 
 /**

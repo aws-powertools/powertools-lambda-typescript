@@ -58,7 +58,7 @@ export const handlerContextVerification = async (
 
       return 'decrypted';
     } catch (error) {
-      return (error as Error).name;
+      return error instanceof Error ? error.name : String(error);
     }
   };
 

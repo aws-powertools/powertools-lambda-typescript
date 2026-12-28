@@ -62,6 +62,35 @@ const TimeDays = [
   'SATURDAY',
 ] as const;
 
+/** Lists Java's three-letter timezone IDs that ICU resolves but IANA doesn't define, such as BST for Asia/Dhaka. @internal */
+const IcuOnlyTimezones = [
+  'ACT',
+  'AET',
+  'AGT',
+  'ART',
+  'AST',
+  'BET',
+  'BST',
+  'CAT',
+  'CNT',
+  'CST',
+  'CTT',
+  'EAT',
+  'ECT',
+  'IET',
+  'IST',
+  'JST',
+  'MIT',
+  'NET',
+  'NST',
+  'PLT',
+  'PNT',
+  'PRT',
+  'PST',
+  'SST',
+  'VST',
+] as const;
+
 /** Lists retrieval error names that identify availability failures. @internal */
 const AvailabilityErrorNames = [
   'ThrottlingException',
@@ -85,6 +114,7 @@ export {
   AvailabilityErrorCodes,
   AvailabilityErrorNames,
   FlagDocumentFields,
+  IcuOnlyTimezones,
   RuleActions,
   StoreNames,
   TimeActionKeys,

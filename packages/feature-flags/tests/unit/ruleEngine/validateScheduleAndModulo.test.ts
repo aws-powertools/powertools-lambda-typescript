@@ -171,7 +171,6 @@ describe('Schedule and modulo validation', () => {
     '',
     '+01:00',
     '-05:00',
-    'BST',
     'cst',
     'SystemV/AST4',
     'systemv/est5edt',
@@ -203,6 +202,48 @@ describe('Schedule and modulo validation', () => {
       expect(now).not.toHaveBeenCalled();
     }
   );
+
+  it.each([
+    'ACT',
+    'AET',
+    'AGT',
+    'ART',
+    'AST',
+    'BET',
+    'BST',
+    'CAT',
+    'CNT',
+    'CST',
+    'CTT',
+    'EAT',
+    'ECT',
+    'IET',
+    'IST',
+    'JST',
+    'MIT',
+    'NET',
+    'NST',
+    'PLT',
+    'PNT',
+    'PRT',
+    'PST',
+    'SST',
+    'VST',
+  ])('rejects %s, which ICU resolves but IANA does not define', (timezone) => {
+    // Prepare
+    const document = conditionDocument([
+      {
+        action: 'SCHEDULE_BETWEEN_TIME_RANGE',
+        key: 'CURRENT_TIME',
+        value: { START: '10:11', END: '10:59', TIMEZONE: timezone },
+      },
+    ]);
+    // Act
+    const act = () => validate(document);
+    // Assess
+    expect(act).toThrow(SchemaValidationError);
+    expect(act).toThrow('TIMEZONE must be a valid IANA timezone');
+  });
 
   it.each([
     'Europe/Copenhagen',

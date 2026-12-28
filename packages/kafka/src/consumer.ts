@@ -218,10 +218,14 @@ const parseSchema = (value: unknown, schema: StandardSchemaV1) => {
  * Deserialize a single record from an MSK event.
  *
  * @param record - A single record from the MSK event.
+ * @param deserializerKey - The deserializer for the record's key.
+ * @param deserializerValue - The deserializer for the record's value.
  * @param config - The schema configuration for deserializing the record's key and value.
  */
-const deserializeRecord = async (
+const deserializeRecord = (
   record: KafkaRecord,
+  deserializerKey: Deserializer,
+  deserializerValue: Deserializer,
   config?: SchemaConfig
 ) => {
   const {
@@ -233,9 +237,6 @@ const deserializeRecord = async (
     ...rest
   } = record;
   const { key: keyConfig, value: valueConfig } = config || {};
-
-  const deserializerKey = await getDeserializer(keyConfig?.type);
-  const deserializerValue = await getDeserializer(valueConfig?.type);
 
   const deserializedRecord = {
     ...rest,
@@ -329,17 +330,15 @@ const kafkaConsumer = <K, V>(
   return async (event: MSKEvent, context: Context): Promise<unknown> => {
     assertIsMSKEvent(event);
 
-    const consumerRecords: ConsumerRecord<K, V>[] = [];
-    for (const recordsArray of Object.values(event.records)) {
-      for (const record of recordsArray) {
-        consumerRecords.push(
-          (await deserializeRecord(
-            record,
-            config
-          )) as unknown as ConsumerRecord<K, V>
-        );
-      }
+    const kafkaRecords = Object.values(event.records).flat();
+    if (kafkaRecords.length === 0) {
+      return handler({ ...event, records: [] }, context);
     }
+    const deserializerKey = await getDeserializer(config?.key?.type);
+    const deserializerValue = await getDeserializer(config?.value?.type);
+    const consumerRecords = kafkaRecords.map((record) =>
+      deserializeRecord(record, deserializerKey, deserializerValue, config)
+    ) as unknown as ConsumerRecord<K, V>[];
 
     return handler(
       {

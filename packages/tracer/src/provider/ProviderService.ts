@@ -300,16 +300,42 @@ class ProviderService implements ProviderServiceInterface {
       }
     };
 
+    /**
+     * Log a warning when a handler throws.
+     *
+     * An error thrown in a diagnostics channel subscriber is an uncaught exception, which ends the invocation.
+     *
+     * @param handler The handler to wrap
+     */
+    const catchErrors =
+      (handler: (message: unknown) => void) =>
+      (message: unknown): void => {
+        try {
+          handler(message);
+        } catch (error) {
+          console.warn(
+            'Failed to trace a fetch request. We are catching the error but data might be lost.',
+            error
+          );
+        }
+      };
+
+    const subscriptions = [
+      ['undici:request:create', catchErrors(onRequestStart)],
+      ['undici:request:headers', catchErrors(onResponse)],
+      ['undici:request:error', catchErrors(onError)],
+    ] as const;
+
     ProviderService.#removeFetchInstrumentation?.();
 
-    subscribe('undici:request:create', onRequestStart);
-    subscribe('undici:request:headers', onResponse);
-    subscribe('undici:request:error', onError);
+    for (const [name, handler] of subscriptions) {
+      subscribe(name, handler);
+    }
 
     ProviderService.#removeFetchInstrumentation = () => {
-      unsubscribe('undici:request:create', onRequestStart);
-      unsubscribe('undici:request:headers', onResponse);
-      unsubscribe('undici:request:error', onError);
+      for (const [name, handler] of subscriptions) {
+        unsubscribe(name, handler);
+      }
     };
   }
 

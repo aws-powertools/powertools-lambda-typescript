@@ -755,4 +755,23 @@ describe('Class: ProviderService', () => {
     // Assess
     expect(segment.addNewSubsegment).toHaveBeenCalledTimes(0);
   });
+
+  it('skips requests that upgrade to a WebSocket', () => {
+    // Prepare
+    const provider: ProviderService = new ProviderService();
+    const segment = new Subsegment('## dummySegment');
+    vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+    vi.spyOn(segment, 'addNewSubsegment');
+
+    // Act
+    provider.instrumentFetch();
+    mockFetch({
+      origin: 'https://aws.amazon.com',
+      path: '/chat',
+      upgrade: 'websocket',
+    });
+
+    // Assess
+    expect(segment.addNewSubsegment).toHaveBeenCalledTimes(0);
+  });
 });

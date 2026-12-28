@@ -193,7 +193,13 @@ class ProviderService implements ProviderServiceInterface {
     const onRequestStart = (message: unknown): void => {
       const { request } = message as DiagnosticsChannel.RequestCreateMessage;
       const method = request.method;
-      if (method === 'CONNECT') return;
+      // Requests that upgrade the connection, e.g. to a WebSocket, never
+      // publish the headers or error messages that close the subsegment,
+      // so don't create one for them.
+      const { upgrade } = request as DiagnosticsChannel.Request & {
+        upgrade?: string;
+      };
+      if (method === 'CONNECT' || upgrade === 'websocket') return;
 
       const parentSubsegment = this.getSegment();
       const requestURL = getRequestURL(request);

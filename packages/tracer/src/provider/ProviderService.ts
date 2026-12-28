@@ -224,6 +224,8 @@ class ProviderService implements ProviderServiceInterface {
     /**
      * Enrich the subsegment with the response details, and close it.
      *
+     * Informational responses, like 103 Early Hints, are skipped, since the final response follows them.
+     *
      * `message` must be `unknown` because that's the type expected by `subscribe`
      *
      * @param message The message received from the `undici` channel
@@ -231,6 +233,8 @@ class ProviderService implements ProviderServiceInterface {
     const onResponse = (message: unknown): void => {
       const { request, response } =
         message as DiagnosticsChannel.RequestHeadersMessage;
+
+      if (response.statusCode < 200) return;
 
       const subsegment = this.#takeFetchSubsegment(request);
       if (isHttpSubsegment(subsegment)) {

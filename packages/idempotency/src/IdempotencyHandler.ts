@@ -452,7 +452,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         { identity: this.#recordIdentity, owner: this.#durableExecutionArn }
       );
     } catch (error) {
-      if (this.#isOwnedByAnotherExecution(error)) return;
+      if (this.#leaveRecordOfAnotherExecution(error)) return;
       throw new IdempotencyPersistenceLayerError(
         'Failed to delete record from idempotency store',
         { cause: error }
@@ -598,15 +598,15 @@ export class IdempotencyHandler<Func extends AnyFunction> {
   };
 
   /**
-   * Whether a write made after the function ended was refused because the record now
-   * belongs to another durable execution, which took it over after it expired.
+   * Leave the record alone when a write made after the function ended was refused because
+   * another durable execution took the record over after it expired.
    *
-   * The work of this execution is already done, so the record is left to its new owner
-   * with a warning and the execution keeps its own result or error.
+   * The work of this execution is already done, so it logs a warning and keeps its own
+   * result or error. For any other error it returns `false`, and the caller handles it.
    *
    * @param error The error thrown by the persistence layer
    */
-  readonly #isOwnedByAnotherExecution = (error: unknown): boolean => {
+  readonly #leaveRecordOfAnotherExecution = (error: unknown): boolean => {
     if (
       this.#durableExecutionArn === undefined ||
       !(error instanceof Error) ||
@@ -638,7 +638,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         { identity: this.#recordIdentity, owner: this.#durableExecutionArn }
       );
     } catch (error) {
-      if (this.#isOwnedByAnotherExecution(error)) return;
+      if (this.#leaveRecordOfAnotherExecution(error)) return;
       throw new IdempotencyPersistenceLayerError(
         'Failed to update success record to idempotency store',
         { cause: error }

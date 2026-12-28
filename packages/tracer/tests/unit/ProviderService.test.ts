@@ -1,4 +1,4 @@
-import { channel } from 'node:diagnostics_channel';
+import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel';
 import http from 'node:http';
 import https from 'node:https';
 import { URL } from 'node:url';
@@ -41,6 +41,17 @@ vi.mock('aws-xray-sdk-core', async (importOriginal) => ({
     ...mocks,
   },
 }));
+
+vi.mock('node:diagnostics_channel', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('node:diagnostics_channel')>();
+
+  return {
+    ...original,
+    subscribe: vi.fn(original.subscribe),
+    unsubscribe: vi.fn(original.unsubscribe),
+  };
+});
 
 vi.mock('@aws-lambda-powertools/commons', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@aws-lambda-powertools/commons')>()),
@@ -703,6 +714,28 @@ describe('Class: ProviderService', () => {
       const [subsegment] = segment.subsegments as HttpSubsegment[];
       expect(subsegment.http.response).toEqual({ status: 200 });
       expect(subsegment.isClosed()).toBe(true);
+    });
+
+    it('unsubscribes all the handlers of the previous instance when another one is instrumented', () => {
+      // Prepare
+      new ProviderService().instrumentFetch();
+      const previousSubscriptions = [...vi.mocked(subscribe).mock.calls];
+      vi.mocked(unsubscribe).mockClear();
+
+      // Act
+      new ProviderService().instrumentFetch();
+
+      // Assess
+      expect(previousSubscriptions.map(([name]) => name)).toEqual([
+        'undici:request:create',
+        'undici:request:headers',
+        'undici:request:error',
+      ]);
+      expect(unsubscribe).toHaveBeenCalledTimes(3);
+      for (const [index, subscription] of previousSubscriptions.entries()) {
+        expect(unsubscribe).toHaveBeenCalledWith(...subscription);
+        expect(unsubscribe).toHaveNthReturnedWith(index + 1, true);
+      }
     });
 
     it('leaves the active segment unchanged for the duration of the request', () => {

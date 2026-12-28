@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { join } from 'node:path';
 import { TestStack } from '@aws-lambda-powertools/testing-utils';
 import { TestNodejsFunction } from '@aws-lambda-powertools/testing-utils/resources/lambda';
@@ -238,9 +239,12 @@ describe('Feature Flags E2E tests, AppConfig Stores', () => {
 
     // Test 9 - list the enabled flags through the Variant store with getEnabledFeatures
     it('lists the enabled flags with getEnabledFeatures', () => {
-      expect(
-        [...(functionResult.variantEnabledFeatures as string[])].sort()
-      ).toStrictEqual(['basic_flag', 'ui_refresh']);
+      const { variantEnabledFeatures } = functionResult;
+      assert(Array.isArray(variantEnabledFeatures));
+      expect([...variantEnabledFeatures].sort()).toStrictEqual([
+        'basic_flag',
+        'ui_refresh',
+      ]);
     });
 
     it('records the AppConfig Agent version', async ({ annotate }) => {

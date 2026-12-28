@@ -85,10 +85,9 @@ const compareTimeRange = (value: TimeRange, now: Date): boolean => {
 const compareDatetimeRange = (value: DatetimeRange, now: Date): boolean => {
   const fields = wallClock(now, value.TIMEZONE);
   const current = `${fields.year.padStart(4, '0')}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}:${fields.second}.${fields.fractionalSecond.padEnd(6, '0')}`;
-  // Validation guarantees both bounds parse to canonical wall-clock strings.
-  const start = parseNaiveDatetime(value.START) as string;
-  const end = parseNaiveDatetime(value.END) as string;
-  return start <= current && current <= end;
+  const start = parseNaiveDatetime(value.START);
+  const end = parseNaiveDatetime(value.END);
+  return start !== null && end !== null && start <= current && current <= end;
 };
 
 /** Dispatches schedule Actions after validation, without using context values. @internal */

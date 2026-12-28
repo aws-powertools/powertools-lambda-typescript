@@ -138,6 +138,7 @@ class TestNodejsFunction extends NodejsFunction {
       minExecutionEnvironments,
       maxExecutionEnvironments,
     } = scaling;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the default child of a NodejsFunction is always a CfnFunction
     const cfnFunction = this.node.defaultChild as CfnFunction;
     cfnFunction.publishToLatestPublished = true;
     cfnFunction.capacityProviderConfig = {

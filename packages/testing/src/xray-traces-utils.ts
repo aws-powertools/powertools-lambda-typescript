@@ -158,7 +158,7 @@ const parseAndSortTrace = (
       );
     }
 
-    const parsedDocument = JSON.parse(Document) as XRayTraceDocumentParsed;
+    const parsedDocument: XRayTraceDocumentParsed = JSON.parse(Document);
     if (parsedDocument.origin === 'AWS::Lambda::Function') {
       findMainPowertoolsSubsegment(parsedDocument, functionName);
     }
@@ -170,6 +170,7 @@ const parseAndSortTrace = (
   }
 
   return {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: traces are requested by id, so X-Ray always returns it
     Id: id as string,
     Segments: [...parsedSegments].sort(
       (a, b) => a.Document.start_time - b.Document.start_time

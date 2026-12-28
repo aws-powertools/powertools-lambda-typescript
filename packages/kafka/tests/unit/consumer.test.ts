@@ -18,7 +18,7 @@ describe('Kafka consumer', () => {
   const protobufTestEvent = loadEvent('protobuf.json');
   const protobufComplexConfluent = loadEvent('protobuf-complex.confluent.json');
   const protobufComplexGlue = loadEvent('protobuf-complex.glue.json');
-  const context = {} as Context;
+  const context = { awsRequestId: 'test-request-id' } as Context;
   const productSchema = `{
     "type": "record",
     "name": "Product",
@@ -949,5 +949,80 @@ describe('Kafka consumer', () => {
 
     // Assess
     expect(result).toEqual([]);
+  });
+
+  it('passes the records of every topic and partition to the handler in order', async () => {
+    // Prepare
+    const [record] = jsonTestEvent.records['mytopic-0'];
+    const event = {
+      ...jsonTestEvent,
+      records: {
+        'orders-0': [
+          { ...record, topic: 'orders', partition: 0, offset: 1 },
+          { ...record, topic: 'orders', partition: 0, offset: 2 },
+        ],
+        'orders-1': [{ ...record, topic: 'orders', partition: 1, offset: 1 }],
+        'payments-0': [
+          { ...record, topic: 'payments', partition: 0, offset: 1 },
+        ],
+      },
+    } as MSKEvent;
+    const handler = kafkaConsumer(async (event) =>
+      event.records.map(({ topic, partition, offset }) => ({
+        topic,
+        partition,
+        offset,
+      }))
+    );
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toEqual([
+      { topic: 'orders', partition: 0, offset: 1 },
+      { topic: 'orders', partition: 0, offset: 2 },
+      { topic: 'orders', partition: 1, offset: 1 },
+      { topic: 'payments', partition: 0, offset: 1 },
+    ]);
+  });
+
+  it('calls the handler without loading a deserializer when the event has no records', async () => {
+    // Prepare
+    const event = {
+      ...jsonTestEvent,
+      records: { 'mytopic-0': [] },
+    } as MSKEvent;
+    const handler = kafkaConsumer(
+      async (event, context) => ({ event, context }),
+      {
+        // @ts-expect-error - an unsupported type throws if a deserializer is requested
+        value: { type: 'xml' },
+      }
+    );
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toEqual({ event: { ...event, records: [] }, context });
+  });
+
+  it('passes the other event fields and the context to the handler', async () => {
+    // Prepare
+    const event = structuredClone(jsonTestEvent);
+    const handler = kafkaConsumer(async (event, context) => ({
+      event,
+      context,
+    }));
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assess
+    expect(result).toEqual({
+      event: { ...event, records: expect.any(Array) },
+      context,
+    });
   });
 });

@@ -7,7 +7,7 @@ import {
   DataMaskingUnsupportedTypeError,
 } from '../../src/errors.js';
 import { DataMasking } from '../../src/index.js';
-import type { EraseOptions } from '../../src/types.js';
+import type { EraseOptions, MaskingRule } from '../../src/types.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -1294,6 +1294,50 @@ describe('DataMasking.erase() - top-level masking rule', () => {
     // Assess
     expect(result).toEqual({ user: '*****' });
   });
+
+  it.each([
+    {
+      case: 'fields',
+      options: {
+        dynamicMask: true as const,
+        fields: ['items[*].ssn', 'items[*].card'],
+      },
+    },
+    {
+      case: 'masking rules',
+      options: {
+        dynamicMask: true as const,
+        maskingRules: {
+          'items[*].ssn': { customMask: '***' },
+          'items[*].card': { customMask: '****' },
+        },
+      },
+    },
+  ])(
+    'masks a long list with a rule and $case about as fast as without a rule',
+    ({ options }) => {
+      // Prepare
+      const data = {
+        items: Array.from({ length: 10_000 }, () => ({
+          ssn: '123',
+          card: '4111',
+        })),
+      };
+      const start = performance.now();
+      masker.erase(data, { fields: ['items[*].ssn', 'items[*].card'] });
+      const timeWithoutRule = performance.now() - start;
+
+      // Act
+      const startWithRule = performance.now();
+      const result = masker.erase(data, options);
+      const timeWithRule = performance.now() - startWithRule;
+
+      // Assess
+      expect(timeWithRule).toBeLessThan(timeWithoutRule * 10);
+      expect(result.items).toHaveLength(10_000);
+      expect(result.items.at(-1)).toEqual({ ssn: '***', card: '****' });
+    }
+  );
 });
 
 const pathKey = fc.stringMatching(/^[a-z][a-z0-9_]{0,10}$/);
@@ -1456,6 +1500,111 @@ describe('DataMasking.erase() - property tests', () => {
           }
         }
       )
+    );
+  });
+
+  it('masks every value with the rule of the closest matching path', async () => {
+    // Prepare
+    const lenientMasker = new DataMasking({ throwOnMissingField: false });
+    const matches = (expression: string, path: string[]) => {
+      const segments = expression.split('.');
+
+      return (
+        segments.length === path.length &&
+        segments.every((segment, i) => segment === '*' || segment === path[i])
+      );
+    };
+    // Compares every value with every expression, which is slow but simple
+    const referenceErase = (data: unknown, options: EraseOptions) => {
+      const { fields, maskingRules = {}, ...topLevelRule } = options;
+      const hasTopLevelRule = Object.keys(topLevelRule).length > 0;
+
+      const mask = (
+        value: unknown,
+        path: string[],
+        inheritedRule?: MaskingRule
+      ): unknown => {
+        let rule =
+          Object.entries(maskingRules).find(([expression]) =>
+            matches(expression, path)
+          )?.[1] ?? inheritedRule;
+        if (!rule && fields?.some((field) => matches(field, path))) {
+          if (!hasTopLevelRule) return '*****';
+          rule = topLevelRule;
+        }
+        if (Array.isArray(value)) {
+          return value.map((item, i) => mask(item, [...path, `${i}`], rule));
+        }
+        if (value !== null && typeof value === 'object') {
+          return Object.fromEntries(
+            Object.entries(value).map(([key, child]) => [
+              key,
+              mask(child, [...path, key], rule),
+            ])
+          );
+        }
+
+        return rule ? masker.erase(value, rule) : value;
+      };
+
+      return mask(
+        data,
+        [],
+        !fields && hasTopLevelRule ? topLevelRule : undefined
+      );
+    };
+
+    const key = fc.constantFrom('a', 'b', 'c');
+    const { container } = fc.letrec((tie) => ({
+      container: fc.oneof(
+        fc.array(tie('value'), { maxLength: 3 }),
+        fc.dictionary(key, tie('value'))
+      ),
+      value: fc.oneof(
+        { maxDepth: 4 },
+        fc.constantFrom('text', 'a1b2', 42, true, null),
+        tie('container')
+      ),
+    }));
+    const expression = fc
+      .array(fc.oneof(key, fc.constantFrom('*', '0', '1')), {
+        minLength: 1,
+        maxLength: 4,
+      })
+      .map((segments) => segments.join('.'));
+    const rule = fc.constantFrom<MaskingRule>(
+      { customMask: 'custom' },
+      { dynamicMask: true },
+      { regexPattern: /[a-z]/, maskFormat: '#' }
+    );
+    const options = fc
+      .record({
+        topLevelRule: fc.option(rule, { nil: {} }),
+        fields: fc.option(
+          fc.array(expression, { minLength: 1, maxLength: 3 }),
+          {
+            nil: undefined,
+          }
+        ),
+        maskingRules: fc.option(
+          fc.dictionary(expression, rule, { minKeys: 1, maxKeys: 4 }),
+          { nil: undefined }
+        ),
+      })
+      .filter(({ fields, maskingRules }) => !!(fields || maskingRules))
+      .map(
+        ({ topLevelRule, ...paths }) =>
+          ({ ...topLevelRule, ...paths }) as EraseOptions
+      );
+
+    // Act & Assess
+    await fc.assert(
+      fc.property(container, options, (data, options) => {
+        expect(lenientMasker.erase(data, options)).toEqual(
+          referenceErase(data, options)
+        );
+      }),
+      { numRuns: 1000 }
     );
   });
 });

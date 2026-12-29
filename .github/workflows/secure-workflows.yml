@@ -10,7 +10,6 @@ name: Lockdown untrusted workflows
 #
 # Always triggered on new PR, PR changes and PR merge.
 
-
 on:
   push:
     paths:
@@ -27,10 +26,10 @@ jobs:
     name: Harden Security
     runs-on: ubuntu-latest
     permissions:
-      contents: read  # checkout code and subsequently GitHub action workflows
+      contents: read # checkout code and subsequently GitHub action workflows
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Ensure 3rd party workflows have SHA pinned
         uses: zgosalvez/github-actions-ensure-sha-pinned-actions@b1c29001515a670b71d489c8165e7ce1c27fd27a # v5.0.12
         with:

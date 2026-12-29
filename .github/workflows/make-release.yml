@@ -26,7 +26,6 @@ permissions:
 concurrency:
   group: on-release-publish
 
-
 jobs:
   run-unit-tests:
     uses: ./.github/workflows/reusable-run-linting-check-and-unit-tests.yml
@@ -45,7 +44,7 @@ jobs:
       RELEASE_VERSION: ${{ steps.set-release-version.outputs.RELEASE_VERSION }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - name: Setup Node.js
@@ -53,7 +52,7 @@ jobs:
         with:
           node-version: 26
           cache: "npm"
-          registry-url: 'https://registry.npmjs.org'
+          registry-url: "https://registry.npmjs.org"
       - name: Setup dependencies
         uses: aws-powertools/actions/.github/actions/cached-node-modules@7898dbd71be8083748aa52f07ce5201bb36078ac # v1.6.0
       - name: Publish to npm
@@ -79,30 +78,30 @@ jobs:
           node-version: 26
       - name: Verify npm registry propagation
         run: bash .github/scripts/verify_npm_publish.sh
-  
+
   # This job creates a new git tag using the released version (v1.18.1)
-  create_tag: 
+  create_tag:
     needs: [publish-npm, verify-npm-propagation]
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - name: Git client setup
-        run: | 
+        run: |
           git config --global user.name 'aws-powertools-bot'
           git config --global user.email '151832416+aws-powertools-bot@users.noreply.github.com'
           git config remote.origin.url >&-
       - name: Create git tag
         env:
           RELEASE_VERSION: ${{ needs.publish-npm.outputs.RELEASE_VERSION }}
-        run : |
+        run: |
           git tag -a "v$RELEASE_VERSION" -m "Release v$RELEASE_VERSION"
           git push origin "v$RELEASE_VERSION"
-   
+
   # NOTE: GitHub Actions has a depth limit of 4 nested workflow_calls. We're at 2 today:
   # make-release -> publish_layer -> reusable_deploy_layer_stack / layers_partitions_deploy
   publish_layer:

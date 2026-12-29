@@ -22,7 +22,7 @@ on:
       - labeled
       - unlabeled
 
-permissions: {}  # no permission required
+permissions: {} # no permission required
 
 jobs:
   check-requirements:

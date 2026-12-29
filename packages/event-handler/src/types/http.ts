@@ -143,7 +143,12 @@ type ResponseTypeMap = {
   ALB: ALBResult;
 };
 
-type Headers = Record<string, string | number | boolean>;
+/**
+ * Validated headers, by name.
+ *
+ * Headers arrive as strings, but a schema can convert them to values of any type.
+ */
+type Headers = Record<string, unknown>;
 
 /**
  * Options for how the Lambda Web Function server shuts down on `SIGTERM`.
@@ -188,11 +193,14 @@ type WebFunctionServeOptions = {
 
 /**
  * Request validation type parameters
+ *
+ * These are the outputs of the schemas, so `path`, `query`, and `headers` can hold values of any type, for example
+ * a number converted with `z.coerce.number()`.
  */
 type ReqSchema = {
   body?: unknown;
   headers?: Headers;
-  path?: Record<string, string>;
+  path?: Record<string, unknown>;
   query?: Record<string, unknown>;
 };
 

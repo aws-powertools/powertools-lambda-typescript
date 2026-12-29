@@ -435,6 +435,77 @@ describe('Response validation typing', () => {
   });
 });
 
+describe('converted request and response parts', () => {
+  it('infers path parameters converted by the schema', () => {
+    const app = new Router();
+
+    app.get(
+      '/orders/:id/:day',
+      (reqCtx) => {
+        expectTypeOf(reqCtx.valid.req.path).toEqualTypeOf<{
+          id: number;
+          day: Date;
+        }>();
+        return {};
+      },
+      {
+        validation: {
+          req: {
+            path: z.object({ id: z.coerce.number(), day: z.coerce.date() }),
+          },
+        },
+      }
+    );
+  });
+
+  it('infers request headers converted by the schema', () => {
+    const app = new Router();
+
+    app.get(
+      '/orders',
+      (reqCtx) => {
+        expectTypeOf(reqCtx.valid.req.headers).toEqualTypeOf<{
+          'if-modified-since': Date;
+          'x-tags': string[];
+        }>();
+        return {};
+      },
+      {
+        validation: {
+          req: {
+            headers: z.object({
+              'if-modified-since': z.coerce.date(),
+              'x-tags': z.string().transform((tags) => tags.split(',')),
+            }),
+          },
+        },
+      }
+    );
+  });
+
+  it('accepts request and response header schemas that keep other headers', () => {
+    const app = new Router();
+    const headers = z.looseObject({ 'x-api-key': z.string() });
+
+    app.get('/orders', () => ({}), {
+      validation: { req: { headers }, res: { headers } },
+    });
+  });
+
+  it('rejects path and header schemas that are not objects', () => {
+    const app = new Router();
+
+    app.get('/a/:id', () => ({}), {
+      // @ts-expect-error - path parameters are an object
+      validation: { req: { path: z.string() } },
+    });
+    app.get('/b', () => ({}), {
+      // @ts-expect-error - headers are an object
+      validation: { req: { headers: z.string() } },
+    });
+  });
+});
+
 describe('OpenAPI route option types', () => {
   it('accepts OpenAPI metadata without validation', () => {
     const app = new Router();

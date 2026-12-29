@@ -19,7 +19,7 @@ import type {
  * import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
  *
  * class MyLambdaFunction implements LambdaInterface {
- *   ⁣@idempotent({ persistenceStore: new DynamoDBPersistenceLayer() })
+ *   @idempotent({ persistenceStore: new DynamoDBPersistenceLayer() })
  *   async handler(event: unknown, _context: unknown) {
  *     return "Hello World";
  *   }
@@ -44,7 +44,7 @@ import type {
  *     }
  *   }
  *
- *   ⁣@idempotent({ persistenceStore: new DynamoDBPersistenceLayer() })
+ *   @idempotent({ persistenceStore: new DynamoDBPersistenceLayer() })
  *   public async process(record: Record<string, unknown>) {
  *     // do some processing
  *   }

@@ -103,7 +103,7 @@ import type {
  * });
  *
  * class Lambda implements LambdaInterface {
- *   ⁣@metrics.logMetrics({ captureColdStartMetric: true, throwOnEmptyMetrics: true })
+ *   @metrics.logMetrics({ captureColdStartMetric: true, throwOnEmptyMetrics: true })
  *   public async handler(_event: { requestId: string }, _: Context) {
  *     metrics.addMetadata('request_id', event.requestId);
  *     metrics.addMetric('successfulBooking', MetricUnit.Count, 1);
@@ -555,7 +555,7 @@ class Metrics extends Utility implements MetricsInterface {
    * });
    *
    * class Lambda implements LambdaInterface {
-   *   ⁣@metrics.logMetrics({ captureColdStartMetric: true })
+   *   @metrics.logMetrics({ captureColdStartMetric: true })
    *   public async handler(_event: { requestId: string }, _: Context) {
    *     metrics.addMetadata('request_id', event.requestId);
    *     metrics.addMetric('successfulBooking', MetricUnit.Count, 1);

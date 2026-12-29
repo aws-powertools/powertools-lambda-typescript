@@ -72,7 +72,7 @@ type FunctionSignatureDecorator = (
  * import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
  *
  * class MyFunctions extends Functions {
- *   ⁣@Functions.signature({
+ *   @Functions.signature({
  *     argumentsSpecs: [['number'], ['number']],
  *     variadic: true,
  *   })

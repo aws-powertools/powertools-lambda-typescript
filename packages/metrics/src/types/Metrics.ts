@@ -401,7 +401,7 @@ interface MetricsInterface {
    * });
    *
    * class Lambda implements LambdaInterface {
-   *   ⁣@metrics.logMetrics({ captureColdStartMetric: true })
+   *   @metrics.logMetrics({ captureColdStartMetric: true })
    *   public handler(_event: unknown, _context: unknown) {
    *     // ...
    *   }

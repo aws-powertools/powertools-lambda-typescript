@@ -79,12 +79,12 @@ type CaptureLambdaHandlerOptions = {
  * const tracer = new Tracer();
  *
  * class Lambda implements LambdaInterface {
- *   ⁣@tracer.captureMethod({ subSegmentName: 'gettingChargeId', captureResponse: false })
+ *   @tracer.captureMethod({ subSegmentName: 'gettingChargeId', captureResponse: false })
  *   private getChargeId(): string {
  *     return 'foo bar';
  *   }
  *
- *   ⁣@tracer.captureLambdaHandler({ captureResponse: false })
+ *   @tracer.captureLambdaHandler({ captureResponse: false })
  *   public async handler(_event: any, _context: any): Promise<void> {
  *     this.getChargeId();
  *   }

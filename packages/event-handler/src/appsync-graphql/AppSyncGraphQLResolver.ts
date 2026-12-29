@@ -98,7 +98,7 @@ class AppSyncGraphQLResolver extends Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.resolver({ fieldName: 'getPost', typeName: 'Query' })
+   *   @app.resolver({ fieldName: 'getPost', typeName: 'Query' })
    *   async handleGetPost({ id }) {
    *     // your business logic here
    *     return {
@@ -127,7 +127,7 @@ class AppSyncGraphQLResolver extends Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.batchResolver({ fieldName: 'getPosts', typeName: 'Query' })
+   *   @app.batchResolver({ fieldName: 'getPosts', typeName: 'Query' })
    *   async getPosts(events: AppSyncResolverEvent<{ id: number }>[]) {
    *     // your business logic here
    *     const ids = events.map((event) => event.arguments.id);

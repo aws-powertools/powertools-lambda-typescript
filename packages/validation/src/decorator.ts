@@ -33,7 +33,7 @@ import { validate } from './validate.js';
  * };
  *
  * class Lambda {
- *   ⁣@validator({
+ *   @validator({
  *     inboundSchema,
  *     outboundSchema,
  *   })
@@ -55,7 +55,7 @@ import { validate } from './validate.js';
  * import { validator } from '@aws-lambda-powertools/validation/decorator';
  *
  * class Lambda {
- *   ⁣@validator({
+ *   @validator({
  *     inboundSchema: {
  *       type: 'number',
  *     },
@@ -114,7 +114,7 @@ import { validate } from './validate.js';
  * };
  *
  * class Lambda {
- *   ⁣@validator({
+ *   @validator({
  *     inboundSchema: schema,
  *     externalRefs: [definitionSchema],
  *     formats,

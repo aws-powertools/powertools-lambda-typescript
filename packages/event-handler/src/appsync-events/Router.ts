@@ -164,7 +164,7 @@ class Router {
    * const app = new AppSyncEventsResolver();
    *
    * class Lambda {
-   *   ⁣@app.onPublish('/foo')
+   *   @app.onPublish('/foo')
    *   async handleFoo(payload) {
    *     // your business logic here
    *     return payload;
@@ -255,7 +255,7 @@ class Router {
    * const app = new AppSyncEventsResolver();
    *
    * class Lambda {
-   *   ⁣@app.onSubscribe('/foo')
+   *   @app.onSubscribe('/foo')
    *   async handleFoo(event) {
    *     // your business logic here
    *   }

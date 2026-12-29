@@ -23,7 +23,7 @@ type ResolveOptions = {
    * class Lambda {
    *   public scope = 'scoped';
    *
-   *   ⁣@app.onPublish('/foo')
+   *   @app.onPublish('/foo')
    *   public async handleFoo(payload: string) {
    *     return `${this.scope} ${payload}`;
    *   }

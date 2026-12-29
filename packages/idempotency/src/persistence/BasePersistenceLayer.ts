@@ -426,13 +426,11 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
    * @param data the data payload that will be hashed to create the hash portion of the idempotency key
    */
   protected getHashedIdempotencyKey(data: JSONValue): string | undefined {
-    const payload = this.eventKeyJmesPath
-      ? (search(
-          this.eventKeyJmesPath,
-          data,
-          this.#jmesPathOptions
-        ) as JSONValue)
+    const selection = this.eventKeyJmesPath
+      ? search(this.eventKeyJmesPath, data, this.#jmesPathOptions)
       : data;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a JMESPath expression evaluated on JSON data selects JSON data
+    const payload = selection as JSONValue;
 
     if (isMissingIdempotencyKey(payload)) {
       if (this.throwOnNoIdempotencyKey) {
@@ -458,17 +456,15 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
    */
   private getHashedPayload(data: JSONValue): string {
     if (this.isPayloadValidationEnabled() && this.validationKeyJmesPath) {
-      return this.generateHash(
-        JSON.stringify(
-          deepSort(
-            search(
-              this.validationKeyJmesPath,
-              data,
-              this.#jmesPathOptions
-            ) as JSONValue
-          )
-        )
+      const selection = search(
+        this.validationKeyJmesPath,
+        data,
+        this.#jmesPathOptions
       );
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a JMESPath expression evaluated on JSON data selects JSON data
+      const payload = selection as JSONValue;
+
+      return this.generateHash(JSON.stringify(deepSort(payload)));
     }
 
     return '';

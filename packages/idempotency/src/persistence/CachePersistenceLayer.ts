@@ -13,7 +13,6 @@ import type {
   CacheClientSetOptions,
   CachePersistenceOptions,
 } from '../types/CachePersistence.js';
-import type { IdempotencyRecordStatusValue } from '../types/IdempotencyRecord.js';
 import { BasePersistenceLayer } from './BasePersistenceLayer.js';
 import { IdempotencyRecord } from './IdempotencyRecord.js';
 
@@ -148,18 +147,17 @@ class CachePersistenceLayer extends BasePersistenceLayer {
       );
       return new IdempotencyRecord({
         idempotencyKey: idempotencyKey,
-        status: item[this.#statusAttr] as IdempotencyRecordStatusValue,
-        expiryTimestamp: item[this.#expiryAttr] as number | undefined,
-        inProgressExpiryTimestamp: item[this.#inProgressExpiryAttr] as
-          | number
-          | undefined,
+        status: item[this.#statusAttr],
+        expiryTimestamp: item[this.#expiryAttr],
+        inProgressExpiryTimestamp: item[this.#inProgressExpiryAttr],
         responseData: item[this.#dataAttr],
-        payloadHash: item[this.#validationKeyAttr] as string | undefined,
-        owner: item[this.#ownerAttr] as string | undefined,
+        payloadHash: item[this.#validationKeyAttr],
+        owner: item[this.#ownerAttr],
       });
     } catch (error) {
       throw new IdempotencyPersistenceConsistencyError(
         'Idempotency persistency consistency error, needs to be removed',
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: passing the error as options drops it as the cause, fixing it would change the runtime behavior
         error as Error
       );
     }

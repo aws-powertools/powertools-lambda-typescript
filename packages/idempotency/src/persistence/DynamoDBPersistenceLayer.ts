@@ -244,6 +244,7 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
         error instanceof Error &&
         error.name === 'ConditionalCheckFailedException'
       ) {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: matched by name, as instanceof would miss errors from another copy of the AWS SDK
         const { Item } = error as ConditionalCheckFailedException;
         const item = Item && unmarshall(Item);
         const idempotencyRecord =

@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import {
@@ -643,9 +642,7 @@ describe('Class: BasePersistenceLayer', () => {
         const getRecordSpy = vi.spyOn(persistenceLayer, '_getRecord');
 
         // Act
-        const record = await persistenceLayer.getRecord(
-          data as unknown as JSONValue
-        );
+        const record = await persistenceLayer.getRecord(data);
 
         // Assess
         expect(record).toBeUndefined();

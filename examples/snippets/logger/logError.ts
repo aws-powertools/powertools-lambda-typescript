@@ -10,7 +10,9 @@ export const handler = async (
     throw new Error('Unexpected error #1');
   } catch (error) {
     // Log information about the error using the default "error" key
-    logger.error('This is the first error', error as Error);
+    if (error instanceof Error) {
+      logger.error('This is the first error', error);
+    }
   }
 
   try {
@@ -18,7 +20,7 @@ export const handler = async (
   } catch (error) {
     // Log information about the error using a custom "myCustomErrorKey" key
     logger.error('This is the second error', {
-      myCustomErrorKey: error as Error,
+      myCustomErrorKey: error,
     });
   }
 };

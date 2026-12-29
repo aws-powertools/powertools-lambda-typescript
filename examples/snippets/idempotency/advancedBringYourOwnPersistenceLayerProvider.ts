@@ -18,7 +18,7 @@ class ProviderClient {
     _key: string
   ): Promise<ProviderItem> {
     // ...
-    return {} as ProviderItem;
+    return { status: 'COMPLETED', data: '{}' };
   }
 
   public async put(
@@ -28,7 +28,7 @@ class ProviderClient {
     _options: { ttl: number }
   ): Promise<ProviderItem> {
     // ...
-    return {} as ProviderItem;
+    return { status: 'COMPLETED', data: '{}' };
   }
 
   public async update(

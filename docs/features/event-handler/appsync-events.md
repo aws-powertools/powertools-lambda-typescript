@@ -401,11 +401,11 @@ sequenceDiagram
 
 You can test your event handlers by passing a mock payload with the expected structure.
 
-For example, when working with `PUBLISH` events, you can use the `OnPublishOutput` to easily cast the output of your handler to the expected type and assert the expected values.
+For example, when working with `PUBLISH` events, you can use the `OnPublishOutput` type to describe the output you expect and compare it with the result of your handler.
 
 === "Testing publish events"
 
-    ```typescript hl_lines="5 55"
+    ```typescript hl_lines="5 34 59"
     --8<-- "examples/snippets/event-handler/appsync-events/testingEventsOnPublish.ts"
     ```
 
@@ -421,7 +421,7 @@ You can also assert that a handler throws an exception when processing a specifi
 
 === "Testing subscribe events"
 
-    ```typescript hl_lines="5 15-17"
+    ```typescript hl_lines="5 31-33"
     --8<-- "examples/snippets/event-handler/appsync-events/testingEventsOnSubscribe.ts"
     ```
 

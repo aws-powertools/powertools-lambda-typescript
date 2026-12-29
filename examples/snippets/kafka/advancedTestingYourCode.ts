@@ -3,9 +3,25 @@ import type { Context } from 'aws-lambda';
 import { expect, it } from 'vitest';
 import { handler } from './gettingStartedPrimitiveValues.js';
 
+const context = {
+  callbackWaitsForEmptyEventLoop: true,
+  functionVersion: '$LATEST',
+  functionName: 'foo-bar-function',
+  memoryLimitInMB: '128',
+  logGroupName: '/aws/lambda/foo-bar-function-123456abcdef',
+  logStreamName: '2021/03/09/[$LATEST]abcdef123456abcdef123456abcdef123456',
+  invokedFunctionArn:
+    'arn:aws:lambda:eu-west-1:123456789012:function:foo-bar-function',
+  awsRequestId: 'c6af9ac6-7b61-11e6-9a41-93e812345678',
+  getRemainingTimeInMillis: () => 1234,
+  done: () => console.log('Done!'),
+  fail: () => console.log('Failed!'),
+  succeed: () => console.log('Succeeded!'),
+} satisfies Context;
+
 it('handles complex protobuf messages from Glue Schema Registry', async () => {
   // Prepare
-  const event = {
+  const event: MSKEvent = {
     eventSource: 'aws:kafka',
     eventSourceArn:
       'arn:aws:kafka:us-east-1:123456789012:cluster/MyCluster/12345678-1234-1234-1234-123456789012-1',
@@ -34,10 +50,10 @@ it('handles complex protobuf messages from Glue Schema Registry', async () => {
         },
       ],
     },
-  } as MSKEvent;
+  };
 
   // Act
-  const result = await handler(event, {} as Context);
+  const result = await handler(event, context);
 
   // Assess
   expect(result).toBeDefined();

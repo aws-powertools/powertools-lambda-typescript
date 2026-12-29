@@ -324,7 +324,7 @@ Handle errors gracefully when processing Kafka messages to ensure your applicati
 
 === "Parser Error Handling"
 
-    ```typescript hl_lines="41 44"
+    ```typescript hl_lines="41 43 45"
     --8<-- "examples/snippets/kafka/advancedParserErrorHandling.ts:3"
     ```
 

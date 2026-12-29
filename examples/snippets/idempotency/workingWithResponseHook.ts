@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { JSONValue } from '@aws-lambda-powertools/commons/types';
+import { isRecord } from '@aws-lambda-powertools/commons/typeutils';
 import {
   IdempotencyConfig,
   makeIdempotent,
@@ -15,12 +16,14 @@ const persistenceStore = new DynamoDBPersistenceLayer({
 
 const responseHook = (response: JSONValue, record: IdempotencyRecord) => {
   // Return inserted Header data into the Idempotent Response
-  (response as Response).headers = {
-    'x-idempotency-key': record.idempotencyKey,
-  };
+  if (isRecord(response)) {
+    response.headers = {
+      'x-idempotency-key': record.idempotencyKey,
+    };
+  }
 
   // Must return the response here
-  return response as JSONValue;
+  return response;
 };
 
 const config = new IdempotencyConfig({

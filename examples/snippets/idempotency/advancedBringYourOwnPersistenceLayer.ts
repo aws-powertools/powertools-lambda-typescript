@@ -7,7 +7,6 @@ import {
   BasePersistenceLayer,
   IdempotencyRecord,
 } from '@aws-lambda-powertools/idempotency/persistence';
-import type { IdempotencyRecordOptions } from '@aws-lambda-powertools/idempotency/types';
 import { Transform } from '@aws-lambda-powertools/parameters';
 import { getSecret } from '@aws-lambda-powertools/parameters/secrets';
 import {
@@ -42,7 +41,11 @@ class CustomPersistenceLayer extends BasePersistenceLayer {
       );
 
       return new IdempotencyRecord({
-        ...(item as unknown as IdempotencyRecordOptions),
+        idempotencyKey,
+        status: item.status,
+        inProgressExpiryTimestamp: item.in_progress_expiration,
+        payloadHash: item.validation,
+        responseData: item.data ? JSON.parse(item.data) : undefined,
       });
     } catch (error) {
       throw new IdempotencyItemNotFoundError('Item not found in store', {

@@ -378,7 +378,7 @@ Here's an example of implementing a custom parameter store using an external ser
 
 === "Provider implementation"
 	```typescript
-	--8<-- "examples/snippets/parameters/customProviderVault.ts"
+	--8<-- "examples/snippets/parameters/customProviderVault.ts:1:44,46:"
 	```
 
 === "Provider types"

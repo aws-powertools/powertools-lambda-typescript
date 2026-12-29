@@ -393,8 +393,8 @@ If you are you use middy middleware, you don't need to do this.
 
 === "handlerDecorator.test.ts"
 
-    ```typescript hl_lines="27"
-    --8<-- "examples/snippets/parser/unitTestDecorator.ts"
+    ```typescript hl_lines="43"
+    --8<-- "examples/snippets/parser/unitTestDecorator.ts:1:42,44:"
     ```
     
     1. Use double assertion `as unknown as X` to bypass TypeScript type checking in your tests
@@ -415,8 +415,8 @@ This also works when using `safeParse` option.
 
 === "handlerSafeParse.test.ts"
 
-    ```typescript hl_lines="21-30 36 46"
-    --8<-- "examples/snippets/parser/unitTestSafeParse.ts"
+    ```typescript hl_lines="37-46 52 62"
+    --8<-- "examples/snippets/parser/unitTestSafeParse.ts:1:51,53:62,64:"
     ```
     
     1. Use double assertion to pass expected types to the handler

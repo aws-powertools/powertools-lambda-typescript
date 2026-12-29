@@ -247,9 +247,11 @@ export class LayerPublisherStack extends Stack {
               // The utilities declare the clients as optional peer dependencies,
               // which npm does not install, and walking the lockfile follows the
               // same rules, so they stay out of the derived versions too.
-              const lockfile = JSON.parse(
+              const lockfileContent: unknown = JSON.parse(
                 readFileSync(join(projectRoot, 'package-lock.json'), 'utf-8')
-              ) as Lockfile;
+              );
+              // biome-ignore lint/nursery/noUnsafeTypeAssertion: npm writes this file, and `collectPinnedPackages` throws when an entry it needs is missing
+              const lockfile = lockfileContent as Lockfile;
               const pinned = collectPinnedPackages(lockfile, {
                 roots: utilities.map((util) => `packages/${util.workspace}`),
                 extraDependencies: ['zod'],
@@ -281,11 +283,12 @@ export class LayerPublisherStack extends Stack {
                     ['pack', '-w', `packages/${util.workspace}`, '--json'],
                     { cwd: projectRoot, encoding: 'utf-8' }
                   );
-                  const packedTarballs = JSON.parse(packOutput) as Array<{
-                    filename?: string;
-                  }>;
-                  const tarball = packedTarballs[0]?.filename;
-                  if (packedTarballs.length !== 1 || tarball === undefined) {
+                  const packedTarballs: unknown = JSON.parse(packOutput);
+                  const tarball: unknown =
+                    Array.isArray(packedTarballs) && packedTarballs.length === 1
+                      ? packedTarballs[0]?.filename
+                      : undefined;
+                  if (typeof tarball !== 'string') {
                     throw new Error(
                       `Could not determine packed tarball for ${util.packageName}`
                     );

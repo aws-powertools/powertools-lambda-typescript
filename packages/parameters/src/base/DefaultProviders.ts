@@ -2,7 +2,7 @@ import type { BaseProviderInterface } from '../types/BaseProvider.js';
 
 // These providers are dinamycally intialized on first use of the helper functions
 /**
- * Providers shared by the helper functions, such as {@link getParameter | `getParameter()`}, which create them on first use.
+ * Stores the providers shared by the helper functions, such as {@link getParameter | `getParameter()`}, which create them on first use.
  */
 const DEFAULT_PROVIDERS: Record<string, BaseProviderInterface> = {};
 

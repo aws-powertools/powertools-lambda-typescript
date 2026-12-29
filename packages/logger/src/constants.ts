@@ -15,7 +15,7 @@ const LogJsonIndent = {
 } as const;
 
 /**
- * Log levels that you can set in Logger.
+ * Lists the log levels that you can set in Logger.
  */
 const LogLevel = {
   TRACE: 'TRACE',

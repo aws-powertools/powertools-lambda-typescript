@@ -1,5 +1,5 @@
 /**
- * Any type of data.
+ * Represents any type of data.
  */
 // biome-ignore lint/suspicious/noExplicitAny: We intentionally use `any` here to represent any type of data and keep the logger is as flexible as possible.
 type Anything = any;

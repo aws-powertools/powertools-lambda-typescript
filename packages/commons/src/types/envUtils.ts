@@ -1,5 +1,5 @@
 /**
- * Options for the {@link getStringFromEnv | `getStringFromEnv()`} function.
+ * Configures the {@link getStringFromEnv | `getStringFromEnv()`} function.
  */
 type GetStringFromEnvOptions = {
   /**
@@ -19,7 +19,7 @@ type GetStringFromEnvOptions = {
 };
 
 /**
- * Options for the {@link getNumberFromEnv | `getNumberFromEnv()`} function.
+ * Configures the {@link getNumberFromEnv | `getNumberFromEnv()`} function.
  */
 type GetNumberFromEnvOptions = {
   /**
@@ -39,7 +39,7 @@ type GetNumberFromEnvOptions = {
 };
 
 /**
- * Options for the {@link getBooleanFromEnv | `getBooleanFromEnv()`} function.
+ * Configures the {@link getBooleanFromEnv | `getBooleanFromEnv()`} function.
  */
 type GetBooleanFromEnvOptions = {
   /**

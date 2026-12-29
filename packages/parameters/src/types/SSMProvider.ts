@@ -47,8 +47,7 @@ interface SSMProviderOptionsWithClientInstance {
  * @property awsSdkV3Client - Optional AWS SDK v3 client to pass during DynamoDBProvider class instantiation. Mutually exclusive with clientConfig.
  */
 type SSMProviderOptions =
-  | SSMProviderOptionsWithClientConfig
-  | SSMProviderOptionsWithClientInstance;
+  SSMProviderOptionsWithClientConfig | SSMProviderOptionsWithClientInstance;
 
 /**
  * Options for the SSMProvider getMultiple method.
@@ -88,7 +87,7 @@ interface SSMGetOptionsTransformNone extends SSMGetOptionsBase {
 }
 
 /**
- * Options for the {@link SSMProvider.get | `SSMProvider.get()`} method.
+ * Configures the {@link SSMProvider.get | `SSMProvider.get()`} method.
  */
 type SSMGetOptions =
   | SSMGetOptionsTransformJson
@@ -101,7 +100,7 @@ type ParameterType = 'String' | 'StringList' | 'SecureString';
 type ParameterTier = 'Standard' | 'Advanced' | 'Intelligent-Tiering';
 
 /**
- * Options for the {@link SSMProvider.set | `SSMProvider.set()`} method.
+ * Configures the {@link SSMProvider.set | `SSMProvider.set()`} method.
  */
 type SSMSetOptions = {
   /**
@@ -205,7 +204,7 @@ interface SSMGetMultipleOptionsTransformNone extends SSMGetMultipleOptionsBase {
 }
 
 /**
- * Options for the {@link SSMProvider.getMultiple | `SSMProvider.getMultiple()`} method.
+ * Configures the {@link SSMProvider.getMultiple | `SSMProvider.getMultiple()`} method.
  */
 type SSMGetMultipleOptions =
   | SSMGetMultipleOptionsTransformJson

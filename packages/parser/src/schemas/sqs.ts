@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { SqsEvent } from '../types/schema.js';
 
 /**
- * Zod schema for the data type of an SQS message attribute.
+ * Validates the data type of an SQS message attribute.
  *
  * Besides `String`, `Number`, and `Binary`, it accepts custom types such as `Number.int`.
  */
@@ -14,7 +14,7 @@ const SqsMsgAttributeDataTypeSchema = z.union([
 ]);
 
 /**
- * Zod schema for a custom attribute that the sender added to an SQS message.
+ * Validates a custom attribute that the sender added to an SQS message.
  */
 const SqsMsgAttributeSchema = z.object({
   stringValue: z.string().optional().nullable(),
@@ -25,7 +25,7 @@ const SqsMsgAttributeSchema = z.object({
 });
 
 /**
- * Zod schema for the system attributes of an SQS message, such as when it was sent.
+ * Validates the system attributes of an SQS message, such as when it was sent.
  */
 const SqsAttributesSchema = z.object({
   ApproximateReceiveCount: z.string(),

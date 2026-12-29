@@ -279,7 +279,7 @@ type RequestContextBase<TEnv extends Env = Env> = {
 } & RequestStoreMethods<TEnv>;
 
 /**
- * Information about the current request, passed to route handlers, middleware, and error handlers.
+ * Describes the current request, and is passed to route handlers, middleware, and error handlers.
  *
  * Check `responseType` to narrow the type of the original `event`.
  *
@@ -305,7 +305,7 @@ type RequestContext<TEnv extends Env = Env> =
     });
 
 /**
- * Request context for a route with validation schemas, with the validated request and response in `valid`.
+ * Describes the request context of a route with validation schemas, with the validated request and response in `valid`.
  *
  * @typeParam TEnv - The types of the request-scoped and shared stores
  * @typeParam TReq - The types of the validated request
@@ -325,12 +325,12 @@ type TypedRequestContext<
 type HttpResolveOptions = ResolveOptions & { isHttpStreaming?: boolean };
 
 /**
- * Request context and resolve options used by the router when it handles an error.
+ * Combines the request context and resolve options used by the router when it handles an error.
  */
 type ErrorResolveOptions = RequestContext & ResolveOptions;
 
 /**
- * Function that turns an error into a response.
+ * Turns an error into a response.
  *
  * @typeParam T - The type of error to handle
  */
@@ -389,7 +389,7 @@ type ExtendedAPIGatewayProxyResult<TBody = ExtendedAPIGatewayProxyResultBody> =
   };
 
 /**
- * Values that a route handler can return.
+ * Represents the values that a route handler can return.
  *
  * The router converts anything other than a `Response` into one, and serializes objects to JSON.
  */
@@ -397,7 +397,7 @@ type HandlerResponse =
   Response | JSONValue | ExtendedAPIGatewayProxyResult | BinaryResult;
 
 /**
- * Function that handles the requests of a route.
+ * Handles the requests of a route.
  *
  * @typeParam TEnv - The types of the request-scoped and shared stores
  * @typeParam TReturn - The type of the value that the handler returns
@@ -420,22 +420,22 @@ type TypedRouteHandler<
   | Response;
 
 /**
- * HTTP methods supported by the router.
+ * Lists the HTTP methods supported by the router.
  */
 type HttpMethod = keyof typeof HttpVerbs;
 
 /**
- * HTTP status codes listed in {@link HttpStatusCodes | `HttpStatusCodes`}.
+ * Represents any of the HTTP status codes listed in {@link HttpStatusCodes | `HttpStatusCodes`}.
  */
 type HttpStatusCode = (typeof HttpStatusCodes)[keyof typeof HttpStatusCodes];
 
 /**
- * Path of a route: either a string that starts with `/`, or a regular expression.
+ * Represents the path of a route: either a string that starts with `/`, or a regular expression.
  */
 type Path = `/${string}` | RegExp;
 
 /**
- * Route that matches a request, with its handler, middleware, and path parameters.
+ * Describes the route that matches a request, with its handler, middleware, and path parameters.
  */
 type HttpRouteHandlerOptions = {
   handler: RouteHandler;
@@ -446,7 +446,7 @@ type HttpRouteHandlerOptions = {
 };
 
 /**
- * Options for registering a route with {@link Router.route | `Router.route()`}.
+ * Configures a route registered with {@link Router.route | `Router.route()`}.
  */
 type HttpRouteOptions = {
   method: HttpMethod | HttpMethod[];
@@ -463,7 +463,7 @@ type HttpRouteOptions = {
 type NextFunction = () => Promise<HandlerResponse | void>;
 
 /**
- * Function that runs before and after the route handler.
+ * Runs before and after the route handler.
  *
  * Call `next()` to continue with the next middleware or the route handler, or return a response to stop there.
  *

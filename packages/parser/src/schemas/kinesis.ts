@@ -15,7 +15,7 @@ const KinesisDataStreamRecordPayload = z.object({
 });
 
 /**
- * Zod schema for a record inside a Kinesis Data Stream event.
+ * Validates a record inside a Kinesis Data Stream event.
  */
 const KinesisDataStreamRecord = z.object({
   eventSource: z.literal('aws:kinesis'),

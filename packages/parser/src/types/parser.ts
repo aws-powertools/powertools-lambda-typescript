@@ -65,8 +65,7 @@ type ParsedResultError<Input> = {
  * The result of parsing an event using the safeParse, can either be a success or an error
  */
 type ParsedResult<Input = unknown, Output = Input> =
-  | ParsedResultSuccess<Output>
-  | ParsedResultError<Input>;
+  ParsedResultSuccess<Output> | ParsedResultError<Input>;
 
 /**
  * The inferred result of the schema, can be either an array or a single object depending on the envelope
@@ -154,7 +153,7 @@ type ParseFunction = {
 };
 
 /**
- * The inferred output of the schema, which is the type of the data after parsing.
+ * Infers the output of the schema, which is the type of the data after parsing.
  */
 type InferOutput<Schema extends StandardSchemaV1> = NonNullable<
   Schema['~standard']['types']

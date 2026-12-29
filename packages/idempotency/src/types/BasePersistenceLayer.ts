@@ -2,7 +2,7 @@ import type { IdempotencyConfig } from '../IdempotencyConfig.js';
 import type { IdempotencyRecord } from '../persistence/IdempotencyRecord.js';
 
 /**
- * Options for configuring a persistence layer.
+ * Configures a persistence layer.
  *
  * @property config - The idempotency configuration
  * @property functionName - The name of the function, used as part of the idempotency key
@@ -37,7 +37,7 @@ type PersistenceOperationOptions = {
 };
 
 /**
- * Interface for the persistence layers that store idempotency records.
+ * Describes the persistence layers that store idempotency records.
  */
 interface BasePersistenceLayerInterface {
   configure(options?: BasePersistenceLayerOptions): void;

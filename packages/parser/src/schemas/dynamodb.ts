@@ -95,7 +95,7 @@ const UserIdentitySchema = z.object({
 });
 
 /**
- * Zod schema for a record inside an Amazon DynamoDB Stream event.
+ * Validates a record inside an Amazon DynamoDB Stream event.
  *
  * The `dynamodb.Keys`, `dynamodb.NewImage`, and `dynamodb.OldImage` fields are unmarshalled for you.
  */

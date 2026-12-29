@@ -254,7 +254,7 @@ type MSKEvent = {
 };
 
 /**
- * Generated Protocol Buffers message class that can decode serialized data.
+ * Describes a generated Protocol Buffers message class that can decode serialized data.
  *
  * @typeParam T - The type of the decoded message
  */

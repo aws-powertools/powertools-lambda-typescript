@@ -139,7 +139,7 @@ const unsupportedMethodRequest = (classified: ClassifiedEvent): Request => {
 };
 
 /**
- * Router for HTTP APIs, which matches each request to a route handler and converts what the handler returns into a response.
+ * Routes HTTP API requests to their handlers and converts what the handlers return into responses.
  *
  * It works with events from API Gateway REST and HTTP APIs, Application Load Balancer (ALB), and Lambda Function URLs.
  *

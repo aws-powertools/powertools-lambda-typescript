@@ -18,10 +18,7 @@ type Dimensions = Record<string, string>;
  * detection in {@link MetricsInterface.serializeMetrics | `serializeMetrics()`}.
  */
 type EmfKeySource =
-  | 'default dimension'
-  | 'dimension'
-  | 'dimension set'
-  | 'metadata';
+  'default dimension' | 'dimension' | 'dimension set' | 'metadata';
 
 /**
  * Options to configure the Metrics class.
@@ -178,7 +175,7 @@ type MetricDefinition = {
 };
 
 /**
- * Interface for the {@link Metrics | `Metrics`} class.
+ * Describes the {@link Metrics | `Metrics`} class.
  */
 interface MetricsInterface {
   /**

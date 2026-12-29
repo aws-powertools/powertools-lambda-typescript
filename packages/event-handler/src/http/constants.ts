@@ -1,5 +1,5 @@
 /**
- * HTTP methods supported by the {@link Router | `Router`}.
+ * Lists the HTTP methods supported by the {@link Router | `Router`}.
  */
 const HttpVerbs = {
   GET: 'GET',
@@ -12,7 +12,7 @@ const HttpVerbs = {
 } as const;
 
 /**
- * HTTP status codes by name, to use instead of numbers in responses.
+ * Lists the HTTP status codes by name, to use instead of numbers in responses.
  */
 const HttpStatusCodes = {
   // 1xx Informational

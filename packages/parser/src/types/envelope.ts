@@ -3,7 +3,7 @@ import type { envelopeDiscriminator } from '../envelopes/envelope.js';
 import type { ParsedResult } from './parser.js';
 
 /**
- * Images of a DynamoDB item, parsed with your schema by the {@link DynamoDBStreamEnvelope | `DynamoDBStreamEnvelope`}.
+ * Represents the images of a DynamoDB item, parsed with your schema by the {@link DynamoDBStreamEnvelope | `DynamoDBStreamEnvelope`}.
  *
  * @typeParam T - The type of the parsed item
  */
@@ -13,7 +13,7 @@ type DynamoDBStreamEnvelopeResponse<T> = {
 };
 
 /**
- * Envelope that extracts and parses a list of items, for events with several records.
+ * Extracts and parses a list of items, for events with several records.
  */
 interface ArrayEnvelope {
   [envelopeDiscriminator]: 'array';
@@ -22,7 +22,7 @@ interface ArrayEnvelope {
 }
 
 /**
- * Envelope that extracts and parses the new and old images of each record in a DynamoDB Stream event.
+ * Extracts and parses the new and old images of each record in a DynamoDB Stream event.
  */
 interface DynamoDBArrayEnvelope {
   [envelopeDiscriminator]: 'array';
@@ -37,7 +37,7 @@ interface DynamoDBArrayEnvelope {
 }
 
 /**
- * Envelope that extracts and parses a single item.
+ * Extracts and parses a single item.
  */
 interface ObjectEnvelope {
   [envelopeDiscriminator]: 'object';
@@ -46,13 +46,10 @@ interface ObjectEnvelope {
 }
 
 /**
- * Any of the envelopes that can be passed to the parser, or `undefined` to parse the event itself.
+ * Represents any of the envelopes that can be passed to the parser, or `undefined` to parse the event itself.
  */
 type Envelope =
-  | ArrayEnvelope
-  | DynamoDBArrayEnvelope
-  | ObjectEnvelope
-  | undefined;
+  ArrayEnvelope | DynamoDBArrayEnvelope | ObjectEnvelope | undefined;
 
 export type {
   ArrayEnvelope,

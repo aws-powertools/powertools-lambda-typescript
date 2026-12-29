@@ -101,18 +101,18 @@ type CaptureMethodOptions = {
 };
 
 /**
- * Any class method.
+ * Represents any class method.
  */
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type AnyClassMethod = (...args: any[]) => any;
 /**
- * Any class.
+ * Represents any class.
  */
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type AnyClass = new (...args: any[]) => any;
 
 /**
- * Decorator returned by {@link Tracer.captureMethod | `Tracer.captureMethod()`}.
+ * Describes the decorator returned by {@link Tracer.captureMethod | `Tracer.captureMethod()`}.
  *
  * @typeParam T - The class that the decorated method belongs to
  */
@@ -123,7 +123,7 @@ type MethodDecorator<T extends AnyClass> = (
 ) => void;
 
 /**
- * Interface for the {@link Tracer | `Tracer`} class.
+ * Describes the {@link Tracer | `Tracer`} class.
  */
 interface TracerInterface {
   addErrorAsMetadata(error: Error, remote?: boolean): void;

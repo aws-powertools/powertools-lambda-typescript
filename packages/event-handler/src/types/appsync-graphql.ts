@@ -51,7 +51,7 @@ type BatchResolverSyncAggregateHandlerFn<
 ) => unknown;
 
 /**
- * Handler for a batch resolver.
+ * Handles the events of a batch resolver.
  *
  * @typeParam TParams - The type of the arguments of the GraphQL field
  * @typeParam TSource - The type of the parent object of the GraphQL field
@@ -89,7 +89,7 @@ type ResolverHandlerFn<TParams = Record<string, unknown>> = (
 ) => Promise<unknown>;
 
 /**
- * Handler for a resolver, called with the arguments of the GraphQL field, the event, and the Lambda context.
+ * Handles the events of a resolver, given the arguments of the GraphQL field, the event, and the Lambda context.
  *
  * @typeParam TParams - The type of the arguments of the GraphQL field
  */

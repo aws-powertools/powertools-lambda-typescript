@@ -3,7 +3,7 @@ import { decompressGzip } from '../decompress.js';
 import type { CloudWatchLogsEvent } from '../types/schema.js';
 
 /**
- * Zod schema for a log event inside the decompressed data of a CloudWatch Logs event.
+ * Validates a log event inside the decompressed data of a CloudWatch Logs event.
  */
 const CloudWatchLogEventSchema = z.object({
   id: z.string(),
@@ -13,7 +13,7 @@ const CloudWatchLogEventSchema = z.object({
 });
 
 /**
- * Zod schema for the decompressed data of a CloudWatch Logs event.
+ * Validates the decompressed data of a CloudWatch Logs event.
  */
 const CloudWatchLogsDecodeSchema = z.object({
   messageType: z.string(),

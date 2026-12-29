@@ -16,13 +16,13 @@ const typeHandlers: Record<string, (value: any) => unknown> = {
   SS: (value) => new Set(value),
   BOOL: Boolean,
   N: (value) => convertNumber(value),
-  NS: (value) => new Set((value as Array<string>).map(convertNumber)),
-  L: (value) => (value as Array<AttributeValue>).map(convertAttributeValue),
+  NS: (value: Array<string>) => new Set(value.map(convertNumber)),
+  L: (value: Array<AttributeValue>) => value.map(convertAttributeValue),
   M: (value) =>
     Object.fromEntries(
-      Object.entries(value).map(([key, attributeValue]) => [
+      Object.entries<AttributeValue>(value).map(([key, attributeValue]) => [
         key,
-        convertAttributeValue(attributeValue as AttributeValue),
+        convertAttributeValue(attributeValue),
       ])
     ),
 };

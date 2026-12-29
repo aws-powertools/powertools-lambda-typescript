@@ -174,6 +174,7 @@ describe('Functions: envUtils', () => {
       expect(() =>
         getNumberFromEnv({
           key: 'TEST_ENV',
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
           defaultValue: null as unknown as number,
         })
       ).toThrowError('Environment variable TEST_ENV is required');
@@ -246,6 +247,7 @@ describe('Functions: envUtils', () => {
       expect(() =>
         getBooleanFromEnv({
           key: 'TEST_ENV',
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
           defaultValue: null as unknown as boolean,
         })
       ).toThrowError('Environment variable TEST_ENV is required');
@@ -631,7 +633,8 @@ describe('Functions: envUtils', () => {
 
   describe('Function: shouldUseInvokeStore', () => {
     afterEach(() => {
-      delete (globalThis as Record<symbol, unknown>)[INVOKE_STORE_OPT_IN_KEY];
+      const globalRecord: Record<symbol, unknown> = globalThis;
+      delete globalRecord[INVOKE_STORE_OPT_IN_KEY];
     });
 
     it('returns false when AWS_LAMBDA_MAX_CONCURRENCY is not set', () => {

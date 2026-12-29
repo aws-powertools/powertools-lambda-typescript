@@ -1,3 +1,4 @@
+import { isRecord } from '@aws-lambda-powertools/commons/typeutils';
 import { BaseProvider } from '@aws-lambda-powertools/parameters/base';
 import { GetParameterError } from '@aws-lambda-powertools/parameters/errors';
 import type {
@@ -41,9 +42,8 @@ class HashiCorpVaultProvider extends BaseProvider {
     name: string,
     options?: HashiCorpVaultGetOptions
   ): Promise<T | undefined> {
-    return super.get(name, options) as Promise<
-      Record<string, unknown> | undefined
-    > as Promise<T | undefined>;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the base class returns `unknown`, and the caller names the shape of the secret with `T`, as in the built-in providers
+    return super.get(name, options) as Promise<T | undefined>;
   }
 
   /**
@@ -84,9 +84,14 @@ class HashiCorpVaultProvider extends BaseProvider {
     if (!res.ok) {
       throw new GetParameterError(`Failed to fetch secret ${res.statusText}`);
     }
-    const response = (await res.json()) as {
-      data: { data: Record<string, unknown> };
-    };
+    const response = await res.json();
+    if (
+      !isRecord(response) ||
+      !isRecord(response.data) ||
+      !isRecord(response.data.data)
+    ) {
+      throw new GetParameterError('Unexpected response from HashiCorp Vault');
+    }
     return response.data.data;
   }
 

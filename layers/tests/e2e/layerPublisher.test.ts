@@ -8,7 +8,7 @@ import {
 import { TestNodejsFunction } from '@aws-lambda-powertools/testing-utils/resources/lambda';
 import { App } from 'aws-cdk-lib';
 import { LayerVersion } from 'aws-cdk-lib/aws-lambda';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 import packageJson from '../../package.json' with { type: 'json' };
 import { LayerPublisherStack } from '../../src/layer-publisher-stack.js';
 import { RESOURCE_NAME_PREFIX } from './constants.js';
@@ -122,9 +122,8 @@ describe('Layers E2E tests', () => {
   it.each(cases)(
     'imports and instantiates all utilities (%s)',
     (outputFormat) => {
-      const invocationLogs = invocationLogsMap.get(
-        outputFormat
-      ) as TestInvocationLogs;
+      const invocationLogs = invocationLogsMap.get(outputFormat);
+      assert(invocationLogs instanceof TestInvocationLogs);
 
       expect(invocationLogs.doesAnyFunctionLogsContains('ERROR')).toBe(false);
     }
@@ -133,9 +132,8 @@ describe('Layers E2E tests', () => {
   it.each(cases)(
     'emits a warning log for missing Metrics namespace (%s)',
     (outputFormat) => {
-      const invocationLogs = invocationLogsMap.get(
-        outputFormat
-      ) as TestInvocationLogs;
+      const invocationLogs = invocationLogsMap.get(outputFormat);
+      assert(invocationLogs instanceof TestInvocationLogs);
       const logs = invocationLogs.getFunctionLogs('WARN');
 
       expect(logs.length).toBe(1);
@@ -147,9 +145,8 @@ describe('Layers E2E tests', () => {
   );
 
   it.each(cases)('emits an EMF log (%s)', (outputFormat) => {
-    const invocationLogs = invocationLogsMap.get(
-      outputFormat
-    ) as TestInvocationLogs;
+    const invocationLogs = invocationLogsMap.get(outputFormat);
+    assert(invocationLogs instanceof TestInvocationLogs);
 
     expect(
       invocationLogs.doesAnyFunctionLogsContains(
@@ -161,16 +158,15 @@ describe('Layers E2E tests', () => {
   it.each(cases)(
     'emits a debug log with tracer subsegment info (%s)',
     (outputFormat) => {
-      const invocationLogs = invocationLogsMap.get(
-        outputFormat
-      ) as TestInvocationLogs;
+      const invocationLogs = invocationLogsMap.get(outputFormat);
+      assert(invocationLogs instanceof TestInvocationLogs);
       const logs = invocationLogs.getFunctionLogs('DEBUG');
 
       expect(logs.length).toBe(1);
       const logEntry = TestInvocationLogs.parseFunctionLog(logs[0]);
       expect(logEntry.message).toContain('subsegment');
-      expect(logEntry.subsegment).toBeDefined();
-      const subsegment = JSON.parse(logEntry.subsegment as string);
+      assert(typeof logEntry.subsegment === 'string');
+      const subsegment = JSON.parse(logEntry.subsegment);
       const traceIdFromLog = subsegment.trace_id;
       expect(subsegment).toEqual(
         expect.objectContaining({

@@ -42,8 +42,9 @@ export const handler = kafkaConsumer(async (event, _context) => {
     } catch (error) {
       if (error instanceof KafkaConsumerParserError) {
         results.failed.push(record);
+        const issues = Array.isArray(error.cause) ? error.cause : [];
         logger.error(
-          `Error deserializing message - ${z.prettifyError({ issues: error.cause } as z.ZodError)}`,
+          `Error deserializing message - ${z.prettifyError({ issues })}`,
           { error } // (1)!
         );
       } else {

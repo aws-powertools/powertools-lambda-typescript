@@ -80,15 +80,14 @@ describe('Class: LayerPublisherStack', () => {
     expect(bundledUtilities).not.toContain('testing-utils');
 
     // Every version in the layer comes from the repository lockfile (#5981).
-    const pinned = collectPinnedPackages(
-      JSON.parse(
-        readFileSync(join(projectRoot, 'package-lock.json'), 'utf-8')
-      ) as Lockfile,
-      {
-        roots: utilities.map((util) => `packages/${util.workspace}`),
-        extraDependencies: ['zod'],
-      }
+    const lockfile: unknown = JSON.parse(
+      readFileSync(join(projectRoot, 'package-lock.json'), 'utf-8')
     );
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: npm writes this file, and `collectPinnedPackages` throws when an entry it needs is missing
+    const pinned = collectPinnedPackages(lockfile as Lockfile, {
+      roots: utilities.map((util) => `packages/${util.workspace}`),
+      extraDependencies: ['zod'],
+    });
     expect(
       findVersionDrift(
         collectInstalledPackages(bundledNodeModules),

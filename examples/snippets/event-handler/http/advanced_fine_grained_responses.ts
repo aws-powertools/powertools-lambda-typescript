@@ -1,6 +1,6 @@
 declare function getAllTodos(): Promise<{ id: string; title: string }[]>;
 declare function createTodo(
-  title: string
+  todo: unknown
 ): Promise<{ id: string; title: string }>;
 
 import { Router } from '@aws-lambda-powertools/event-handler/http';
@@ -24,8 +24,8 @@ app.get('/todos', async () => {
 });
 
 app.post('/todos', async ({ req }) => {
-  const body = (await req.json()) as { title: string };
-  const todo = await createTodo(body.title);
+  const body = await req.json();
+  const todo = await createTodo(body);
 
   return new Response(JSON.stringify(todo), {
     status: 201,

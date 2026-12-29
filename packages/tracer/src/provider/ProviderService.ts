@@ -200,6 +200,10 @@ class ProviderService implements ProviderServiceInterface {
     /**
      * Create a segment at the start of a request made with `undici` or `fetch`.
      *
+     * Requests that upgrade the connection, e.g. to a WebSocket, never
+     * publish the headers or error messages that close the subsegment,
+     * so no subsegment is created for them.
+     *
      * That `message` must be `unknown` because that's the type expected by `subscribe`
      *
      * @param message The message received from the `undici` channel
@@ -207,7 +211,10 @@ class ProviderService implements ProviderServiceInterface {
     const onRequestStart = (message: unknown): void => {
       const { request } = message as DiagnosticsChannel.RequestCreateMessage;
       const method = request.method;
-      if (method === 'CONNECT') return;
+      const { upgrade } = request as DiagnosticsChannel.Request & {
+        upgrade?: string;
+      };
+      if (method === 'CONNECT' || upgrade === 'websocket') return;
 
       const parentSubsegment = this.getSegment();
       const requestURL = getRequestURL(request);

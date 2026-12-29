@@ -343,6 +343,7 @@ describe('Class: AsyncBatchProcessor', () => {
       const records = [firstRecord, secondRecord];
       const processor = new BatchProcessor(EventType.SQS);
       const badContext = { foo: 'bar' };
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test a handler that receives a malformed context
       const badOptions = { context: badContext as unknown as Context };
 
       // Act

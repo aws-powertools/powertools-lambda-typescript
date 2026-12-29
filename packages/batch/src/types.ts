@@ -57,9 +57,7 @@ type BatchProcessingOptions<T = BasePartialBatchProcessor> = {
  * The types of data that can be provided by an event source
  */
 type EventSourceDataClassTypes =
-  | SQSRecord
-  | KinesisStreamRecord
-  | DynamoDBRecord;
+  SQSRecord | KinesisStreamRecord | DynamoDBRecord;
 
 /**
  * Type representing a record from an event source

@@ -106,6 +106,7 @@ const makeHandlerIdempotent = (
     requestState.set(request, state);
 
     // set the payload to be hashed
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Middy types the event as unknown, but Lambda deserializes it from JSON
     idempotencyHandler.setFunctionPayloadToBeHashed(request.event as JSONValue);
     // check if we should skip idempotency checks
     if (idempotencyHandler.shouldSkipIdempotency()) {

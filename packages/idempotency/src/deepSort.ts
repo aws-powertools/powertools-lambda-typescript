@@ -1,6 +1,5 @@
-import { getType } from '@aws-lambda-powertools/commons';
+import { isRecord } from '@aws-lambda-powertools/commons';
 import type {
-  JSONArray,
   JSONObject,
   JSONValue,
 } from '@aws-lambda-powertools/commons/types';
@@ -54,12 +53,11 @@ const sortObject = (object: JSONObject): JSONObject =>
  * @returns {JSONValue} - The sorted data, with all object's keys sorted alphabetically in a case-insensitive manner.
  */
 const deepSort = (data: JSONValue): JSONValue => {
-  const type = getType(data);
-  if (type === 'object') {
-    return sortObject(data as JSONObject);
+  if (Array.isArray(data)) {
+    return data.map(deepSort);
   }
-  if (type === 'array') {
-    return (data as JSONArray).map(deepSort);
+  if (isRecord(data)) {
+    return sortObject(data);
   }
 
   return data;

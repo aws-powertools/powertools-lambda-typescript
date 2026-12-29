@@ -323,7 +323,7 @@ A durable execution can be suspended, for example by a wait, and resumed in a la
 
 ???+ important "Set `expiresAfterSeconds` to at least the execution timeout"
     Without an in-progress expiry, the record of a durable execution expires only after `expiresAfterSeconds`, one hour by default. If the execution runs longer, its record can expire while it is suspended, and another execution with the same payload can run in the meantime.
-    When the first execution's handler then returns or throws, `DynamoDBPersistenceLayer` leaves the record of the other execution in place and the utility logs a warning, while `CachePersistenceLayer` can still overwrite or delete that record.
+    When the first execution's handler then returns or throws, the persistence layer leaves the record of the other execution in place and the utility logs a warning. `DynamoDBPersistenceLayer` checks the owner as part of the write, while `CachePersistenceLayer` reads it first, so it can still overwrite or delete that record if the takeover happens in between.
 
     Set [`expiresAfterSeconds`](#expiring-idempotency-records) to at least the execution timeout of your durable function.
 

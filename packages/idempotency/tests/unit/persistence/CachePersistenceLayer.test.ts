@@ -482,7 +482,7 @@ describe('Class: CachePersistenceLayerTestClass', () => {
       // Act
       await callerA.saveInProgress(event, remainingTimeInMillis);
       const [recordKey] = store.keys();
-      const staleRecord = store.get(recordKey) as string;
+      const staleRecord = store.get(recordKey) ?? null;
       // B's read is answered only after A completes and A's deadline passes
       cacheClient.get.mockImplementationOnce(
         () => new Promise<string | null>((resolve) => (releaseRead = resolve))
@@ -497,7 +497,7 @@ describe('Class: CachePersistenceLayerTestClass', () => {
       await expect(acquisition).rejects.toThrow(
         IdempotencyItemAlreadyExistsError
       );
-      expect(JSON.parse(store.get(recordKey) as string)).toMatchObject({
+      expect(JSON.parse(store.get(recordKey) ?? '')).toMatchObject({
         status: IdempotencyRecordStatus.COMPLETED,
         data: { processed: true },
       });
@@ -532,6 +532,93 @@ describe('Class: CachePersistenceLayerTestClass', () => {
 
       // Assess
       expect(client.del).toHaveBeenCalledWith([dummyKey]);
+    });
+
+    it('deletes the record of a regular invocation without reading it first', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: getFutureTimestamp(15),
+      });
+
+      // Act
+      await persistenceLayer._deleteRecord(record);
+
+      // Assess
+      expect(client.get).not.toHaveBeenCalled();
+    });
+
+    it('deletes the record of the durable execution that owns it', async () => {
+      // Prepare
+      client.get.mockResolvedValue(
+        JSON.stringify({
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiration: getFutureTimestamp(15),
+          owner: 'durable-execution-arn',
+        })
+      );
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+        owner: 'durable-execution-arn',
+      });
+
+      // Act
+      await persistenceLayer._deleteRecord(record);
+
+      // Assess
+      expect(client.del).toHaveBeenCalledWith([dummyKey]);
+    });
+
+    it.each([
+      { case: 'the key holds no record', stored: null },
+      {
+        case: 'the stored record has no owner',
+        stored: JSON.stringify({ status: IdempotencyRecordStatus.INPROGRESS }),
+      },
+      { case: 'the stored value cannot be parsed', stored: 'invalid-json' },
+    ])(
+      'deletes the record of a durable execution when $case',
+      async ({ stored }) => {
+        // Prepare
+        client.get.mockResolvedValue(stored);
+        const record = new IdempotencyRecord({
+          idempotencyKey: dummyKey,
+          status: IdempotencyRecordStatus.EXPIRED,
+          owner: 'durable-execution-arn',
+        });
+
+        // Act
+        await persistenceLayer._deleteRecord(record);
+
+        // Assess
+        expect(client.del).toHaveBeenCalledWith([dummyKey]);
+      }
+    );
+
+    it('throws when the record to delete is owned by another durable execution', async () => {
+      // Prepare
+      client.get.mockResolvedValue(
+        JSON.stringify({
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiration: getFutureTimestamp(15),
+          owner: 'another-durable-execution-arn',
+        })
+      );
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.EXPIRED,
+        owner: 'durable-execution-arn',
+      });
+
+      // Act & Assess
+      await expect(persistenceLayer._deleteRecord(record)).rejects.toThrow(
+        new IdempotencyItemAlreadyExistsError(
+          `Failed to delete record owned by another durable execution for idempotency key: ${dummyKey}`
+        )
+      );
+      expect(client.del).not.toHaveBeenCalled();
     });
   });
 
@@ -742,6 +829,13 @@ describe('Class: CachePersistenceLayerTestClass', () => {
 
     it('keeps the owner when updating a record', async () => {
       // Prepare
+      client.get.mockResolvedValue(
+        JSON.stringify({
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiration: getFutureTimestamp(15),
+          owner: 'durable-execution-arn',
+        })
+      );
       const record = new IdempotencyRecord({
         idempotencyKey: dummyKey,
         status: IdempotencyRecordStatus.COMPLETED,
@@ -765,6 +859,100 @@ describe('Class: CachePersistenceLayerTestClass', () => {
         }),
         { PX: 15_000, expiry: { type: 'PX', count: 15_000 } }
       );
+    });
+
+    it('updates the record of a regular invocation without reading it first', async () => {
+      // Prepare
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: getFutureTimestamp(15),
+      });
+      client.set.mockResolvedValue('OK');
+
+      // Act
+      await persistenceLayer._updateRecord(record);
+
+      // Assess
+      expect(client.get).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { case: 'the key holds no record', stored: null },
+      {
+        case: 'the stored record has no owner',
+        stored: JSON.stringify({ status: IdempotencyRecordStatus.INPROGRESS }),
+      },
+      { case: 'the stored value cannot be parsed', stored: 'invalid-json' },
+    ])(
+      'updates the record of a durable execution when $case',
+      async ({ stored }) => {
+        // Prepare
+        client.get.mockResolvedValue(stored);
+        client.set.mockResolvedValue('OK');
+        const record = new IdempotencyRecord({
+          idempotencyKey: dummyKey,
+          status: IdempotencyRecordStatus.COMPLETED,
+          expiryTimestamp: getFutureTimestamp(15),
+          owner: 'durable-execution-arn',
+        });
+
+        // Act
+        await persistenceLayer._updateRecord(record);
+
+        // Assess
+        expect(client.set).toHaveBeenCalledWith(
+          dummyKey,
+          JSON.stringify({
+            status: 'COMPLETED',
+            expiration: record.expiryTimestamp,
+            owner: 'durable-execution-arn',
+          }),
+          { PX: 15_000, expiry: { type: 'PX', count: 15_000 } }
+        );
+      }
+    );
+
+    it('throws when the record to update is owned by another durable execution', async () => {
+      // Prepare
+      client.get.mockResolvedValue(
+        JSON.stringify({
+          status: IdempotencyRecordStatus.INPROGRESS,
+          expiration: getFutureTimestamp(15),
+          owner: 'another-durable-execution-arn',
+        })
+      );
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: getFutureTimestamp(15),
+        owner: 'durable-execution-arn',
+      });
+
+      // Act & Assess
+      await expect(persistenceLayer._updateRecord(record)).rejects.toThrow(
+        new IdempotencyItemAlreadyExistsError(
+          `Failed to update record owned by another durable execution for idempotency key: ${dummyKey}`
+        )
+      );
+      expect(client.set).not.toHaveBeenCalled();
+    });
+
+    it('propagates the error of the read made to check the owner', async () => {
+      // Prepare
+      client.get.mockRejectedValue(new Error('Connection lost'));
+      const record = new IdempotencyRecord({
+        idempotencyKey: dummyKey,
+        status: IdempotencyRecordStatus.COMPLETED,
+        expiryTimestamp: getFutureTimestamp(15),
+        owner: 'durable-execution-arn',
+      });
+
+      // Act & Assess
+      await expect(persistenceLayer._updateRecord(record)).rejects.toThrow(
+        'Connection lost'
+      );
+      expect(client.set).not.toHaveBeenCalled();
     });
 
     it('expires a record written within a second of its expiry exactly at the expiry', async () => {

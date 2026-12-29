@@ -3,7 +3,6 @@ import { sequence } from '@aws-lambda-powertools/testing-utils';
 import { Segment, Subsegment } from 'aws-xray-sdk-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Tracer } from '../../src/index.js';
-import type { HttpSubsegment } from '../../src/types/ProviderService.js';
 import {
   mockFetchRequest,
   mockFetchResponse,
@@ -27,13 +26,13 @@ vi.hoisted(() => {
  * handler subsegments are opened on the facade segment, so a subsegment opened
  * on another subsegment belongs to a request.
  */
-const trackFetchSubsegments = (): HttpSubsegment[] => {
-  const fetchSubsegments: HttpSubsegment[] = [];
+const trackFetchSubsegments = (): Subsegment[] => {
+  const fetchSubsegments: Subsegment[] = [];
   const original = Subsegment.prototype.addNewSubsegment;
   vi.spyOn(Subsegment.prototype, 'addNewSubsegment').mockImplementation(
     function (this: Subsegment, name: string) {
       const subsegment = original.call(this, name);
-      fetchSubsegments.push(subsegment as HttpSubsegment);
+      fetchSubsegments.push(subsegment);
 
       return subsegment;
     }
@@ -95,7 +94,7 @@ describe('Fetch instrumentation: concurrent invocations', () => {
 
     // Assess
     expect(fetchSubsegments).toHaveLength(2);
-    expect(fetchSubsegments[0].http).toEqual({
+    expect(fetchSubsegments[0]).toHaveProperty('http', {
       request: {
         url: 'https://aws.amazon.com/blogs',
         method: 'GET',
@@ -104,7 +103,7 @@ describe('Fetch instrumentation: concurrent invocations', () => {
         status: 200,
       },
     });
-    expect(fetchSubsegments[1].http).toEqual({
+    expect(fetchSubsegments[1]).toHaveProperty('http', {
       request: {
         url: 'https://docs.aws.amazon.com/blogs',
         method: 'GET',

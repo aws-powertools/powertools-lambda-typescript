@@ -7,6 +7,7 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "doctypes.config.ts"
 
 permissions:
   contents: read

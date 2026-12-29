@@ -1,9 +1,4 @@
 import type {
-  DynamoDBRecord,
-  KinesisStreamRecord,
-  SQSRecord,
-} from 'aws-lambda';
-import type {
   EventSourceDataClassTypes,
   PartialItemFailureResponse,
 } from './types.js';
@@ -35,11 +30,9 @@ const DEFAULT_RESPONSE: PartialItemFailureResponse = {
  * Mapping of event types to their respective data classes
  */
 const DATA_CLASS_MAPPING = {
-  [EventType.SQS]: (record: EventSourceDataClassTypes) => record as SQSRecord,
-  [EventType.KinesisDataStreams]: (record: EventSourceDataClassTypes) =>
-    record as KinesisStreamRecord,
-  [EventType.DynamoDBStreams]: (record: EventSourceDataClassTypes) =>
-    record as DynamoDBRecord,
+  [EventType.SQS]: (record: EventSourceDataClassTypes) => record,
+  [EventType.KinesisDataStreams]: (record: EventSourceDataClassTypes) => record,
+  [EventType.DynamoDBStreams]: (record: EventSourceDataClassTypes) => record,
 };
 
 export { DATA_CLASS_MAPPING, DEFAULT_RESPONSE, EventType, SchemaVendor };

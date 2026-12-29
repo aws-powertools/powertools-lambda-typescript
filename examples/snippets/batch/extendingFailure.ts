@@ -23,7 +23,9 @@ class MyProcessor extends BatchProcessor {
     record: EventSourceDataClassTypes,
     error: Error
   ): FailureResponse {
-    this.#metrics.addMetric('BatchRecordFailures', MetricUnit.Count, 1);
+    this.#metrics
+      .singleMetric()
+      .addMetric('BatchRecordFailures', MetricUnit.Count, 1);
 
     return super.failureHandler(record, error);
   }

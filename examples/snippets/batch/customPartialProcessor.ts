@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import {
   BasePartialBatchProcessor,
   EventType,
@@ -9,18 +8,17 @@ import type {
   FailureResponse,
   SuccessResponse,
 } from '@aws-lambda-powertools/batch/types';
-import {
-  BatchWriteItemCommand,
-  DynamoDBClient,
-} from '@aws-sdk/client-dynamodb';
+import { Logger } from '@aws-lambda-powertools/logger';
+import { DynamoDBClient, PutItemCommand } from '@aws-sdk/client-dynamodb';
 import { marshall } from '@aws-sdk/util-dynamodb';
-import type { SQSHandler } from 'aws-lambda';
+import type { SQSHandler, SQSRecord } from 'aws-lambda';
 
 const tableName = process.env.TABLE_NAME || 'table-not-found';
+const logger = new Logger();
 
 class MyPartialProcessor extends BasePartialBatchProcessor {
-  #tableName: string;
-  #client?: DynamoDBClient;
+  readonly #client = new DynamoDBClient({});
+  readonly #tableName: string;
 
   public constructor(tableName: string) {
     super(EventType.SQS);
@@ -28,53 +26,45 @@ class MyPartialProcessor extends BasePartialBatchProcessor {
   }
 
   /**
-   * It's called once, **after** processing the batch.
+   * It's called once, **before** processing the batch.
    *
-   * Here we are writing all the processed messages to DynamoDB.
+   * Calling the parent method clears the results of the previous batch.
    */
-  public clean(): void {
-    // biome-ignore lint/style/noNonNullAssertion: We know that the client is defined because clean() is called after prepare()
-    this.#client!.send(
-      new BatchWriteItemCommand({
-        RequestItems: {
-          [this.#tableName]: this.successMessages.map((message) => ({
-            PutRequest: {
-              Item: marshall(message),
-            },
-          })),
-        },
-      })
-    );
+  public prepare(): void {
+    super.prepare();
+    logger.info('Processing batch', { records: this.records.length });
   }
 
   /**
-   * It's called once, **before** processing the batch.
+   * It's called once, **after** processing the batch.
    *
-   * It initializes a new client and cleans up any existing data.
+   * Calling the parent method adds the failed records to the response.
    */
-  public prepare(): void {
-    this.#client = new DynamoDBClient({});
-    this.successMessages = [];
-  }
-
-  public async processRecord(
-    _record: BaseRecord
-  ): Promise<SuccessResponse | FailureResponse> {
-    throw new Error('Not implemented');
+  public clean(): void {
+    logger.info('Processed batch', {
+      succeeded: this.successMessages.length,
+      failed: this.failureMessages.length,
+    });
+    super.clean();
   }
 
   /**
    * It handles how your record is processed.
    *
-   * Here we are keeping the status of each run, `this.handler` is
+   * Here we are writing each processed message to DynamoDB, `this.handler` is
    * the function that is passed when calling `processor.register()`.
    */
-  public processRecordSync(
+  public async processRecord(
     record: BaseRecord
-  ): SuccessResponse | FailureResponse {
+  ): Promise<SuccessResponse | FailureResponse> {
     try {
-      const result = this.handler(record);
-
+      const result = await this.handler(record);
+      await this.#client.send(
+        new PutItemCommand({
+          TableName: this.#tableName,
+          Item: marshall(record),
+        })
+      );
       return this.successHandler(record, result);
     } catch (error) {
       return this.failureHandler(
@@ -83,12 +73,19 @@ class MyPartialProcessor extends BasePartialBatchProcessor {
       );
     }
   }
+
+  public processRecordSync(
+    _record: BaseRecord
+  ): SuccessResponse | FailureResponse {
+    throw new Error('Not implemented');
+  }
 }
 
 const processor = new MyPartialProcessor(tableName);
 
-const recordHandler = (): number => {
-  return Math.floor(randomInt(1, 10));
+const recordHandler = async (record: SQSRecord): Promise<void> => {
+  const item = JSON.parse(record.body);
+  logger.info('Processed item', { item });
 };
 
 export const handler: SQSHandler = async (event, context) =>

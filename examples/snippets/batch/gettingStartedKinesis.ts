@@ -11,7 +11,8 @@ const logger = new Logger();
 
 const recordHandler = async (record: KinesisStreamRecord): Promise<void> => {
   logger.info('Processing record', { record: record.kinesis.data });
-  const payload = JSON.parse(record.kinesis.data);
+  const data = Buffer.from(record.kinesis.data, 'base64').toString('utf8');
+  const payload = JSON.parse(data);
   logger.info('Processed item', { item: payload });
 };
 

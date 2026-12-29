@@ -150,7 +150,7 @@ Processing batches from Kinesis works in three stages:
 
 === "index.ts"
 
-    ```typescript hl_lines="1-5 9 12 19-21"
+    ```typescript hl_lines="1-5 9 12 20-22"
     --8<-- "examples/snippets/batch/gettingStartedKinesis.ts"
     ```
 
@@ -161,13 +161,13 @@ Processing batches from Kinesis works in three stages:
     The second record failed to be processed, therefore the processor added its sequence number in the response.
 
     ```json
-    --8<-- "examples/snippets/batch/samples/sampleKinesisEvent.json"
+    --8<-- "examples/snippets/batch/samples/sampleKinesisResponse.json"
     ```
 
 === "Sample event"
 
     ```json
-    --8<-- "examples/snippets/batch/samples/sampleKinesisResponse.json"
+    --8<-- "examples/snippets/batch/samples/sampleKinesisEvent.json"
     ```
 
 ### Processing messages from DynamoDB
@@ -458,7 +458,7 @@ For these scenarios, you can subclass `BatchProcessor` and quickly override `suc
 
 Let's suppose you'd like to add a metric named `BatchRecordFailures` for each batch record that failed processing
 
-```typescript hl_lines="3 15 19 26 32" title="Extending failure handling mechanism in BatchProcessor"
+```typescript hl_lines="3 15 19 26-28 34" title="Extending failure handling mechanism in BatchProcessor"
 --8<-- "examples/snippets/batch/extendingFailure.ts"
 ```
 
@@ -493,21 +493,21 @@ classDiagram
         +prepare()
         +clean()
         +processRecord(record: BaseRecord)
-        +processRecordSyc(record: BaseRecord)
+        +processRecordSync(record: BaseRecord)
     }
     BasePartialProcessor <|-- YourCustomProcessor : extends
 ```
 <i>Visual representation to bring your own processor</i>
 </center>
 
-* **`prepare()`** – called once as part of the processor initialization
-* **`clean()`** – teardown logic called once after `processRecord` completes
-* **`processRecord()`** – If you need to implement asynchronous logic, use this method, otherwise define it in your class with empty logic
-* **`processRecordSync()`** – handles all processing logic for each individual message of a batch, including calling the `recordHandler` (`this.handler`)
+* **`prepare()`** – called once before the batch is processed. Call `super.prepare()` to clear the results of the previous batch
+* **`clean()`** – called once after the batch is processed. Call `super.clean()` to add the failed records to the response. Don't start asynchronous work here, because it isn't awaited
+* **`processRecord()`** – handles all processing logic for each individual message of a batch, including calling the `recordHandler` (`this.handler`)
+* **`processRecordSync()`** – only used by `processPartialResponseSync`, otherwise define it in your class and throw an error
 
 You can then pass this class to `processPartialResponse` to process the records in your Lambda handler function.
 
-```typescript hl_lines="21 35 55 60 72 88" title="Creating a custom batch processor"
+```typescript hl_lines="19 33 43 57 77 92" title="Creating a custom batch processor"
 --8<-- "examples/snippets/batch/customPartialProcessor.ts"
 ```
 

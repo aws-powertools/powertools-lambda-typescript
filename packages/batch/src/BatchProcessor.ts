@@ -47,7 +47,8 @@ import type { BaseRecord, FailureResponse, SuccessResponse } from './types.js';
  * const processor = new BatchProcessor(EventType.KinesisDataStreams);
  *
  * const recordHandler = async (record: KinesisStreamRecord): Promise<void> => {
- *   const payload = JSON.parse(record.kinesis.data);
+ *   const data = Buffer.from(record.kinesis.data, 'base64').toString('utf8');
+ *   const payload = JSON.parse(data);
  * };
  *
  * export const handler: KinesisStreamHandler = async (event, context) =>
@@ -89,6 +90,7 @@ import type { BaseRecord, FailureResponse, SuccessResponse } from './types.js';
  *   processPartialResponse,
  * } from '@aws-lambda-powertools/batch';
  * import { parser } from '@aws-lambda-powertools/batch/parser';
+ * import { JSONStringified } from '@aws-lambda-powertools/parser/helpers';
  * import { SqsRecordSchema } from '@aws-lambda-powertools/parser/schemas';
  * import type { SQSHandler } from 'aws-lambda';
  * import { z } from 'zod';
@@ -98,7 +100,7 @@ import type { BaseRecord, FailureResponse, SuccessResponse } from './types.js';
  * const processor = new BatchProcessor(EventType.SQS, {
  *   parser,
  *   schema: SqsRecordSchema.extend({
- *     body: myItemSchema,
+ *     body: JSONStringified(myItemSchema),
  *   }),
  * });
  *

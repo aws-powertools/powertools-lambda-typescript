@@ -58,7 +58,7 @@ Set the labels and assignee, and the type if the issue doesn't have one yet, the
 ### Type and labels
 
 Issues opened from a template already carry its type. When an issue has no type, set it to the `type:` of the matching template in `.github/ISSUE_TEMPLATE/` (`Bug`, `Feature`, `Maintenance`, `Docs`); labels never carry the type. Match the title to the template's prefix, such as `Bug:`.
-Remove `triage`, and use the area labels listed in `MAINTAINERS.md`, checking that the area label exists in the repo. Add `help-wanted` when the scope is settled and nobody has offered to do the work.
+Remove `triage`, and use the area and issue lifecycle labels listed in `MAINTAINERS.md`, checking that the label exists in the repo. Add `help-wanted` when the scope is settled and nobody has offered to do the work.
 
 ### Assignee
 

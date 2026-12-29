@@ -1,4 +1,6 @@
+import assert from 'node:assert';
 import { describe, expect, it } from 'vitest';
+import { isRecord } from '../../src/typeUtils.js';
 import {
   UnmarshallDynamoDBAttributeError,
   unmarshallDynamoDB,
@@ -252,7 +254,8 @@ describe('Function: unmarshallDynamoDB', () => {
     const result = unmarshallDynamoDB(value);
 
     // Assess
-    expect(Object.hasOwn(result as object, '__proto__')).toBe(true);
+    assert(isRecord(result));
+    expect(Object.hasOwn(result, '__proto__')).toBe(true);
     expect(result).toStrictEqual(
       Object.fromEntries([['__proto__', 'test string']])
     );
@@ -269,9 +272,11 @@ describe('Function: unmarshallDynamoDB', () => {
     };
 
     // Act
-    const result = unmarshallDynamoDB(value) as { Message: object };
+    const result = unmarshallDynamoDB(value);
 
     // Assess
+    assert(isRecord(result));
+    assert(isRecord(result.Message));
     expect(Object.hasOwn(result.Message, '__proto__')).toBe(true);
     expect(Object.getPrototypeOf(result.Message)).toBe(Object.prototype);
   });

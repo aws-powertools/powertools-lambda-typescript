@@ -122,6 +122,7 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
 
     for (const msg of this.failureMessages) {
       failures.push({
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: this collector only runs for DynamoDB streams, and checking the record shape would change runtime behavior
         itemIdentifier: (msg as DynamoDBRecord).dynamodb?.SequenceNumber ?? '',
       });
     }
@@ -140,6 +141,7 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
     const failures: PartialItemFailures[] = [];
 
     for (const msg of this.failureMessages) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: this collector only runs for Kinesis streams, and checking the record shape would change runtime behavior
       const msgId = (msg as KinesisStreamRecord).kinesis.sequenceNumber;
       failures.push({ itemIdentifier: msgId });
     }
@@ -158,6 +160,7 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
     const failures: PartialItemFailures[] = [];
 
     for (const msg of this.failureMessages) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: this collector only runs for SQS queues, and checking the record shape would change runtime behavior
       const msgId = (msg as SQSRecord).messageId;
       failures.push({ itemIdentifier: msgId });
     }

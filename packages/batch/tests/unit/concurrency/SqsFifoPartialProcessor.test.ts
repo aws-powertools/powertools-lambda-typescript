@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { InvokeStore } from '@aws/lambda-invoke-store';
 import { sequence } from '@aws-lambda-powertools/testing-utils';
 import type { SQSRecord } from 'aws-lambda';
@@ -16,11 +17,13 @@ import { sqsRecordFactory } from '../../helpers/factories.js';
 
 type ProcessResult = { status: string; body: unknown; record: SQSRecord }[];
 
-const tupleToObject = (tuple: SuccessResponse | FailureResponse) => ({
-  status: tuple[0],
-  body: tuple[1],
-  record: tuple[2] as SQSRecord,
-});
+const tupleToObject = ([status, body, record]:
+  | SuccessResponse
+  | FailureResponse) => {
+  assert('messageId' in record);
+
+  return { status, body, record };
+};
 
 type ProcessorConfig = {
   name: string;
@@ -329,6 +332,12 @@ describe('SQS FIFO Processors concurrent invocation isolation', () => {
             return record.body;
           });
           const handlerB = vi.fn((record: SQSRecord) => record.body);
+          const optionsA: BatchProcessingOptions<
+            InstanceType<typeof processorClass>
+          > = {
+            skipGroupOnError: true,
+            throwOnFullBatchFailure: false,
+          };
 
           // Act
           const [resultAPromise, resultBPromise] = await sequence<
@@ -338,12 +347,7 @@ describe('SQS FIFO Processors concurrent invocation isolation', () => {
             {
               sideEffects: [
                 () => {
-                  processor.register(recordsA, handlerA, {
-                    skipGroupOnError: true,
-                    throwOnFullBatchFailure: false,
-                  } as BatchProcessingOptions<
-                    InstanceType<typeof processorClass>
-                  >);
+                  processor.register(recordsA, handlerA, optionsA);
                 },
                 () => {}, // Wait for inv2 to register
               ],

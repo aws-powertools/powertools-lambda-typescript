@@ -618,7 +618,7 @@ describe('Batch processing with Parser Integration', () => {
     );
   });
 
-  it.each([
+  it.each<{ case: string; schema: StandardSchemaV1 }>([
     {
       case: 'a transform throws',
       schema: SqsRecordSchema.extend({
@@ -635,7 +635,7 @@ describe('Batch processing with Parser Integration', () => {
           vendor: 'custom',
           validate: async (value: unknown) => ({ value }),
         },
-      } as StandardSchemaV1,
+      },
     },
     {
       case: 'the schema has an asynchronous refinement',

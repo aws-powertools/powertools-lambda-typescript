@@ -184,7 +184,7 @@ import type {
  * For more usage examples, see [our documentation](https://docs.aws.amazon.com/powertools/typescript/latest/features/parameters/).
  */
 class AppConfigProvider extends BaseProvider {
-  public declare client: AppConfigDataClient;
+  declare public client: AppConfigDataClient;
   protected configurationTokenStore = new Map<
     string,
     { value: string; expiration: number }
@@ -200,6 +200,7 @@ class AppConfigProvider extends BaseProvider {
     awsSdkV3Client,
   }: AppConfigProviderOptions) {
     super({
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the SDK constructor requires its concrete config type while BaseProvider intentionally accepts unknown client configuration
       awsSdkV3ClientPrototype: AppConfigDataClient as new (
         config?: unknown
       ) => AppConfigDataClient,
@@ -258,6 +259,7 @@ class AppConfigProvider extends BaseProvider {
       InferredFromOptionsType
     >
   > {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic get return type is the public contract selected by the caller's explicit type and options
     return super.get(name, options) as Promise<
       GetMaybeUndefined<
         AppConfigGetOutput<ExplicitUserProvidedType, InferredFromOptionsType>,

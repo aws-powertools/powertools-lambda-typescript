@@ -25,8 +25,10 @@ const ASYNC_VALIDATION_ERROR_NAME = '$ZodAsyncError';
  *
  * @param schema - the schema to check
  */
-const isSyncValidator = (schema: unknown): schema is SyncValidator =>
-  typeof (schema as SyncValidator).safeParse === 'function';
+const isSyncValidator = (
+  schema: StandardSchemaV1
+): schema is StandardSchemaV1 & SyncValidator =>
+  'safeParse' in schema && typeof schema.safeParse === 'function';
 
 /**
  * Builds the error to throw when validating a schema returned a `Promise`.
@@ -172,10 +174,12 @@ function parse<T extends StandardSchemaV1, E extends Envelope>(
 ): InferOutput<T> | ParsedResult<unknown, InferOutput<T>> {
   if (envelope && safeParse) {
     // biome-ignore lint/suspicious/noExplicitAny: at least for now, we need to broaden the type because the envelope's parse and safeParse methods are not typed with StandardSchemaV1 but with ZodSchema
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public envelope API requires a Zod schema while parse supports any Standard Schema and changing either public type is out of scope
     return envelope.safeParse(data, schema as any);
   }
   if (envelope) {
     // biome-ignore lint/suspicious/noExplicitAny: at least for now, we need to broaden the type because the envelope's parse and safeParse methods are not typed with StandardSchemaV1 but with ZodSchema
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public envelope API requires a Zod schema while parse supports any Standard Schema and changing either public type is out of scope
     return envelope.parse(data, schema as any);
   }
 

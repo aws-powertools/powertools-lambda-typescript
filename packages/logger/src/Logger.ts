@@ -5,11 +5,7 @@ import {
   isNullOrUndefined,
   Utility,
 } from '@aws-lambda-powertools/commons';
-import type {
-  AsyncHandler,
-  HandlerMethodDecorator,
-  SyncHandler,
-} from '@aws-lambda-powertools/commons/types';
+import type { HandlerMethodDecorator } from '@aws-lambda-powertools/commons/types';
 import {
   getBooleanFromEnv,
   getNumberFromEnv,
@@ -500,9 +496,9 @@ class Logger extends Utility implements LoggerInterface {
   ): HandlerMethodDecorator {
     return (_target, _propertyKey, descriptor) => {
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Method descriptors have a handler, but TypedPropertyDescriptor also covers accessors without a value.
-      const originalMethod = descriptor.value as
-        | SyncHandler<Handler>
-        | AsyncHandler<Handler>;
+      const originalMethod = descriptor.value as (
+        ...args: Parameters<Handler>
+      ) => unknown;
       const loggerRef = this;
       // Use a function() {} instead of an () => {} arrow function so that we can
       // access `myClass` as `this` in a decorated `myClass.myMethod()`.

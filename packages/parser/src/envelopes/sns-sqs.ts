@@ -76,6 +76,7 @@ export const SnsSqsEnvelope = {
               {
                 code: 'custom',
                 input: record.body,
+                // biome-ignore lint/nursery/noUnsafeTypeAssertion: JSON.parse specifies that syntax failures throw SyntaxError instances
                 message: `Invalid JSON - ${(error as Error).message}`,
                 path: bodyPath,
               },
@@ -126,6 +127,7 @@ export const SnsSqsEnvelope = {
           error: createError(bodyPath, [
             {
               code: 'custom',
+              // biome-ignore lint/nursery/noUnsafeTypeAssertion: JSON.parse specifies that syntax failures throw SyntaxError instances
               message: `Invalid JSON - ${(error as Error).message}`,
               input: record.body,
               path: [],

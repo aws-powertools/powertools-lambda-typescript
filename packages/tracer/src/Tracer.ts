@@ -416,8 +416,9 @@ class Tracer extends Utility implements TracerInterface {
     options?: CaptureLambdaHandlerOptions
   ): HandlerMethodDecorator {
     return (_target, _propertyKey, descriptor) => {
-      // biome-ignore lint/style/noNonNullAssertion: The descriptor.value is the method this decorator decorates, it cannot be undefined.
-      const originalMethod = descriptor.value!;
+      const originalMethod: (...args: Parameters<Handler>) => unknown =
+        // biome-ignore lint/style/noNonNullAssertion: The descriptor.value is the method this decorator decorates, it cannot be undefined.
+        descriptor.value!;
       const tracerRef = this;
       // Use a function() {} instead of an () => {} arrow function so that we can
       // access `myClass` as `this` in a decorated `myClass.myMethod()`.

@@ -22,6 +22,7 @@ const decompressGzip = (
   try {
     return gunzipSync(data, { maxOutputLength }).toString('utf8');
   } catch (error) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node.js zlib errors expose their stable error code on an Error subtype not exported by node:zlib
     if ((error as { code?: string }).code !== 'ERR_BUFFER_TOO_LARGE') {
       throw error;
     }

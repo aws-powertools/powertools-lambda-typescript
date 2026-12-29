@@ -164,13 +164,17 @@ const getAppConfig = <
     });
   }
 
-  return (DEFAULT_PROVIDERS.appconfig as AppConfigProvider).get(name, {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the shared registry exposes the base provider interface, while this key is initialized only with AppConfigProvider
+  const provider = DEFAULT_PROVIDERS.appconfig as AppConfigProvider;
+  const result = provider.get(name, {
     maxAge: options?.maxAge,
     transform: options?.transform,
     forceFetch: options?.forceFetch,
     sdkOptions: options?.sdkOptions,
     throwOnMissing: options?.throwOnMissing,
-  }) as Promise<
+  });
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic output is the public contract selected by the caller's explicit type and options
+  return result as Promise<
     GetMaybeUndefined<
       AppConfigGetOutput<ExplicitUserProvidedType, InferredFromOptionsType>,
       InferredFromOptionsType

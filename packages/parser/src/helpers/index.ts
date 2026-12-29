@@ -88,6 +88,7 @@ const JSONStringified = <T extends ZodType>(schema: T) =>
       } catch (error) {
         ctx.addIssue({
           code: 'custom',
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: JSON.parse specifies that syntax failures throw SyntaxError instances
           message: `Invalid JSON - ${(error as Error).message}`,
           fatal: true,
         });

@@ -471,8 +471,8 @@ describe('Router Validation Integration', () => {
     // Prepare
     const responseSchema = z.object({ id: z.string(), name: z.string() });
 
-    // @ts-expect-error TS2345 testing for validation failure
     app.get('/users/:id', () => ({ id: '123' }), {
+      // @ts-expect-error - testing for validation failure
       validation: { res: { body: responseSchema } },
     });
 

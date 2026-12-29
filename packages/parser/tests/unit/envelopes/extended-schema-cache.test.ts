@@ -142,8 +142,8 @@ describe('Envelopes: extended schema cache', () => {
     const event = { ...eventBridgeEvent, detail: { id: 1 } };
 
     // Act & Assess
-    // Safe cast: simulates a JavaScript caller that passes no schema
     expect(() =>
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately omits the schema to verify runtime handling of an invalid JavaScript invocation
       EventBridgeEnvelope.parse(event, undefined as unknown as ZodType)
     ).toThrow(
       expect.objectContaining({

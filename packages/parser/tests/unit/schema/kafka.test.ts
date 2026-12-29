@@ -118,12 +118,13 @@ describe('Schema: Kafka', () => {
 
   it('parses a Kafka self-managed event', () => {
     // Prepare
-    const event = omit(
-      ['eventSourceArn', 'bootstrapServers'],
-      structuredClone(baseEvent)
-    );
-    (event as unknown as KafkaSelfManagedEvent).eventSource =
-      'SelfManagedKafka';
+    const event: KafkaSelfManagedEvent = {
+      ...omit(
+        ['eventSourceArn', 'bootstrapServers'],
+        structuredClone(baseEvent)
+      ),
+      eventSource: 'SelfManagedKafka',
+    };
 
     // Act
     const result = KafkaSelfManagedEventSchema.parse(event);
@@ -229,9 +230,10 @@ describe('Schema: Kafka', () => {
   it('returns an issue when the schema metadata has no dataFormat', () => {
     // Prepare
     const event = structuredClone(rawEvent);
-    (
-      event.records['mytopic-0'][0] as Record<string, unknown>
-    ).valueSchemaMetadata = { schemaId: '1234' };
+
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately adds malformed schema metadata omitted by the typed model to test runtime validation
+    const record = event.records['mytopic-0'][0] as Record<string, unknown>;
+    record.valueSchemaMetadata = { schemaId: '1234' };
 
     // Act
     const result = KafkaMskEventSchema.safeParse(event);

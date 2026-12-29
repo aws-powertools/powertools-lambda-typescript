@@ -10,6 +10,7 @@ import type {
 import { getTestEvent, omit } from '../helpers/utils.js';
 
 describe('Schema: AppSync Events', () => {
+  type PublishEvent = AppSyncEventsPublishEvent;
   const eventsPath = 'appsync-events';
   const baseEvent = getTestEvent<AppSyncEventsSubscribeEvent>({
     eventsPath,
@@ -27,9 +28,8 @@ describe('Schema: AppSync Events', () => {
 
     it('parses a publish event', () => {
       // Prepare
-      const event = structuredClone(
-        baseEvent
-      ) as unknown as AppSyncEventsPublishEvent;
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the subscribe fixture is converted into a complete publish event before it is parsed
+      const event = structuredClone(baseEvent) as unknown as PublishEvent;
       event.info.operation = 'PUBLISH';
       event.events = [
         {
@@ -61,9 +61,8 @@ describe('Schema: AppSync Events', () => {
 
     it('parses a publish event carrying the result of a previous operation', () => {
       // Prepare
-      const event = structuredClone(
-        baseEvent
-      ) as unknown as AppSyncEventsPublishEvent;
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the subscribe fixture is converted into a complete publish event before it is parsed
+      const event = structuredClone(baseEvent) as unknown as PublishEvent;
       event.info.operation = 'PUBLISH';
       event.prev = 'previous-result-data';
       event.events = [

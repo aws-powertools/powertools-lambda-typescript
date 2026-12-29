@@ -273,6 +273,7 @@ class SSMProvider extends BaseProvider {
 
   public constructor(config?: SSMProviderOptions) {
     super({
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the SDK constructor requires its concrete config type while BaseProvider intentionally accepts unknown client configuration
       awsSdkV3ClientPrototype: SSMClient as new (config?: unknown) => SSMClient,
       ...(config ?? {}),
     });
@@ -315,6 +316,7 @@ class SSMProvider extends BaseProvider {
       InferredFromOptionsType
     >
   > {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic get return type is the public contract selected by the caller's explicit type and options
     return super.get(name, options) as Promise<
       GetMaybeUndefined<
         SSMGetOutput<ExplicitUserProvidedType, InferredFromOptionsType>,
@@ -381,6 +383,7 @@ class SSMProvider extends BaseProvider {
 
     this.invalidateCache(name);
 
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a successful PutParameter response includes Version and the public set contract returns it as a number
     return result.Version as number;
   }
 
@@ -425,6 +428,7 @@ class SSMProvider extends BaseProvider {
     | SSMGetMultipleOutput<ExplicitUserProvidedType, InferredFromOptionsType>
     | undefined
   > {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic getMultiple return type is the public contract selected by the caller's explicit type and options
     return super.getMultiple(path, options) as Promise<
       | SSMGetMultipleOutput<ExplicitUserProvidedType, InferredFromOptionsType>
       | undefined
@@ -542,9 +546,8 @@ class SSMProvider extends BaseProvider {
       }
     }
 
-    return response as unknown as Promise<
-      SSMGetParametersByNameOutput<ExplicitUserProvidedType>
-    >;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic output is the public contract selected by the caller's explicit type for each returned parameter
+    return response as SSMGetParametersByNameOutput<ExplicitUserProvidedType>;
   }
 
   /**
@@ -770,6 +773,7 @@ class SSMProvider extends BaseProvider {
       if (cachedValue) {
         cached.set(
           parameterName,
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: this cache is populated only with parameter strings or transformed JSON records
           cachedValue.value as Record<string, string | Record<string, unknown>>
         );
       } else {
@@ -799,18 +803,17 @@ class SSMProvider extends BaseProvider {
     let errors: string[] = [];
 
     // Slice object into chunks of max permissible batch size
-    const chunks = Object.entries(parameters).reduce(
-      (acc, [parameterName, parameterOptions], index) => {
-        const chunkIndex = Math.floor(index / this.maxGetParametersItems);
-        if (!acc[chunkIndex]) {
-          acc[chunkIndex] = new Map();
-        }
-        acc[chunkIndex].set(parameterName, parameterOptions);
+    const chunks = Object.entries(parameters).reduce<
+      Map<string, SSMGetParametersByNameOptions>[]
+    >((acc, [parameterName, parameterOptions], index) => {
+      const chunkIndex = Math.floor(index / this.maxGetParametersItems);
+      if (!acc[chunkIndex]) {
+        acc[chunkIndex] = new Map();
+      }
+      acc[chunkIndex].set(parameterName, parameterOptions);
 
-        return acc;
-      },
-      [] as Map<string, SSMGetParametersByNameOptions>[]
-    );
+      return acc;
+    }, []);
 
     // Fetch each chunk and merge results
     for (const chunk of chunks) {

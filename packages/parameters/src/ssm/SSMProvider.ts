@@ -19,6 +19,7 @@ import {
   SSMClient,
 } from '@aws-sdk/client-ssm';
 import { BaseProvider } from '../base/BaseProvider.js';
+import { GetOptions } from '../base/GetOptions.js';
 import { transformValue } from '../base/transformValue.js';
 import { CacheKeyKind, DEFAULT_MAX_AGE_SECS } from '../constants.js';
 import { GetParameterError, SetParameterError } from '../errors.js';
@@ -490,10 +491,10 @@ class SSMProvider extends BaseProvider {
     const configs = {
       ...{
         decrypt: this.resolveDecryptionConfigValue({}) || false,
-        maxAge: DEFAULT_MAX_AGE_SECS,
         throwOnError: true,
       },
       ...options,
+      maxAge: new GetOptions(options).maxAge,
     };
 
     let response: Record<string, unknown> = {};

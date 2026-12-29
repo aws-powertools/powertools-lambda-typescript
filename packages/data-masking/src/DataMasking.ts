@@ -584,12 +584,14 @@ const closestAncestor = (
 /**
  * Reads the property `key` of `node`.
  *
+ * `key` always comes from `childEntries` on this same `node`, so it is an own property or,
+ * in a sparse array, the index of a hole. An own property shadows any accessor of the same
+ * name on the prototype chain.
+ *
  * @param node - A plain object or array reached by walking a resolved path
  * @param key - Own property name or array index
  */
 const propertyOf = (node: unknown, key: string): unknown =>
-  // `key` always comes from `childEntries` on this same `node`, so it is an own property,
-  // shadowing any accessor of the same name on the prototype chain.
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `node` is an object or array the path already walked through
   (node as Record<string, unknown>)[key];
 

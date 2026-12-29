@@ -167,7 +167,7 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
    * {@link BasePersistenceLayer.getHashedIdempotencyKey | `getHashedIdempotencyKey()`}.
    *
    * @param data - the data payload that will be hashed to create the hash portion of the idempotency key
-   * @param options - operation options; when `options.identity` is provided its key is used instead of hashing `data` again, so the record is deleted even if `data` was mutated after the identity was resolved by {@link BasePersistenceLayer.getRecordIdentity | `getRecordIdentity()`}
+   * @param options - operation options; when `options.identity` is provided its key is used instead of hashing `data` again, so the record is deleted even if `data` was mutated after the identity was resolved by {@link BasePersistenceLayer.getRecordIdentity | `getRecordIdentity()`}; when `options.owner` is provided the persistence layer can leave the record of another owner in place
    */
   public async deleteRecord(
     data: JSONValue,
@@ -180,6 +180,7 @@ abstract class BasePersistenceLayer implements BasePersistenceLayerInterface {
     const idempotencyRecord = new IdempotencyRecord({
       idempotencyKey,
       status: IdempotencyRecordStatus.EXPIRED,
+      owner: options?.owner,
     });
 
     await this._deleteRecord(idempotencyRecord);

@@ -1,6 +1,6 @@
 # Maintainers playbook
 
-This is the operational runbook for maintainers of Powertools for AWS Lambda (TypeScript): who the maintainers are, the labels we use, and the step-by-step processes we follow to triage, release, and operate the project.
+This is the operational runbook for maintainers of Powertools for AWS Lambda (TypeScript): who the maintainers are, how the project is governed, the labels we use, and the step-by-step processes we follow to triage, release, and operate the project.
 
 If you're looking to contribute, read [CONTRIBUTING.md](./CONTRIBUTING.md) instead.
 
@@ -27,6 +27,40 @@ Previous active maintainers who contributed to this project.
 | Chadchapol Vittavutkarnvej | [ijemmy](https://github.com/ijemmy)             | Booking.com |
 | Alan Churley               | [alan-churley](https://github.com/alan-churley) | CloudCall   |
 | Michael Bahr               | [bahrmichael](https://github.com/bahrmichael)   | Stedi       |
+
+## Governance
+
+Powertools for AWS Lambda (TypeScript) is an open source project owned by AWS. The maintainers run it day to day, and AWS makes the final decision on what the project includes.
+
+### Roles
+
+- **Contributors** are anyone who opens an issue, a discussion, or a pull request. [CONTRIBUTING.md](./CONTRIBUTING.md) lists what we expect from a contribution.
+- **Maintainers** are the people listed in [Current maintainers](#current-maintainers). They triage issues, review and merge pull requests, prepare releases, and work with Amazon Security on vulnerability reports. This playbook describes each of those tasks.
+- **Emeritus maintainers** are past maintainers. They have no duties and no access, and we list them to credit their work.
+- **The `core` team** of the `aws-powertools` GitHub organization leads Powertools for AWS Lambda across languages. Its members are admins of this repository.
+
+### How decisions are made
+
+A maintainer decides on each issue and pull request, based on our [tenets](https://docs.aws.amazon.com/powertools/typescript/latest/#tenets) and on how many customers it helps.
+Every pull request needs an approving review, and someone other than the person who pushed last must give it.
+Larger changes start as an [RFC](./CONTRIBUTING.md#what-we-look-for-when-reviewing-an-rfc), and maintainers decide after the community has had a chance to comment.
+Maintainers explain each decision in the issue, pull request, or discussion where they made it.
+
+When maintainers disagree, they discuss it in the open issue or pull request. If they still can't agree, the `core` team decides.
+
+### Roadmap
+
+We don't keep a separate roadmap document. Planned work lives in GitHub issues, where the issue type and area labels say what the work is, and the [board of activities](https://github.com/orgs/aws-powertools/projects/7) and state labels say where it stands.
+Requests that don't fit our tenets are closed as not planned with an explanation, so the closed issues are the record of what we won't do.
+
+### Continuity
+
+The project doesn't depend on any one person:
+
+- Several people are admins of this repository, and only repository admins can make a release.
+- `Make Release` publishes to npm with Trusted Publishing, so releasing needs no personal token. A shared AWS account, `aws-powertools-bot`, co-owns every package on npm.
+- The AWS accounts that publish the Lambda layers and host the documentation belong to AWS, not to individuals.
+- This playbook documents every release and operations step, so any maintainer or admin can follow it.
 
 ## Labels
 

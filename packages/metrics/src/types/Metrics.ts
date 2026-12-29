@@ -102,7 +102,7 @@ type EmfOutput = Readonly<{
     Timestamp: number;
     CloudWatchMetrics: {
       Namespace: string;
-      Dimensions: [string[]];
+      Dimensions: string[][];
       Metrics: MetricDefinition[];
     }[];
   };

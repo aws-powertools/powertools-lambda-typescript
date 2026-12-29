@@ -817,8 +817,7 @@ class Metrics extends Utility implements MetricsInterface {
         CloudWatchMetrics: [
           {
             Namespace: this.namespace || DEFAULT_NAMESPACE,
-            // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public EmfOutput type declares a single dimension set, but EMF allows any number of them
-            Dimensions: dimensionNames as [string[]],
+            Dimensions: dimensionNames,
             Metrics: metricDefinitions,
           },
         ],

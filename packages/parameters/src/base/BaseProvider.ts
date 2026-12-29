@@ -218,6 +218,7 @@ abstract class BaseProvider implements BaseProviderInterface {
     } catch (error) {
       if (error instanceof TransformParameterError) throw error;
       if (error instanceof ParameterNotFoundError) throw error;
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: provider and transform failures are Error instances, and retaining the message preserves the existing error contract
       throw new GetParameterError((error as Error).message, {
         cause: error,
       });
@@ -244,6 +245,7 @@ abstract class BaseProvider implements BaseProviderInterface {
       !this.hasKeyExpiredInCache(key)
     ) {
       // biome-ignore lint/style/noNonNullAssertion: If the code enters in this block, then the key must exist & not have been expired
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: getMultiple only caches records after validating them below
       return this.store.get(key)!.value as Record<string, unknown>;
     }
 
@@ -256,6 +258,7 @@ abstract class BaseProvider implements BaseProviderInterface {
         );
       }
     } catch (error) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: provider and validation failures are Error instances, and retaining the message preserves the existing error contract
       throw new GetParameterError((error as Error).message, {
         cause: error,
       });
@@ -281,8 +284,10 @@ abstract class BaseProvider implements BaseProviderInterface {
             // Otherwise wrap—but preserve the original stack
             const wrapped = new TransformParameterError(
               configs.transform,
+              // biome-ignore lint/nursery/noUnsafeTypeAssertion: transform failures are Error instances because transformValue wraps parser and decoder failures
               (error as Error).message
             );
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: the same known Error instance supplies the stack preserved on the wrapper
             wrapped.stack = (error as Error).stack;
             throw wrapped;
           }

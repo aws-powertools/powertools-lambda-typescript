@@ -7,6 +7,7 @@ import { SigV4Signer } from '../../src/sigv4.js';
 const signer = new SigV4Signer({ service: 'execute-api' });
 const signedFetch = createSignedFetcher(signer);
 
+// biome-ignore lint/nursery/noUnsafeTypeAssertion: the Lambda runtime always sets AWS_REGION
 const region = process.env.AWS_REGION as string;
 
 export const handler = async () => {
@@ -79,7 +80,9 @@ export const handler = async () => {
   const staticSigner = new SigV4Signer({
     service: 'execute-api',
     credentials: {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the Lambda runtime always sets the execution role credentials
       accessKeyId: process.env.AWS_ACCESS_KEY_ID as string,
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the Lambda runtime always sets the execution role credentials
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY as string,
       sessionToken: process.env.AWS_SESSION_TOKEN,
     },
@@ -99,7 +102,7 @@ export const handler = async () => {
       method: 'POST',
       body: stream,
       duplex: 'half',
-    } as RequestInit);
+    });
     results.streamingError = 'NO_ERROR_THROWN';
   } catch (err) {
     results.streamingError =

@@ -9,28 +9,16 @@ exclude_docs: |
   /requirements.*
 watch: [
   docs,
-  packages/batch/src,
   examples/snippets/batch,
-  packages/commons/src,
-  packages/event-handler/src,
   examples/snippets/event-handler,
-  packages/idempotency/src,
   examples/snippets/idempotency,
-  packages/jmespath/src,
   examples/snippets/jmespath,
-  packages/logger/src,
   examples/snippets/logger,
-  packages/metrics/src,
   examples/snippets/metrics,
-  packages/parameters/src,
   examples/snippets/parameters,
-  packages/parser/src,
   examples/snippets/parser,
-  packages/tracer/src,
   examples/snippets/tracer,
-  packages/validation/src,
   examples/snippets/validation,
-  packages/kafka/src,
   examples/snippets/kafka,
 ]
 
@@ -62,7 +50,120 @@ nav:
   - features/feature-flags.md
   - features/metadata.md
   - Environment variables: environment-variables.md
-  - API reference: api/
+  - API reference:
+      - api/index.md
+      - Batch Processing:
+          - api/batch/processors.md
+          - api/batch/base.md
+          - api/batch/parser.md
+          - api/batch/errors.md
+          - api/batch/types.md
+      - Commons:
+          - api/commons/utilities.md
+          - api/commons/environment.md
+          - api/commons/metadata.md
+          - api/commons/types.md
+      - Data Masking:
+          - api/data-masking/data-masking.md
+          - api/data-masking/kms.md
+          - api/data-masking/errors.md
+          - api/data-masking/types.md
+      - Event Handler:
+          - HTTP:
+              - api/event-handler/http/router.md
+              - api/event-handler/http/middleware.md
+              - api/event-handler/http/openapi.md
+              - api/event-handler/http/web-function.md
+              - api/event-handler/http/errors.md
+              - api/event-handler/http/utilities.md
+          - api/event-handler/appsync-events.md
+          - api/event-handler/appsync-graphql.md
+          - api/event-handler/bedrock-agents.md
+          - api/event-handler/types.md
+      - Feature Flags:
+          - api/feature-flags/feature-flags.md
+          - api/feature-flags/appconfig.md
+          - api/feature-flags/appconfig-agent.md
+          - api/feature-flags/envelope.md
+          - api/feature-flags/errors.md
+          - api/feature-flags/types.md
+      - Idempotency:
+          - api/idempotency/idempotency.md
+          - api/idempotency/middleware.md
+          - api/idempotency/dynamodb.md
+          - api/idempotency/cache.md
+          - api/idempotency/persistence.md
+          - api/idempotency/errors.md
+          - api/idempotency/types.md
+      - JMESPath:
+          - api/jmespath/search.md
+          - api/jmespath/envelopes.md
+          - api/jmespath/functions.md
+          - api/jmespath/errors.md
+          - api/jmespath/types.md
+      - Kafka:
+          - api/kafka/consumer.md
+          - api/kafka/errors.md
+          - api/kafka/types.md
+      - Logger:
+          - api/logger/logger.md
+          - api/logger/middleware.md
+          - api/logger/formatter.md
+          - api/logger/correlation-id.md
+          - api/logger/types.md
+      - Metrics:
+          - api/metrics/metrics.md
+          - api/metrics/middleware.md
+          - api/metrics/types.md
+      - Parameters:
+          - api/parameters/ssm.md
+          - api/parameters/secrets.md
+          - api/parameters/dynamodb.md
+          - api/parameters/appconfig.md
+          - api/parameters/appconfig-agent.md
+          - api/parameters/errors.md
+          - api/parameters/base.md
+      - Parser:
+          - api/parser/parser.md
+          - Schemas:
+              - api/parser/schemas/alb.md
+              - api/parser/schemas/api-gateway.md
+              - api/parser/schemas/api-gateway-http.md
+              - api/parser/schemas/api-gateway-websocket.md
+              - api/parser/schemas/appsync.md
+              - api/parser/schemas/cloudformation.md
+              - api/parser/schemas/cloudwatch.md
+              - api/parser/schemas/cognito.md
+              - api/parser/schemas/connect.md
+              - api/parser/schemas/dynamodb.md
+              - api/parser/schemas/ecs.md
+              - api/parser/schemas/eventbridge.md
+              - api/parser/schemas/kafka.md
+              - api/parser/schemas/kinesis.md
+              - api/parser/schemas/firehose.md
+              - api/parser/schemas/lambda.md
+              - api/parser/schemas/s3.md
+              - api/parser/schemas/ses.md
+              - api/parser/schemas/sns.md
+              - api/parser/schemas/sqs.md
+              - api/parser/schemas/transfer-family.md
+              - api/parser/schemas/vpc-lattice.md
+          - api/parser/envelopes.md
+          - api/parser/helpers.md
+          - api/parser/types.md
+      - Signer:
+          - api/signer/sigv4.md
+          - api/signer/sigv4a.md
+          - api/signer/fetch.md
+          - api/signer/errors.md
+          - api/signer/types.md
+      - Tracer:
+          - api/tracer/tracer.md
+          - api/tracer/middleware.md
+          - api/tracer/types.md
+      - Validation:
+          - api/validation/validation.md
+          - api/validation/errors.md
   - Changelog: changelog.md
   - Versioning policy: versioning.md
   - Resources:
@@ -159,12 +260,6 @@ plugins:
         - snippets/node_modules/*
         - snippets/package.json
         - snippets/CHANGELOG.md
-  - typedoc:
-      source: 'packages/*'
-      output_dir: 'api'
-      tsconfig: 'tsconfig.json'
-      options: 'typedoc.json'
-      name: 'API Reference'
   - llmstxt:
       markdown_description: Powertools for AWS Lambda (TypeScript) is a developer toolkit to implement Serverless best practices and increase developer velocity. It provides a suite of utilities for AWS Lambda Functions that makes tracing with AWS X-Ray, structured logging and creating custom metrics asynchronously easier.
       full_output: llms-full.txt

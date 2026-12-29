@@ -394,6 +394,7 @@ describe('Function: getConfig', () => {
     // Bypass the public scalar type to exercise validation for JavaScript callers.
     const context = {
       invalid_key: value,
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid context values exercise runtime validation for JavaScript callers
     } as AppConfigAgentRequestOptions['context'];
 
     // Act
@@ -421,6 +422,7 @@ describe('Function: getConfig', () => {
     async (flag) => {
       // Prepare
       // Bypass the public string array type to exercise validation for JavaScript callers.
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid flag values exercise runtime validation for JavaScript callers
       const flags = ['valid', flag] as string[];
 
       // Act
@@ -1153,7 +1155,8 @@ describe('Function: getConfig', () => {
     ).rejects.toSatisfy(
       (error: Error) =>
         error instanceof GetParameterError &&
-        (error.cause as Error).name === 'TimeoutError'
+        error.cause instanceof Error &&
+        error.cause.name === 'TimeoutError'
     );
   });
 });

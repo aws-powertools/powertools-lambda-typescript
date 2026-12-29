@@ -54,7 +54,7 @@ class TestProvider extends BaseProvider {
     return this.buildCacheKey(kind, name, options);
   }
 
-  public _get(_name: string): Promise<string | undefined> {
+  public _get(_name: string): Promise<unknown> {
     throw new Error('Not implemented.');
   }
 
@@ -216,7 +216,9 @@ describe('Class: BaseProvider', () => {
       // Assess
       expect(error).toBeInstanceOf(ParameterNotFoundError);
       expect(error).toBeInstanceOf(GetParameterError);
-      expect((error as ParameterNotFoundError).cause).toBeUndefined();
+      if (error instanceof ParameterNotFoundError) {
+        expect(error.cause).toBeUndefined();
+      }
     });
 
     it('does not throw when the parameter resolves to a falsy but present value and throwOnMissing is set', async () => {
@@ -342,9 +344,7 @@ describe('Class: BaseProvider', () => {
       // Prepare
       const mockData = encoder.encode('my-value');
       const provider = new TestProvider();
-      vi.spyOn(provider, '_get').mockResolvedValue(
-        mockData as unknown as string
-      );
+      vi.spyOn(provider, '_get').mockResolvedValue(mockData);
 
       // Act
       const value = await provider.get('my-parameter');
@@ -358,7 +358,7 @@ describe('Class: BaseProvider', () => {
       // Prepare
       const provider = new TestProvider();
       vi.spyOn(provider, '_get').mockResolvedValue(
-        encoder.encode('{"snowman":"☃"}') as unknown as string
+        encoder.encode('{"snowman":"☃"}')
       );
 
       // Act
@@ -372,9 +372,7 @@ describe('Class: BaseProvider', () => {
       // Prepare
       const mockData = encoder.encode('my-value');
       const provider = new TestProvider();
-      vi.spyOn(provider, '_get').mockResolvedValue(
-        mockData as unknown as string
-      );
+      vi.spyOn(provider, '_get').mockResolvedValue(mockData);
 
       // Act & Assess
       await expect(
@@ -417,6 +415,7 @@ describe('Class: BaseProvider', () => {
       // Prepare
       const provider = new TestProvider();
       vi.spyOn(provider, '_getMultiple').mockResolvedValue(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid result exercises BaseProvider's runtime record validation
         'not an object' as unknown as Record<string, string>
       );
 
@@ -430,6 +429,7 @@ describe('Class: BaseProvider', () => {
       // Prepare
       const provider = new TestProvider();
       vi.spyOn(provider, '_getMultiple').mockResolvedValue(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid result exercises BaseProvider's runtime record validation
         'not an object' as unknown as Record<string, string>
       );
 
@@ -775,7 +775,9 @@ describe('Class: BaseProvider', () => {
       try {
         JSON.parse('{');
       } catch (parsingError) {
-        parsingMessage = (parsingError as Error).message;
+        if (parsingError instanceof Error) {
+          parsingMessage = parsingError.message;
+        }
       }
 
       // Act
@@ -788,9 +790,11 @@ describe('Class: BaseProvider', () => {
 
       // Assess
       expect(error).toBeInstanceOf(TransformParameterError);
-      expect((error as Error).message).toBe(
-        `Unable to transform value using 'json' transform: ${parsingMessage}`
-      );
+      if (error instanceof TransformParameterError) {
+        expect(error.message).toBe(
+          `Unable to transform value using 'json' transform: ${parsingMessage}`
+        );
+      }
     });
   });
 

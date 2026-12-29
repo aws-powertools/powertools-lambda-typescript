@@ -89,7 +89,9 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-      - name: Build docs website and API reference
+      - name: Generate API reference
+        run: npm run docs:api
+      - name: Build docs website
         env:
           ALIAS: ${{ inputs.alias }}
         run: |

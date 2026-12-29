@@ -53,7 +53,7 @@ const _call_get = async (
   } catch (err) {
     logger.log({
       test: testName,
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 };
@@ -79,7 +79,7 @@ const _call_get_multiple = async (
   } catch (err) {
     logger.log({
       test: testName,
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 };
@@ -105,7 +105,7 @@ const _call_get_parameters_by_name = async (
   } catch (err) {
     logger.log({
       test: testName,
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 };
@@ -123,7 +123,7 @@ const _call_set = async (
   } catch (err) {
     logger.log({
       test: testName,
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 };
@@ -196,7 +196,7 @@ export const handler = async (
   } catch (err) {
     logger.log({
       test: 'get-cached',
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 
@@ -214,7 +214,7 @@ export const handler = async (
   } catch (err) {
     logger.log({
       test: 'get-forced',
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 

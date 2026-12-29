@@ -148,6 +148,7 @@ const fetchConfigFromAgent = async (
     return value;
   } catch (error) {
     if (error instanceof GetParameterError) throw error;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: fetch and validation failures are Error instances, and retaining the message preserves the existing error contract
     throw new GetParameterError((error as Error).message, { cause: error });
   }
 };
@@ -335,11 +336,12 @@ const getConfig = async <
     value = localValue === '' ? undefined : localValue;
   }
 
-  return (
+  const result =
     value !== undefined && options.transform
       ? transformValue(value, options.transform, true, name)
-      : value
-  ) as AppConfigAgentGetConfigOutput<
+      : value;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic return type is the public contract selected by the caller's explicit type and transform options
+  return result as AppConfigAgentGetConfigOutput<
     ExplicitUserProvidedType,
     InferredFromOptionsType
   >;

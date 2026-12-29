@@ -66,12 +66,13 @@ describe('Signer E2E tests', () => {
         `Could not find the results log line. Logs:\n${logs.getAllFunctionLogs().join('\n')}`
       );
     }
-    const parsed = JSON.parse(resultLine.slice(resultLine.indexOf('{')));
+    const parsed: Record<string, unknown> = JSON.parse(
+      resultLine.slice(resultLine.indexOf('{'))
+    );
     // If the runtime wrapped the console output in a JSON envelope, the actual
     // payload is stringified under `message`.
-    results = (
-      'unsignedGet' in parsed ? parsed : JSON.parse(parsed.message)
-    ) as Record<string, unknown>;
+    results =
+      'unsignedGet' in parsed ? parsed : JSON.parse(String(parsed.message));
   });
 
   it('denies an unsigned request', () => {

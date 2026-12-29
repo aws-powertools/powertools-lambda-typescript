@@ -56,7 +56,7 @@ const _call_get = async (
   } catch (err) {
     logger.log({
       test: testName,
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 };
@@ -99,7 +99,7 @@ export const handler = async (
   } catch (err) {
     logger.log({
       test: 'get-cached',
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 
@@ -119,7 +119,7 @@ export const handler = async (
   } catch (err) {
     logger.log({
       test: 'get-forced',
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
   // Test 7
@@ -152,7 +152,7 @@ export const handler = async (
   } catch (err) {
     logger.log({
       test: 'get-expired',
-      error: (err as Error).message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 };

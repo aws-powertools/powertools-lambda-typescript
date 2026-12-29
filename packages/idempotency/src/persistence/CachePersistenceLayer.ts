@@ -160,7 +160,7 @@ class CachePersistenceLayer extends BasePersistenceLayer {
     } catch (error) {
       throw new IdempotencyPersistenceConsistencyError(
         'Idempotency persistency consistency error, needs to be removed',
-        error as Error
+        { cause: error }
       );
     }
   }

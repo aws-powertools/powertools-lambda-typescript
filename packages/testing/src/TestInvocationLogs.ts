@@ -90,9 +90,7 @@ class TestInvocationLogs {
           return parsedLog.level === levelToFilter;
         } catch {
           // If log is not from structured logging : such as metrics one.
-          return (
-            (log.split('\t')[2] as keyof typeof LogLevel) === levelToFilter
-          );
+          return log.split('\t')[2] === levelToFilter;
         }
       });
     }

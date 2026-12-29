@@ -1,4 +1,4 @@
-import { channel } from 'node:diagnostics_channel';
+import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel';
 import http from 'node:http';
 import https from 'node:https';
 import { URL } from 'node:url';
@@ -41,6 +41,17 @@ vi.mock('aws-xray-sdk-core', async (importOriginal) => ({
     ...mocks,
   },
 }));
+
+vi.mock('node:diagnostics_channel', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('node:diagnostics_channel')>();
+
+  return {
+    ...original,
+    subscribe: vi.fn(original.subscribe),
+    unsubscribe: vi.fn(original.unsubscribe),
+  };
+});
 
 vi.mock('@aws-lambda-powertools/commons', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@aws-lambda-powertools/commons')>()),
@@ -748,6 +759,71 @@ describe('Class: ProviderService', () => {
       // Assess
       expect(subsegment.close).toHaveBeenCalledTimes(1);
       expect(subsegment.addErrorFlag).toHaveBeenCalledTimes(0);
+    });
+
+    it('traces each request once when multiple instances are instrumented', () => {
+      // Prepare
+      const segment = new Subsegment('## dummySegment');
+      const providers = [new ProviderService(), new ProviderService()];
+      for (const provider of providers) {
+        vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+      }
+
+      // Act
+      for (const provider of providers) {
+        provider.instrumentFetch();
+      }
+      const request = mockFetch({
+        origin: 'https://aws.amazon.com',
+        path: '/blogs',
+      });
+
+      // Assess
+      expect(segment.subsegments).toHaveLength(1);
+      expect(request.addHeader).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the subsegment of an in-flight request when another instance is instrumented', () => {
+      // Prepare
+      const segment = new Subsegment('## dummySegment');
+      const provider = new ProviderService();
+      vi.spyOn(provider, 'getSegment').mockImplementation(() => segment);
+      provider.instrumentFetch();
+      const request = mockFetchRequest({
+        origin: 'https://aws.amazon.com',
+        path: '/blogs',
+      });
+
+      // Act
+      new ProviderService().instrumentFetch();
+      mockFetchResponse(request);
+
+      // Assess
+      const [subsegment] = segment.subsegments as HttpSubsegment[];
+      expect(subsegment.http.response).toEqual({ status: 200 });
+      expect(subsegment.isClosed()).toBe(true);
+    });
+
+    it('unsubscribes all the handlers of the previous instance when another one is instrumented', () => {
+      // Prepare
+      new ProviderService().instrumentFetch();
+      const previousSubscriptions = [...vi.mocked(subscribe).mock.calls];
+      vi.mocked(unsubscribe).mockClear();
+
+      // Act
+      new ProviderService().instrumentFetch();
+
+      // Assess
+      expect(previousSubscriptions.map(([name]) => name)).toEqual([
+        'undici:request:create',
+        'undici:request:headers',
+        'undici:request:error',
+      ]);
+      expect(unsubscribe).toHaveBeenCalledTimes(3);
+      for (const [index, subscription] of previousSubscriptions.entries()) {
+        expect(unsubscribe).toHaveBeenCalledWith(...subscription);
+        expect(unsubscribe).toHaveNthReturnedWith(index + 1, true);
+      }
     });
 
     it('leaves the active segment unchanged for the duration of the request', () => {

@@ -21,11 +21,24 @@ app.get(
   { openapi: { includeInDocument: false } }
 );
 
-const serveAsset = async (fileName: string, contentType: string) =>
-  new Response(
-    await readFile(join(process.env.LAMBDA_TASK_ROOT ?? '', fileName), 'utf8'), // (1)!
-    { headers: { 'Content-Type': contentType } }
-  );
+const assets = new Map<string, string>();
+
+const serveAsset = async (fileName: string, contentType: string) => {
+  let body = assets.get(fileName);
+  if (body === undefined) {
+    body = await readFile(
+      join(process.env.LAMBDA_TASK_ROOT ?? '', fileName), // (1)!
+      'utf8'
+    );
+    assets.set(fileName, body);
+  }
+  return new Response(body, {
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=86400',
+    },
+  });
+};
 
 app.get(
   '/swagger-ui.css',

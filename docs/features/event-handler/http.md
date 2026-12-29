@@ -1079,7 +1079,7 @@ If your users can't reach a CDN, for example on a restricted network, serve the 
 
 === "index.ts"
 
-    ```ts hl_lines="24-40 51 55 60"
+    ```ts hl_lines="24-53 64 68 73"
     --8<-- "examples/snippets/event-handler/http/advanced_openapi_swagger_bundled.ts"
     ```
 

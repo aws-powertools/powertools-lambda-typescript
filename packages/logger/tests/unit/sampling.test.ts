@@ -8,10 +8,13 @@ vi.mock('node:crypto', async (importOriginal) => {
   return { ...mod, randomInt: vi.fn(mod.randomInt) };
 });
 
+const mockRandomInt =
+  vi.mocked<(min: number, max: number) => number>(randomInt);
+
 describe('Log sampling', () => {
   beforeEach(() => {
     vi.stubEnv('POWERTOOLS_DEV', 'true');
-    vi.mocked(randomInt).mockReset();
+    mockRandomInt.mockReset();
   });
 
   afterEach(() => {
@@ -170,7 +173,7 @@ describe('Log sampling', () => {
 
   it('samples the invocation when the drawn bucket falls below the sample rate', () => {
     // Prepare
-    vi.mocked(randomInt).mockReturnValue(2 as never);
+    mockRandomInt.mockReturnValue(2);
 
     // Act
     const logger = new Logger({
@@ -185,7 +188,7 @@ describe('Log sampling', () => {
 
   it('does not sample the invocation when the drawn bucket equals the sample rate', () => {
     // Prepare
-    vi.mocked(randomInt).mockReturnValue(3 as never);
+    mockRandomInt.mockReturnValue(3);
 
     // Act
     const logger = new Logger({
@@ -199,7 +202,7 @@ describe('Log sampling', () => {
 
   it('samples every invocation when the sample rate is 1', () => {
     // Prepare
-    vi.mocked(randomInt).mockReturnValue((SamplingBuckets - 1) as never);
+    mockRandomInt.mockReturnValue(SamplingBuckets - 1);
 
     // Act
     const logger = new Logger({

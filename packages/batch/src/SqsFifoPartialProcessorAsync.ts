@@ -97,6 +97,7 @@ class SqsFifoPartialProcessorAsync extends BatchProcessor {
     let currentIndex = 0;
     for (const record of this.records) {
       this.#processor.setCurrentGroup(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: this processor only handles SQS records, and checking the record shape would change runtime behavior
         (record as SQSRecord).attributes?.MessageGroupId
       );
 

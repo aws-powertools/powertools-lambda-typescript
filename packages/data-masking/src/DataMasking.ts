@@ -119,18 +119,19 @@ export class DataMasking {
       })),
     ];
     const targets = this.#resolveTargets(copy, requests);
+    const targetKeys = new Set(targets.map(({ path }) => pathKey(path)));
 
     for (const { path, rule } of targets) {
       setAtPath(
         copy,
         path,
         rule
-          ? maskLeaf(getAtPath(copy, path), rule, descendantsOf(targets, path))
+          ? maskLeaf(getAtPath(copy, path), rule, path, targetKeys)
           : DEFAULT_MASK_VALUE
       );
     }
     if (!fields && hasTopLevelRule) {
-      return maskLeaf(copy, topLevelRule, descendantsOf(targets, []));
+      return maskLeaf(copy, topLevelRule, [], targetKeys);
     }
 
     return copy;
@@ -212,10 +213,14 @@ export class DataMasking {
     assertFieldsNotEmpty(options?.fields, 'decrypt');
 
     if (isString(data)) {
-      // Safe by contract: a string payload is the output of `encrypt` without `fields`.
-      return parsePlaintext(
-        await provider.decrypt(data, options?.context, options?.providerOptions)
-      ) as T;
+      const plaintext = await provider.decrypt(
+        data,
+        options?.context,
+        options?.providerOptions
+      );
+
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a string payload is the output of `encrypt` without `fields`, and the caller declares the type of the data it holds
+      return parsePlaintext(plaintext) as T;
     }
     const fields = options?.fields;
     if (!fields) throw unsupportedTypeError(data);
@@ -577,30 +582,17 @@ const closestAncestor = (
 };
 
 /**
- * Returns the paths of the targets below `path`, relative to it.
- *
- * @param targets - The targets to process
- * @param path - The path to measure against; the empty path for the whole payload
- */
-const descendantsOf = (targets: MaskTarget[], path: string[]): string[][] =>
-  targets
-    .filter(
-      (target) =>
-        target.path.length > path.length &&
-        path.every((key, depth) => target.path[depth] === key)
-    )
-    .map((target) => target.path.slice(path.length));
-
-/**
  * Reads the property `key` of `node`.
+ *
+ * `key` always comes from `childEntries` on this same `node`, so it is an own property or,
+ * in a sparse array, the index of a hole. An own property shadows any accessor of the same
+ * name on the prototype chain.
  *
  * @param node - A plain object or array reached by walking a resolved path
  * @param key - Own property name or array index
  */
 const propertyOf = (node: unknown, key: string): unknown =>
-  // Safe: `key` always comes from `childEntries` on this same `node`, so it is an own
-  // property — shadowing any accessor of the same name on the prototype chain — and
-  // `node` is a container the path already walked through.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `node` is an object or array the path already walked through
   (node as Record<string, unknown>)[key];
 
 /**
@@ -680,11 +672,13 @@ const setAtPath = (data: unknown, path: string[], value: unknown): void => {
   for (const key of path.slice(0, -1)) {
     parent = propertyOf(parent, key);
   }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the path was resolved against the same data, so the parent is an object or array
+  const container = parent as Record<string, unknown>;
   const key = path[path.length - 1];
   if (RESERVED_KEYS.has(key)) {
     // Defines an own property, so masking a `__proto__` key carried by the data
     // replaces that key instead of reassigning the object's prototype.
-    Object.defineProperty(parent as object, key, {
+    Object.defineProperty(container, key, {
       value,
       writable: true,
       enumerable: true,
@@ -693,7 +687,7 @@ const setAtPath = (data: unknown, path: string[], value: unknown): void => {
 
     return;
   }
-  (parent as Record<string, unknown>)[key] = value;
+  container[key] = value;
 };
 
 /**
@@ -837,16 +831,18 @@ const isMaskingRule = (rule: MaskingRule): boolean =>
  *
  * @param value - The value to mask; mutated in place when it is a container
  * @param rule - The rule to apply
- * @param excluded - Paths below `value`, relative to it, that carry a rule of their own
+ * @param path - The path of `value`; the empty path for the whole payload
+ * @param excluded - Keys of the paths that carry a rule of their own, see {@link pathKey | `pathKey`}
  */
 const maskLeaf = (
   value: unknown,
   rule: MaskingRule,
-  excluded: string[][] = []
+  path: string[] = [],
+  excluded: Set<string> = new Set()
 ): unknown => {
   if (isNullOrUndefined(value)) return value;
   if (Array.isArray(value) || isRecord(value)) {
-    applyRuleToLeaves(value, rule, excluded);
+    applyRuleToLeaves(value, rule, path, excluded);
 
     return value;
   }
@@ -862,19 +858,19 @@ const maskLeaf = (
  *
  * @param node - The array or plain object to walk
  * @param rule - The rule to apply to each leaf
- * @param excluded - Paths below `node`, relative to it, to leave untouched
+ * @param path - The path of `node`
+ * @param excluded - Keys of the paths to leave untouched, see {@link pathKey | `pathKey`}
  */
 const applyRuleToLeaves = (
   node: object,
   rule: MaskingRule,
-  excluded: string[][]
+  path: string[],
+  excluded: Set<string>
 ): void => {
   for (const [key, child] of childEntries(node, '*')) {
-    const below = excluded
-      .filter(([head]) => head === key)
-      .map((path) => path.slice(1));
-    if (below.some((path) => path.length === 0)) continue;
-    setAtPath(node, [key], maskLeaf(child, rule, below));
+    const childPath = [...path, key];
+    if (excluded.has(pathKey(childPath))) continue;
+    setAtPath(node, [key], maskLeaf(child, rule, childPath, excluded));
   }
 };
 

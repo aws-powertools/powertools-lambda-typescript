@@ -49,22 +49,21 @@ type ErrorShape = {
   cause?: ErrorShape;
 };
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
 // Copies the fields that identify an error and its causes, so the test file
 // can both assert on them and record the raw shape returned by each path.
 const describeError = (error: unknown, depth = 0): ErrorShape | undefined => {
-  if (typeof error !== 'object' || error === null || depth > 3) {
+  if (!isObject(error) || depth > 3) {
     return undefined;
   }
-  const { name, message, statusCode, $metadata, cause } = error as Record<
-    string,
-    unknown
-  >;
+  const { name, message, statusCode, $metadata, cause } = error;
   return {
     name,
     message,
     statusCode,
-    httpStatusCode: ($metadata as Record<string, unknown> | undefined)
-      ?.httpStatusCode,
+    httpStatusCode: isObject($metadata) ? $metadata.httpStatusCode : undefined,
     cause: describeError(cause, depth + 1),
   };
 };

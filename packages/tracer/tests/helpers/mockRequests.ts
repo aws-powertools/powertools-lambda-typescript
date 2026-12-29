@@ -6,6 +6,7 @@ type MockRequestOptions = {
   origin?: string | URL;
   path?: string;
   method?: string;
+  upgrade?: string;
 };
 
 type MockResponseOptions = {
@@ -42,11 +43,13 @@ const mockFetchRequest = ({
   origin,
   path,
   method,
+  upgrade,
 }: MockRequestOptions): MockRequest => {
   const request = {
     origin,
     method: method ?? 'GET',
     path,
+    upgrade,
     addHeader: vi.fn(),
   };
 
@@ -101,12 +104,13 @@ const mockFetch = ({
   origin,
   path,
   method,
+  upgrade,
   statusCode,
   headers,
   http2,
   throwError,
 }: MockFetchOptions): MockRequest => {
-  const request = mockFetchRequest({ origin, path, method });
+  const request = mockFetchRequest({ origin, path, method, upgrade });
 
   if (throwError) {
     const error = new AggregateError([], 'Mock fetch error');

@@ -11,10 +11,7 @@ import {
   SqsFifoShortCircuitError,
 } from '../../src/index.js';
 import { SqsFifoProcessor } from '../../src/SqsFifoProcessor.js';
-import type {
-  BatchProcessingOptions,
-  PartialItemFailureResponse,
-} from '../../src/types.js';
+import type { BatchProcessingOptions } from '../../src/types.js';
 import { sqsRecordFactory } from '../helpers/factories.js';
 import { sqsRecordHandler } from '../helpers/handlers.js';
 
@@ -23,11 +20,10 @@ type ProcessorConfig = {
   processorClass:
     | typeof SqsFifoPartialProcessor
     | typeof SqsFifoPartialProcessorAsync;
-  processFunction:
-    | typeof processPartialResponse
-    | typeof processPartialResponseSync;
-  isAsync: boolean;
-};
+} & (
+  | { processFunction: typeof processPartialResponse; isAsync: true }
+  | { processFunction: typeof processPartialResponseSync; isAsync: false }
+);
 
 const processors: ProcessorConfig[] = [
   {
@@ -44,14 +40,15 @@ const processors: ProcessorConfig[] = [
   },
 ];
 
-// `SqsFifoProcessor` takes the base processing options, where `skipGroupOnError` is `never`:
-// only the FIFO processors accept the option, and they pass their own options down at runtime.
-const withSkipGroupOnError = {
+// `SqsFifoProcessor` takes the base processing options, where `skipGroupOnError` is `never`.
+// These use the options type of the FIFO processors, which accept the option and pass it down at runtime.
+const withSkipGroupOnError: BatchProcessingOptions<SqsFifoPartialProcessor> = {
   skipGroupOnError: true,
-} as unknown as BatchProcessingOptions;
-const withoutSkipGroupOnError = {
-  skipGroupOnError: false,
-} as unknown as BatchProcessingOptions;
+};
+const withoutSkipGroupOnError: BatchProcessingOptions<SqsFifoPartialProcessor> =
+  {
+    skipGroupOnError: false,
+  };
 
 describe('SQS FIFO Processors', () => {
   const ENVIRONMENT_VARIABLES = process.env;
@@ -77,11 +74,7 @@ describe('SQS FIFO Processors', () => {
         // Act
         const result = isAsync
           ? await processFunction(event, sqsRecordHandler, processor)
-          : (processFunction(
-              event,
-              sqsRecordHandler,
-              processor
-            ) as PartialItemFailureResponse);
+          : processFunction(event, sqsRecordHandler, processor);
 
         // Assess
         expect(result.batchItemFailures).toStrictEqual([]);
@@ -98,11 +91,7 @@ describe('SQS FIFO Processors', () => {
         // Act
         const result = isAsync
           ? await processFunction(event, sqsRecordHandler, processor)
-          : (processFunction(
-              event,
-              sqsRecordHandler,
-              processor
-            ) as PartialItemFailureResponse);
+          : processFunction(event, sqsRecordHandler, processor);
 
         // Assess
         expect(result.batchItemFailures.length).toBe(2);
@@ -170,9 +159,9 @@ describe('SQS FIFO Processors', () => {
           ? await processFunction(event, sqsRecordHandler, processor, {
               skipGroupOnError: true,
             })
-          : (processFunction(event, sqsRecordHandler, processor, {
+          : processFunction(event, sqsRecordHandler, processor, {
               skipGroupOnError: true,
-            }) as PartialItemFailureResponse);
+            });
 
         // Assess
         expect(result.batchItemFailures.length).toBe(4);
@@ -215,9 +204,9 @@ describe('SQS FIFO Processors', () => {
           ? await processFunction(event, sqsRecordHandler, processor, {
               skipGroupOnError: false,
             })
-          : (processFunction(event, sqsRecordHandler, processor, {
+          : processFunction(event, sqsRecordHandler, processor, {
               skipGroupOnError: false,
-            }) as PartialItemFailureResponse);
+            });
 
         // Assess
         expect(result.batchItemFailures.length).toBe(3);
@@ -323,12 +312,7 @@ describe('SQS FIFO Processors', () => {
               processor,
               invocationOptions
             )
-          : (processFunction(
-              secondEvent,
-              handler,
-              processor,
-              invocationOptions
-            ) as PartialItemFailureResponse);
+          : processFunction(secondEvent, handler, processor, invocationOptions);
 
         // Assess
         expect(result).toStrictEqual({ batchItemFailures: [] });

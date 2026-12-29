@@ -1,6 +1,5 @@
 import { InvokeStore } from '@aws/lambda-invoke-store';
 import { sequence } from '@aws-lambda-powertools/testing-utils';
-import type { SQSRecord } from 'aws-lambda';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BatchProcessingStore } from '../../../src/BatchProcessingStore.js';
 import { sqsRecordFactory } from '../../helpers/factories.js';
@@ -108,7 +107,8 @@ describe('BatchProcessingStore concurrent invocation isolation', () => {
             },
             () => {},
           ],
-          return: () => store.getRecords().map((r) => (r as SQSRecord).body),
+          return: () =>
+            store.getRecords().map((r) => ('body' in r ? r.body : undefined)),
         },
         {
           sideEffects: [
@@ -117,7 +117,8 @@ describe('BatchProcessingStore concurrent invocation isolation', () => {
               store.setRecords(recordsB);
             },
           ],
-          return: () => store.getRecords().map((r) => (r as SQSRecord).body),
+          return: () =>
+            store.getRecords().map((r) => ('body' in r ? r.body : undefined)),
         },
         { useInvokeStore }
       );
@@ -162,7 +163,9 @@ describe('BatchProcessingStore concurrent invocation isolation', () => {
             () => {},
           ],
           return: () =>
-            store.getFailureMessages().map((r) => (r as SQSRecord).body),
+            store
+              .getFailureMessages()
+              .map((r) => ('body' in r ? r.body : undefined)),
         },
         {
           sideEffects: [
@@ -172,7 +175,9 @@ describe('BatchProcessingStore concurrent invocation isolation', () => {
             },
           ],
           return: () =>
-            store.getFailureMessages().map((r) => (r as SQSRecord).body),
+            store
+              .getFailureMessages()
+              .map((r) => ('body' in r ? r.body : undefined)),
         },
         { useInvokeStore }
       );

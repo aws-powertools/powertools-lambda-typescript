@@ -49,7 +49,7 @@ const mockFetchRequest = ({
     origin,
     method: method ?? 'GET',
     path,
-    upgrade,
+    ...(upgrade !== undefined && { upgrade }),
     addHeader: vi.fn(),
   };
 

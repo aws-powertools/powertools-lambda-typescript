@@ -1,3 +1,4 @@
+import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import {
   IdempotencyRecordStatus,
   PERSISTENCE_ATTRIBUTE_KEY_MAPPINGS,
@@ -147,20 +148,26 @@ class CachePersistenceLayer extends BasePersistenceLayer {
       );
     }
     try {
-      const item = JSON.parse(
+      const item: Record<string, unknown> = JSON.parse(
         typeof response === 'string'
           ? response
           : new TextDecoder().decode(response)
       );
       return new IdempotencyRecord({
         idempotencyKey: idempotencyKey,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the record status here
         status: item[this.#statusAttr] as IdempotencyRecordStatusValue,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the expiry timestamp here
         expiryTimestamp: item[this.#expiryAttr] as number | undefined,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the in-progress expiry timestamp here
         inProgressExpiryTimestamp: item[this.#inProgressExpiryAttr] as
           | number
           | undefined,
-        responseData: item[this.#dataAttr],
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the JSON response data here
+        responseData: item[this.#dataAttr] as JSONValue,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the payload hash here
         payloadHash: item[this.#validationKeyAttr] as string | undefined,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the record owner here
         owner: item[this.#ownerAttr] as string | undefined,
       });
     } catch (error) {

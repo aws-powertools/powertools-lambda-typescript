@@ -247,6 +247,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
       try {
         const { isIdempotent, result } =
           await this.#saveInProgressOrReturnExistingResult({ isReplay });
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the stored result is the one the wrapped function returned
         if (isIdempotent) return result as ReturnType<Func>;
 
         return await this.getFunctionResult();
@@ -284,6 +285,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
    * @param response The response returned by the handler.
    */
   public async handleMiddyAfter(response: unknown): Promise<void> {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Middy types the response as unknown, but it is the one the handler returned
     await this.#saveSuccessfulResult(response as ReturnType<Func>);
   }
 
@@ -316,17 +318,14 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         if (isIdempotent) {
           await callback(request);
 
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: the stored result is the one the wrapped function returned
           return result as ReturnType<Func>;
         }
         break;
       } catch (error) {
         if (
-          /**
-           * It's safe to cast the error here because this catch block is only
-           * reached when an error is thrown in code paths that we control,
-           * and we only throw instances of `Error`.
-           */
-          (error as Error).name === 'IdempotencyInconsistentStateError' &&
+          error instanceof Error &&
+          error.name === 'IdempotencyInconsistentStateError' &&
           retryNo < MAX_RETRIES
         ) {
           // Retry
@@ -386,7 +385,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         this.#idempotencyConfig.jmesPathOptions
       );
 
-      return isMissingIdempotencyKey(selection as JSONValue);
+      return isMissingIdempotencyKey(selection);
     }
 
     return false;
@@ -509,6 +508,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
           { cause: error }
         );
       if (error.name === 'IdempotencyItemAlreadyExistsError') {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: matched by name, as instanceof would miss errors from another copy of the package
         let idempotencyRecord = (error as IdempotencyItemAlreadyExistsError)
           .existingRecord;
         if (idempotencyRecord === undefined) {

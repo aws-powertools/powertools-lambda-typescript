@@ -42,6 +42,7 @@ import { makeHandlerIdempotent } from '../../src/middleware/makeHandlerIdempoten
 import { CachePersistenceLayer } from '../../src/persistence/CachePersistenceLayer.js';
 import { DynamoDBPersistenceLayer } from '../../src/persistence/DynamoDBPersistenceLayer.js';
 import { IdempotencyRecord } from '../../src/persistence/index.js';
+import type { DurableStepContext } from '../../src/types/IdempotencyOptions.js';
 import type { PersistenceOperationOptions } from '../../src/types/index.js';
 import { PersistenceLayerTestClass } from '../helpers/idempotencyUtils.js';
 
@@ -80,12 +81,9 @@ const runStep = vi.fn(
 const createDurableContext = (
   durableExecutionArn: string,
   durableExecutionMode: 'ExecutionMode' | 'ReplayMode',
-  step: (
-    name: string,
-    stepFn: () => Promise<unknown>
-  ) => Promise<unknown> = runStep
+  step: DurableStepContext['step'] = runStep
 ): DurableTestContext => ({
-  // The mock implements only the overload of `step` that the utility calls
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the mock implements only the overload of `step` that the utility calls
   step: step as DurableContext['step'],
   lambdaContext: context,
   durableExecutionMode,
@@ -102,8 +100,8 @@ const fnError = () => {
 const requestA = {
   caller: 'dummy-a',
   name: '',
-  items: [] as string[],
-  metadata: {} as Record<string, string>,
+  items: [],
+  metadata: {},
 };
 const requestB = { ...requestA, caller: 'dummy-b' };
 /**
@@ -611,9 +609,12 @@ describe('Function: makeIdempotent', () => {
           useLocalCache: true,
         }),
       };
-      const fn = async (request: { orderId: string }, _context: Context) => ({
+      const fn = async (
+        request: { orderId: string },
+        _context: Context
+      ): Promise<{ orderId: string; headers: Record<string, string> }> => ({
         orderId: request.orderId,
-        headers: {} as Record<string, string>,
+        headers: {},
       });
       const handler =
         type === 'wrapper'
@@ -1568,7 +1569,11 @@ describe('Function: makeIdempotent', () => {
       // Prepare
       const persistenceStore = new PersistenceLayerTestClass();
       const step = vi.fn(
-        async (_name: string, stepFn: () => Promise<unknown>) => {
+        async (
+          _name: string,
+          stepFn: () => Promise<unknown>,
+          _config: { retryStrategy: () => { shouldRetry: boolean } }
+        ) => {
           expect(persistenceStore[persistenceCall]).not.toHaveBeenCalled();
           await stepFn();
           expect(persistenceStore[persistenceCall]).toHaveBeenCalledOnce();
@@ -1590,11 +1595,7 @@ describe('Function: makeIdempotent', () => {
       expect(step).toHaveBeenCalledWith(stepName, expect.any(Function), {
         retryStrategy: expect.any(Function),
       });
-      const [, , { retryStrategy }] = step.mock.calls[0] as unknown as [
-        string,
-        unknown,
-        { retryStrategy: () => { shouldRetry: boolean } },
-      ];
+      const [, , { retryStrategy }] = step.mock.calls[0];
       expect(retryStrategy()).toEqual({ shouldRetry: false });
     }
   );
@@ -1793,7 +1794,7 @@ describe('Function: makeIdempotent', () => {
       const started: string[] = [];
       const handler = makeIdempotent(
         async (_order: { id: string }, context: DurableTestContext) => {
-          const arn = context.executionContext?.durableExecutionArn as string;
+          const arn = context.executionContext?.durableExecutionArn ?? '';
           started.push(arn);
           if (arn === executionA) {
             await endA.gate;
@@ -2352,7 +2353,7 @@ describe('Function: makeIdempotent', () => {
 
       let storedSortKey = '';
       client.on(PutItemCommand).callsFakeOnce((input) => {
-        storedSortKey = input.Item.sortKey.S as string;
+        storedSortKey = input.Item.sortKey.S;
         throw new ConditionalCheckFailedException({
           $metadata: { httpStatusCode: 400, requestId: 'req-1' },
           message: 'Conditional check failed',

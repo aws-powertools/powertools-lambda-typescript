@@ -165,7 +165,7 @@ function makeIdempotent<Func extends AnyFunction>(
     const durableExecutionArn =
       durableContext?.executionContext?.durableExecutionArn;
 
-    return new IdempotencyHandler({
+    const result = new IdempotencyHandler({
       functionToMakeIdempotent: fn,
       idempotencyConfig: idempotencyConfig,
       persistenceStore: persistenceStore,
@@ -182,7 +182,10 @@ function makeIdempotent<Func extends AnyFunction>(
       // Only a durable execution runs its persistence calls as durable steps
       durableContext:
         durableExecutionArn === undefined ? undefined : durableContext,
-    }) as ReturnType<Func>;
+    });
+
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public signature keeps the return type of the wrapped function, but the result is always a promise
+    return result as ReturnType<Func>;
   };
 }
 

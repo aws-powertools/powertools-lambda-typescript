@@ -57,12 +57,10 @@ const captureLambdaHandler = (
   };
 
   const open = (request: MiddyLikeRequest): void => {
-    const segment = target.getSegment();
-    if (segment === undefined) {
+    const lambdaSegment = target.getSegment();
+    if (lambdaSegment === undefined) {
       return;
     }
-    // If segment is defined, then it is a Segment as this middleware is only used for Lambda Handlers
-    const lambdaSegment = segment as Segment;
     const handlerSegment = lambdaSegment.addNewSubsegment(
       `## ${process.env._HANDLER}`
     );
@@ -75,9 +73,12 @@ const captureLambdaHandler = (
   };
 
   const close = (request: MiddyLikeRequest): void => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: only open() writes this key, and it stores the segment returned by getSegment()
     const lambdaSegment = request.internal[lambdaSegmentKey] as
       | Segment
+      | Subsegment
       | undefined;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: only open() writes this key, and it stores the subsegment it creates
     const handlerSegment = request.internal[handlerSegmentKey] as
       | Subsegment
       | undefined;
@@ -116,6 +117,7 @@ const captureLambdaHandler = (
 
   const onError = (request: MiddyLikeRequest) => {
     if (target.isTracingEnabled()) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: middy sets request.error before it calls onError, but the type allows it to be missing
       target.addErrorAsMetadata(request.error as Error);
       close(request);
     }

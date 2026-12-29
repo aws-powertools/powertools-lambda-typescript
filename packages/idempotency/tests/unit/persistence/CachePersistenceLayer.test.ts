@@ -482,7 +482,7 @@ describe('Class: CachePersistenceLayerTestClass', () => {
       // Act
       await callerA.saveInProgress(event, remainingTimeInMillis);
       const [recordKey] = store.keys();
-      const staleRecord = store.get(recordKey) as string;
+      const staleRecord = store.get(recordKey) ?? null;
       // B's read is answered only after A completes and A's deadline passes
       cacheClient.get.mockImplementationOnce(
         () => new Promise<string | null>((resolve) => (releaseRead = resolve))
@@ -497,7 +497,7 @@ describe('Class: CachePersistenceLayerTestClass', () => {
       await expect(acquisition).rejects.toThrow(
         IdempotencyItemAlreadyExistsError
       );
-      expect(JSON.parse(store.get(recordKey) as string)).toMatchObject({
+      expect(JSON.parse(store.get(recordKey) ?? '')).toMatchObject({
         status: IdempotencyRecordStatus.COMPLETED,
         data: { processed: true },
       });

@@ -258,7 +258,7 @@ type ProtobufMessage<T = unknown> = {
 };
 
 type Deserializer = (
-  input: string | null,
+  input: string,
   schema?: unknown,
   options?: SchemaMetadata | AvroDeserializerOptions
 ) => unknown;
@@ -283,7 +283,7 @@ type ProtobufDeserializer = <T>(
 ) => T;
 
 type DeserializeOptions = {
-  value: string | null;
+  value: string;
   deserializer: Deserializer;
   config?: SchemaConfigValue;
   schemaMetadata?: SchemaMetadata;

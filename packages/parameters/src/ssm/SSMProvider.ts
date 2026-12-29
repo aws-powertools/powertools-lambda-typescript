@@ -5,6 +5,7 @@ import type {
   GetParametersByPathCommandInput,
   GetParametersCommandInput,
   GetParametersCommandOutput,
+  Parameter,
   PutParameterCommandInput,
   PutParameterCommandOutput,
   SSMPaginationConfiguration,
@@ -266,7 +267,7 @@ import type {
  * For more usage examples, see [our documentation](https://docs.aws.amazon.com/powertools/typescript/latest/features/parameters/).
  */
 class SSMProvider extends BaseProvider {
-  public declare client: SSMClient;
+  declare public client: SSMClient;
   protected errorsKey = '_errors';
   protected maxGetParametersItems = 10;
 
@@ -974,9 +975,11 @@ class SSMProvider extends BaseProvider {
   /**
    * Transform and cache the response from GetParameters API call
    *
-   * For a name that carries a version or label selector (`/my-parameter:production`), the API returns the
-   * bare name in `Name` and the selector in `Selector`, so the two are joined back together to match the
-   * name the caller asked for.
+   * The API doesn't always return a name the way the caller wrote it. For a parameter requested by its ARN, it
+   * returns the bare name in `Name` and the ARN in `ARN`. For a version or label selector
+   * (`/my-parameter:production`), it returns the selector apart in `Selector`. Each requested name is matched
+   * accordingly, and its value is returned and cached under the name the caller asked for. A name without a match
+   * is a failure, unless the API reports it in `InvalidParameters`, which is handled separately.
    *
    * When a transform is set it is applied before caching, to reduce the number of operations. Every transformed
    * value is cached, falsy ones such as `false` or `0` included. A value that
@@ -993,13 +996,32 @@ class SSMProvider extends BaseProvider {
     parameters: Record<string, SSMGetParametersByNameOptions>,
     throwOnError: boolean
   ): SSMGetParametersByNameOutputInterface {
+    const returnedParameters = new Map<string, Parameter>();
+    for (const parameter of response.Parameters || []) {
+      const selector = parameter.Selector ?? '';
+      returnedParameters.set(`${parameter.Name}${selector}`, parameter);
+      returnedParameters.set(`${parameter.ARN}${selector}`, parameter);
+    }
+
     const processedParameters = new Map<string, unknown>();
     const errors: string[] = [];
 
-    for (const parameter of response.Parameters || []) {
-      const parameterName = `${parameter.Name}${parameter.Selector ?? ''}`;
+    for (const [parameterName, parameterOptions] of Object.entries(
+      parameters
+    )) {
+      const parameter = returnedParameters.get(parameterName);
+      if (parameter === undefined) {
+        if (response.InvalidParameters?.includes(parameterName)) continue;
+        if (throwOnError) {
+          throw new GetParameterError(
+            `Failed to fetch parameters: ${parameterName}`
+          );
+        }
+
+        errors.push(parameterName);
+        continue;
+      }
       const parameterValue = parameter.Value;
-      const parameterOptions = parameters[parameterName];
 
       let value: string | JSONValue | Uint8Array | undefined;
       if (parameterValue && parameterOptions.transform) {

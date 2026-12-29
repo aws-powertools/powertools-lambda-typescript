@@ -18,12 +18,9 @@ app.post(
     }),
   ],
   async ({ req }) => {
-    const order = (await req.json()) as { item: string };
+    const order = await req.json();
 
-    return Response.json(
-      { id: crypto.randomUUID(), ...order },
-      { status: 201 }
-    );
+    return Response.json({ id: crypto.randomUUID(), order }, { status: 201 });
   }
 );
 

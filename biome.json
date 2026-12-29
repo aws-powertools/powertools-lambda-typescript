@@ -48,6 +48,9 @@
         "noUnusedPrivateClassMembers": "error",
         "noUnusedImports": "error",
         "noUnusedFunctionParameters": "error"
+      },
+      "nursery": {
+        "noUnsafeTypeAssertion": "error"
       }
     }
   },

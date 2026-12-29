@@ -13,9 +13,9 @@ app.get('/todos/:id', async ({ params, req, context }) => {
 });
 
 app.post('/todos', async ({ req }) => {
-  const todo = (await req.json()) as { title: string };
+  const todo = await req.json();
 
-  return { created: todo };
+  return Response.json({ created: todo });
 });
 
 await serve(app, { timeoutSeconds: 30 });

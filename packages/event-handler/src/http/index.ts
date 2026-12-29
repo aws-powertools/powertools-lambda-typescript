@@ -17,6 +17,7 @@ export {
   OpenAPIDocumentFnNotSetError,
   OpenAPILocalReferenceError,
   OpenAPIOperationIdConflictError,
+  OpenAPISchemaConversionError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,

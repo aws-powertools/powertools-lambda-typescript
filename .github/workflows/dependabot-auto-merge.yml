@@ -28,11 +28,11 @@ name: Auto-merge Dependabot PRs
 # 1. `github.event.pull_request.user.login == 'dependabot[bot]'` - set by GitHub from the identity
 #    that actually opened the PR, so it can't be spoofed via branch name, title, or body. Combined
 #    with `head.repo.full_name == github.repository` a fork PR can never reach the approval step.
-# 2. Every commit on the branch must be authored by `dependabot[bot]` *and* carry a valid GitHub
-#    signature. This is the gate that stops a human (or a compromised account with push access to
-#    the Dependabot branch) from smuggling a commit into an otherwise-legitimate bump. Note
-#    Dependabot's own commits have `committer: web-flow` - GitHub's signing key - so the check is on
-#    the *author*, not the committer.
+# 2. Every commit on the branch must be authored by `dependabot[bot]`, committed by `web-flow`,
+#    *and* carry a valid signature. This is the gate that stops a human (or a compromised account
+#    with push access to the Dependabot branch) from smuggling a commit into an otherwise-legitimate
+#    bump. All three are needed: a valid signature vouches for the committer, and `web-flow` is the
+#    committer of the commits GitHub creates and signs itself, as it does for Dependabot.
 # 3. The scope gate below: direct development npm dependencies or GitHub Actions dependencies
 #    only, and never a major bump. GitHub Actions have no dev/prod distinction (Dependabot always
 #    reports them as `direct:production`), and they're pinned to commit SHAs and re-pinned by
@@ -126,7 +126,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           commits="$(gh api "repos/${REPO}/pulls/${PR}/commits" --paginate \
-            --jq '.[] | [.sha, (.author.login // "unknown"), (.commit.verification.verified | tostring), .commit.verification.reason] | @tsv')"
+            --jq '.[] | [.sha, (.author.login // "unknown"), (.committer.login // "unknown"), (.commit.verification.verified | tostring), .commit.verification.reason] | @tsv')"
 
           if [ -z "${commits}" ]; then
             echo "::error::Could not read the PR's commits - refusing to approve"
@@ -135,7 +135,7 @@ jobs:
 
           echo "${commits}"
 
-          untrusted="$(echo "${commits}" | awk -F'\t' '$2 != "dependabot[bot]" || $3 != "true"')"
+          untrusted="$(echo "${commits}" | awk -F'\t' '$2 != "dependabot[bot]" || $3 != "web-flow" || $4 != "true"')"
           if [ -n "${untrusted}" ]; then
             echo "::error::PR carries commits that are not Dependabot-authored and GitHub-signed:"
             echo "${untrusted}"

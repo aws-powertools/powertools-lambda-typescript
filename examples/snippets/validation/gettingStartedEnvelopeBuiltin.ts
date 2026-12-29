@@ -9,7 +9,7 @@ const logger = new Logger();
 export const handler = middy()
   .use(
     validator({
-      inboundSchema,
+      inboundSchema: { type: 'array', items: inboundSchema },
       envelope: SQS,
     })
   )

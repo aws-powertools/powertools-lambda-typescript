@@ -1,4 +1,4 @@
-import { InvokeStore } from '@aws/lambda-invoke-store';
+import { InvokeStore, InvokeStoreBase } from '@aws/lambda-invoke-store';
 import { sequence } from '@aws-lambda-powertools/testing-utils';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -561,4 +561,180 @@ describe('Logger concurrent invocation isolation', () => {
       }
     }
   );
+
+  describe('Lambda context from the InvokeStore', () => {
+    const { REQUEST_ID, TENANT_ID } = InvokeStoreBase.PROTECTED_KEYS;
+
+    beforeEach(() => {
+      vi.stubEnv('AWS_EXECUTION_ENV', 'AWS_Lambda_nodejs24.x-lambda-web');
+    });
+
+    it('logs the request and tenant IDs of each request on a Lambda Web Function', async () => {
+      // Prepare
+      await InvokeStore.getInstanceAsync(true);
+      vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'my-web-function');
+      const logger = new Logger({ serviceName: 'test' });
+
+      // Act
+      await sequence(
+        {
+          sideEffects: [
+            () => logger.info('first request'),
+            () => {},
+            () => logger.info('first request again'),
+          ],
+          return: () => {},
+          context: { [REQUEST_ID]: 'req-1', [TENANT_ID]: 'tenant-1' },
+        },
+        {
+          sideEffects: [
+            () => {},
+            () => logger.info('second request'),
+            () => {},
+          ],
+          return: () => {},
+          context: { [REQUEST_ID]: 'req-2' },
+        },
+        { useInvokeStore: true }
+      );
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(1, {
+        message: 'first request',
+        function_request_id: 'req-1',
+        tenant_id: 'tenant-1',
+        function_name: 'my-web-function',
+        function_memory_size: '128',
+        cold_start: true,
+        level: 'INFO',
+        service: 'test',
+        sampling_rate: 0,
+        timestamp: expect.any(String),
+        xray_trace_id: expect.any(String),
+      });
+      expect(console.info).toHaveLoggedNth(
+        2,
+        expect.objectContaining({
+          message: 'second request',
+          function_request_id: 'req-2',
+          cold_start: false,
+        })
+      );
+      expect(console.info).toHaveLoggedNth(
+        2,
+        expect.not.objectContaining({ tenant_id: expect.anything() })
+      );
+      expect(console.info).toHaveLoggedNth(
+        3,
+        expect.objectContaining({
+          message: 'first request again',
+          function_request_id: 'req-1',
+          cold_start: true,
+        })
+      );
+    });
+
+    it('prefers the context added by the handler', async () => {
+      // Prepare
+      await InvokeStore.getInstanceAsync(true);
+      const logger = new Logger({ serviceName: 'test' });
+
+      // Act
+      await sequence(
+        {
+          sideEffects: [
+            () => {
+              logger.addContext(context);
+              logger.info('with context');
+            },
+          ],
+          return: () => {},
+          context: { [REQUEST_ID]: 'req-1' },
+        },
+        {
+          sideEffects: [() => logger.info('without context')],
+          return: () => {},
+          context: { [REQUEST_ID]: 'req-2' },
+        },
+        { useInvokeStore: true }
+      );
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.objectContaining({
+          message: 'with context',
+          function_request_id: context.awsRequestId,
+          function_name: context.functionName,
+        })
+      );
+      expect(console.info).toHaveLoggedNth(
+        2,
+        expect.objectContaining({
+          message: 'without context',
+          function_request_id: 'req-2',
+        })
+      );
+    });
+
+    it.each([
+      {
+        description: 'on a standard Lambda function',
+        executionEnv: 'AWS_Lambda_nodejs24.x',
+        requestContext: { [REQUEST_ID]: 'req-1' },
+      },
+      {
+        description: 'when the store has no request ID',
+        executionEnv: 'AWS_Lambda_nodejs24.x-lambda-web',
+        requestContext: {},
+      },
+    ])(
+      'logs no request ID $description',
+      async ({ executionEnv, requestContext }) => {
+        // Prepare
+        vi.stubEnv('AWS_EXECUTION_ENV', executionEnv);
+        await InvokeStore.getInstanceAsync(true);
+        const logger = new Logger({ serviceName: 'test' });
+
+        // Act
+        await sequence(
+          {
+            sideEffects: [() => logger.info('first request')],
+            return: () => {},
+            context: requestContext,
+          },
+          {
+            sideEffects: [() => {}],
+            return: () => {},
+          },
+          { useInvokeStore: true }
+        );
+
+        // Assess
+        expect(console.info).toHaveLoggedNth(
+          1,
+          expect.not.objectContaining({
+            function_request_id: expect.anything(),
+          })
+        );
+      }
+    );
+
+    it('logs no request ID outside of a request', async () => {
+      // Prepare
+      await InvokeStore.getInstanceAsync(true);
+      const logger = new Logger({ serviceName: 'test' });
+
+      // Act
+      logger.info('at startup');
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.not.objectContaining({
+          function_request_id: expect.anything(),
+        })
+      );
+    });
+  });
 });

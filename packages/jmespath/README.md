@@ -160,11 +160,13 @@ class CustomFunctions extends PowertoolsFunctions {
   }
 }
 
+const customFunctions = new CustomFunctions();
+
 export const handler = async (event: { payload: string }): Promise<void> => {
   const message = extractDataFromEnvelope<string>(
     event,
     'Records[*].decode_brotli_compression(notification) | [*].powertools_json(@).message',
-    { customFunctions: new CustomFunctions() }
+    { customFunctions }
   );
 
   logger.info('Decoded message', { message });

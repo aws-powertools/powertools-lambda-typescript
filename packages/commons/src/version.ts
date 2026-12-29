@@ -1,2 +1,3 @@
 // this file is auto generated, do not modify
-export const PT_VERSION = '2.37.0';
+/** Identifies the version of Powertools for AWS Lambda (TypeScript) in use. */
+export const PT_VERSION = '2.38.0';

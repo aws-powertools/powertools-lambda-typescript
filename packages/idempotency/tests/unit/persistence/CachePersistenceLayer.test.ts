@@ -582,6 +582,26 @@ describe('Class: CachePersistenceLayerTestClass', () => {
       expect(record.owner).toBe('durable-execution-arn');
     });
 
+    it('gets a record returned as bytes by the client', async () => {
+      // Prepare
+      const expiryTimestamp = getFutureTimestamp(15);
+      client.get.mockResolvedValue(
+        new TextEncoder().encode(
+          JSON.stringify({
+            status: IdempotencyRecordStatus.COMPLETED,
+            expiration: expiryTimestamp,
+            data: { some: 'data' },
+          })
+        )
+      );
+
+      // Act
+      const record = await persistenceLayer._getRecord(dummyKey);
+
+      // Assess
+      expect(record.getResponse()).toEqual({ some: 'data' });
+    });
+
     it('throws IdempotencyItemNotFoundError when record does not exist', async () => {
       // Prepare
       client.get.mockResolvedValue(null);
@@ -599,6 +619,19 @@ describe('Class: CachePersistenceLayerTestClass', () => {
       // Act & Assess
       await expect(persistenceLayer._getRecord(dummyKey)).rejects.toThrow(
         IdempotencyPersistenceConsistencyError
+      );
+    });
+
+    it('sets the parsing error as the cause when record is invalid JSON', async () => {
+      // Prepare
+      client.get.mockResolvedValue('invalid-json');
+
+      // Act & Assess
+      await expect(persistenceLayer._getRecord(dummyKey)).rejects.toMatchObject(
+        {
+          name: 'IdempotencyPersistenceConsistencyError',
+          cause: expect.any(SyntaxError),
+        }
       );
     });
   });

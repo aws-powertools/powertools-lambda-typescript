@@ -8,7 +8,12 @@ import {
 import { RESERVED_ENCRYPTION_CONTEXT_PREFIX } from '../../constants.js';
 import { DataMaskingEncryptionError } from '../../errors.js';
 import type { EncryptionProvider } from '../../types.js';
-import type { AWSEncryptionSDKProviderOptions, SDKClient } from './types.js';
+import type {
+  AWSEncryptionSDKDecryptOptions,
+  AWSEncryptionSDKEncryptOptions,
+  AWSEncryptionSDKProviderOptions,
+  SDKClient,
+} from './types.js';
 
 const isReservedContextKey = (key: string): boolean =>
   key.startsWith(RESERVED_ENCRYPTION_CONTEXT_PREFIX);
@@ -72,10 +77,12 @@ export class AWSEncryptionSDKProvider implements EncryptionProvider {
    *
    * @param data - the data to encrypt
    * @param context - the encryption context (additional authenticated data) to bind to the ciphertext
+   * @param providerOptions - options forwarded to the AWS Encryption SDK's `encrypt`, which cannot replace the encryption context
    */
   async encrypt(
     data: string,
-    context?: Record<string, string>
+    context?: Record<string, string>,
+    providerOptions?: AWSEncryptionSDKEncryptOptions
   ): Promise<string> {
     const { encryptFn, cacheManager } = this.#client;
 
@@ -90,6 +97,7 @@ export class AWSEncryptionSDKProvider implements EncryptionProvider {
 
     const plaintext = new TextEncoder().encode(data);
     const { result } = await encryptFn(cacheManager, plaintext, {
+      ...providerOptions,
       encryptionContext: context,
     });
 
@@ -104,16 +112,19 @@ export class AWSEncryptionSDKProvider implements EncryptionProvider {
    *
    * @param data - the base64-encoded ciphertext to decrypt
    * @param context - the encryption context (additional authenticated data) used to encrypt the data
+   * @param providerOptions - options forwarded to the AWS Encryption SDK's `decrypt`
    */
   async decrypt(
     data: string,
-    context?: Record<string, string>
+    context?: Record<string, string>,
+    providerOptions?: AWSEncryptionSDKDecryptOptions
   ): Promise<string> {
     const { decryptFn, cacheManager } = this.#client;
     const ciphertext = Buffer.from(data, 'base64');
     const { plaintext, messageHeader } = await decryptFn(
       cacheManager,
-      new Uint8Array(ciphertext)
+      new Uint8Array(ciphertext),
+      providerOptions
     );
 
     this.#verifyEncryptionContext(messageHeader.encryptionContext, context);

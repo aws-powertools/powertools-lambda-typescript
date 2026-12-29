@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { join } from 'node:path';
 import { LogTailer, TestStack } from '@aws-lambda-powertools/testing-utils';
 import { TestNodejsFunction } from '@aws-lambda-powertools/testing-utils/resources/lambda';
@@ -7,6 +8,7 @@ import { LoggingFormat } from 'aws-cdk-lib/aws-lambda';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { Queue } from 'aws-cdk-lib/aws-sqs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { PartialItemFailureResponse } from '../../src/types.js';
 import { sendMessagesToQueue } from '../helpers/publishers.js';
 import { RESOURCE_NAME_PREFIX } from './constants.js';
 
@@ -87,35 +89,28 @@ describe('SQS Standard Queue Batch Processing', () => {
       waitForIdle: true,
     });
 
-    const logs = {
-      messagesIdToFail: [] as string[],
-      messagesIdToSucceed: [] as string[],
-      response: { batchItemFailures: [] as Array<{ itemIdentifier: string }> },
+    const logs: {
+      messagesIdToFail: string[];
+      messagesIdToSucceed: string[];
+      response: PartialItemFailureResponse;
+    } = {
+      messagesIdToFail: [],
+      messagesIdToSucceed: [],
+      response: { batchItemFailures: [] },
     };
     for (const logEntries of requestsLogs.values()) {
       const messageLog = logEntries.find(
         (entry: ParsedLog) => entry.message === 'messages'
       );
-      (messageLog as { messagesWillFail: string[] }).messagesWillFail.forEach(
-        (id: string) => {
-          logs.messagesIdToFail.push(id);
-        }
-      );
-      (
-        messageLog as { messagesWillSucceed: string[] }
-      ).messagesWillSucceed.forEach((id: string) => {
-        logs.messagesIdToSucceed.push(id);
-      });
+      assert(Array.isArray(messageLog?.messagesWillFail));
+      logs.messagesIdToFail.push(...messageLog.messagesWillFail);
+      assert(Array.isArray(messageLog.messagesWillSucceed));
+      logs.messagesIdToSucceed.push(...messageLog.messagesWillSucceed);
       const responseLog = logEntries.find(
         (entry: ParsedLog) => entry.message === 'response'
       );
-      logs.response.batchItemFailures.push(
-        ...(
-          responseLog as {
-            batchItemFailures: Array<{ itemIdentifier: string }>;
-          }
-        ).batchItemFailures
-      );
+      assert(Array.isArray(responseLog?.batchItemFailures));
+      logs.response.batchItemFailures.push(...responseLog.batchItemFailures);
     }
 
     expect(logs.messagesIdToFail.length).toBe(2);

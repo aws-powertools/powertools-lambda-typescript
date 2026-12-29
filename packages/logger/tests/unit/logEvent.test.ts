@@ -29,7 +29,14 @@ describe('Log event', () => {
 
     // Assess
     expect(console.info).toHaveBeenCalledTimes(1);
-    expect(console.info).toHaveLoggedNth(1, expect.objectContaining({ event }));
+    expect(console.info).toHaveLoggedNth(
+      1,
+      expect.objectContaining({
+        event,
+        level: 'INFO',
+        message: 'Lambda invocation event',
+      })
+    );
   });
 
   it("doesn't log the event when the feature is disabled", () => {

@@ -37,9 +37,10 @@ type Node = {
  * import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
  *
  * const expression = 'powertools_json(@)';
+ * const customFunctions = new PowertoolsFunctions();
  *
  * const result = search(expression, "{\n  \"a\": 1\n}", {
- *   customFunctions: new PowertoolsFunctions(),
+ *   customFunctions,
  * });
  * console.log(result); // { a: 1 }
  * ```
@@ -71,7 +72,7 @@ type FunctionSignatureDecorator = (
  * import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
  *
  * class MyFunctions extends Functions {
- *   ⁣@Functions.signature({
+ *   @Functions.signature({
  *     argumentsSpecs: [['number'], ['number']],
  *     variadic: true,
  *   })

@@ -1,3 +1,5 @@
+import { isRecord } from '@aws-lambda-powertools/commons/typeutils';
+import type { AvroType } from 'avro-js';
 import { WireFormat } from '../constants.js';
 import { KafkaConsumerDeserializationError } from '../errors.js';
 import type { AvroDeserializer } from '../types/types.js';
@@ -37,6 +39,70 @@ const stripWireFormatHeader = (buffer: Buffer, wireFormat?: string) => {
 };
 
 /**
+ * Get the name `avro-js` wraps the value of a union branch with.
+ *
+ * Named types - records, enums, and fixed types - are wrapped under their full
+ * name, every other type under its type name, i.e. `string` or `int`.
+ *
+ * @param branch - One of the branches of a union.
+ */
+const getUnionBranchName = (branch: AvroType) =>
+  branch.getName() ?? branch.getName(true);
+
+/**
+ * Replace the union values of a decoded Avro datum with the value of their branch.
+ *
+ * `avro-js` decodes the value of a union as an object with a single key, the name
+ * of the branch the value was encoded with, i.e. `{ string: 'hello' }`. We return
+ * the value of the branch itself instead, so that a field declared as
+ * `["null", "string"]` decodes to a string or to `null`, as it does in Powertools
+ * for AWS Lambda (Python) and in the Avro specification.
+ *
+ * The datum is walked alongside its Avro type, so only the values of the unions in
+ * the schema are unwrapped: a record with a single field, or a map with a single
+ * key, is left untouched. Records, arrays, and maps are walked in place, including
+ * when they are nested inside a union.
+ *
+ * @param type - The parsed Avro type of the value.
+ * @param value - The value decoded by `avro-js`.
+ */
+const unwrapUnionValues = (type: AvroType, value: unknown): unknown => {
+  const itemsType = type.getItemsType?.();
+  if (itemsType !== undefined && Array.isArray(value)) {
+    for (const [index, item] of value.entries()) {
+      value[index] = unwrapUnionValues(itemsType, item);
+    }
+    return value;
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  const branches = type.getTypes?.();
+  if (branches !== undefined) {
+    const [branchName] = Object.keys(value);
+    for (const branch of branches) {
+      if (getUnionBranchName(branch) === branchName) {
+        return unwrapUnionValues(branch, value[branchName]);
+      }
+    }
+  }
+  const valuesType = type.getValuesType?.();
+  if (valuesType !== undefined) {
+    for (const [key, mapValue] of Object.entries(value)) {
+      value[key] = unwrapUnionValues(valuesType, mapValue);
+    }
+  }
+  const fields = type.getFields?.();
+  if (fields !== undefined) {
+    for (const field of fields) {
+      const fieldName = field.getName();
+      value[fieldName] = unwrapUnionValues(field.getType(), value[fieldName]);
+    }
+  }
+  return value;
+};
+
+/**
  * Create an Avro deserializer, importing `avro-js` on first use.
  *
  * The `avro-js` dependency is only required when deserializing Avro messages,
@@ -52,6 +118,28 @@ const createDeserializer = async (): Promise<AvroDeserializer> => {
   const moduleName = 'avro-js';
   const { default: avro }: typeof import('avro-js') = await import(moduleName);
 
+  const parsedSchemas = new Map<string, AvroType>();
+
+  /**
+   * Parse an Avro schema, reusing the type parsed for a schema seen before.
+   *
+   * Parsing a schema is expensive compared to decoding a message with it, and a
+   * function usually consumes records of a handful of schemas, so the parsed types
+   * are kept for the lifetime of the execution environment. A schema that fails to
+   * parse is not kept, so the failure surfaces again on the next message.
+   *
+   * @param schema - The Avro schema as a JSON string.
+   */
+  const parseSchema = (schema: string) => {
+    const parsedSchema = parsedSchemas.get(schema);
+    if (parsedSchema !== undefined) {
+      return parsedSchema;
+    }
+    const type = avro.parse(schema);
+    parsedSchemas.set(schema, type);
+    return type;
+  };
+
   /**
    * Deserialize an Avro message from a base64-encoded string using the provided Avro schema.
    *
@@ -62,9 +150,9 @@ const createDeserializer = async (): Promise<AvroDeserializer> => {
   deserializer = (data: string, schema: string, options) => {
     const decodedPayload = Buffer.from(data, 'base64');
     const buffer = stripWireFormatHeader(decodedPayload, options?.wireFormat);
-    let type: ReturnType<typeof avro.parse>;
+    let type: AvroType;
     try {
-      type = avro.parse(schema);
+      type = parseSchema(schema);
     } catch {
       throw new KafkaConsumerDeserializationError(
         `Failed to deserialize Avro message (base64-decoded payload length: ${decodedPayload.length} bytes): invalid Avro schema`
@@ -78,7 +166,7 @@ const createDeserializer = async (): Promise<AvroDeserializer> => {
       ) {
         return buffer;
       }
-      return type.fromBuffer(buffer);
+      return unwrapUnionValues(type, type.fromBuffer(buffer));
     } catch (error) {
       throw new KafkaConsumerDeserializationError(
         `Failed to deserialize Avro message (base64-decoded payload length: ${decodedPayload.length} bytes): ${error}`

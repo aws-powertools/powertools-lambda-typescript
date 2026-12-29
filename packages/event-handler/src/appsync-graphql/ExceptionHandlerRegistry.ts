@@ -11,9 +11,10 @@ import type {
  */
 class ExceptionHandlerRegistry {
   /**
-   * A map of registered exception handlers, keyed by their error class name.
+   * A map of registered exception handlers, keyed by their error class.
    */
-  protected readonly handlers: Map<string, ExceptionHandlerOptions> = new Map();
+  protected readonly handlers: Map<ErrorClass<Error>, ExceptionHandlerOptions> =
+    new Map();
   /**
    * A logger instance to be used for logging debug and warning messages.
    */
@@ -44,7 +45,11 @@ class ExceptionHandlerRegistry {
   /**
    * Resolves and returns the appropriate exception handler for a given error instance.
    *
-   * This method attempts to find a registered exception handler based on the error class name.
+   * This method looks for a handler registered for the error's own class, then for
+   * each of its base classes, nearest first. Handlers are keyed by class, so two
+   * classes that share a name keep their own handler. When no class matches, a handler
+   * registered for a class with the same name as the error is used, for errors whose
+   * class comes from another copy of the package, as with some bundling setups.
    * If a matching handler is found, it is returned; otherwise, `null` is returned.
    *
    * @param error - The error instance for which to resolve an exception handler.
@@ -53,10 +58,26 @@ class ExceptionHandlerRegistry {
     const errorName = error.name;
     this.#logger.debug(`Looking for exception handler for error: ${errorName}`);
 
-    const handlerOptions = this.handlers.get(errorName);
-    if (handlerOptions) {
-      this.#logger.debug(`Found exact match for error class: ${errorName}`);
-      return handlerOptions.handler;
+    let prototype: object | null = Object.getPrototypeOf(error);
+    while (prototype !== null) {
+      const errorClass = prototype.constructor as ErrorClass<Error>;
+      const handlerOptions = this.handlers.get(errorClass);
+      if (handlerOptions) {
+        this.#logger.debug(
+          `Found exception handler registered for error class: ${errorClass.name}`
+        );
+        return handlerOptions.handler;
+      }
+      prototype = Object.getPrototypeOf(prototype);
+    }
+
+    for (const [errorClass, handlerOptions] of this.handlers) {
+      if (errorClass.name === errorName) {
+        this.#logger.debug(
+          `Found exception handler registered for error name: ${errorName}`
+        );
+        return handlerOptions.handler;
+      }
     }
 
     this.#logger.debug(`No exception handler found for error: ${errorName}`);
@@ -70,11 +91,11 @@ class ExceptionHandlerRegistry {
    * @param otherRegistry - The registry to merge handlers from.
    */
   public merge(otherRegistry: ExceptionHandlerRegistry): void {
-    for (const [errorName, handlerOptions] of otherRegistry.handlers) {
-      if (this.handlers.has(errorName)) {
-        this.#warnHandlerOverriding(errorName);
+    for (const [errorClass, handlerOptions] of otherRegistry.handlers) {
+      if (this.handlers.has(errorClass)) {
+        this.#warnHandlerOverriding(errorClass.name);
       }
-      this.handlers.set(errorName, handlerOptions);
+      this.handlers.set(errorClass, handlerOptions);
     }
   }
 
@@ -92,11 +113,11 @@ class ExceptionHandlerRegistry {
 
     this.#logger.debug(`Adding exception handler for error class ${errorName}`);
 
-    if (this.handlers.has(errorName)) {
+    if (this.handlers.has(errorClass)) {
       this.#warnHandlerOverriding(errorName);
     }
 
-    this.handlers.set(errorName, {
+    this.handlers.set(errorClass, {
       error: errorClass,
       handler,
     });

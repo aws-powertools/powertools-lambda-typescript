@@ -1,3 +1,4 @@
+import { Console } from 'node:console';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLD_START_METRIC, DEFAULT_NAMESPACE } from '../../src/constants.js';
 import { Metrics, MetricUnit } from '../../src/index.js';
@@ -232,12 +233,21 @@ describe('Initialize Metrics', () => {
 
   it('uses the custom config service provided', () => {
     // Prepare
-    const configService = {
+    const configService: ConfigServiceInterface = {
+      get(): string {
+        return '';
+      },
       getNamespace(): string {
         return 'custom-namespace';
       },
       getServiceName(): string {
         return 'custom-service';
+      },
+      getXrayTraceId(): string | undefined {
+        return undefined;
+      },
+      getXrayTraceSampled(): boolean {
+        return false;
       },
       isDevMode(): boolean {
         return false;
@@ -251,7 +261,7 @@ describe('Initialize Metrics', () => {
     };
     const metrics = new Metrics({
       singleMetric: true,
-      customConfigService: configService as unknown as ConfigServiceInterface,
+      customConfigService: configService,
     });
 
     // Act
@@ -276,6 +286,8 @@ describe('Initialize Metrics', () => {
     // Assess
     // biome-ignore lint/complexity/useLiteralKeys: we need to access the internal console object
     expect(metrics['console']).not.toEqual(console);
+    // biome-ignore lint/complexity/useLiteralKeys: we need to access the internal console object
+    expect(metrics['console']).toBeInstanceOf(Console);
   });
 
   class TestMetrics extends Metrics {
@@ -333,4 +345,34 @@ describe('Initialize Metrics', () => {
     // Act & Assess
     expect(metrics.isDisabled()).toBe(false);
   });
+
+  it.each(['1', 'y', 'yes', 't', 'true', 'on'])(
+    'disables metrics when POWERTOOLS_METRICS_DISABLED is set to %s',
+    (value) => {
+      // Prepare
+      process.env.POWERTOOLS_DEV = undefined;
+      process.env.POWERTOOLS_METRICS_DISABLED = value;
+
+      // Act
+      const metrics = new TestMetrics();
+
+      // Assess
+      expect(metrics.isDisabled()).toBe(true);
+    }
+  );
+
+  it.each(['0', 'n', 'no', 'f', 'false', 'off'])(
+    'does not disable metrics when POWERTOOLS_METRICS_DISABLED is set to %s',
+    (value) => {
+      // Prepare
+      process.env.POWERTOOLS_DEV = 'true';
+      process.env.POWERTOOLS_METRICS_DISABLED = value;
+
+      // Act
+      const metrics = new TestMetrics();
+
+      // Assess
+      expect(metrics.isDisabled()).toBe(false);
+    }
+  );
 });

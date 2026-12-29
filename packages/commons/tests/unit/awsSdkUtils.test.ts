@@ -232,6 +232,13 @@ describe('Helpers: awsSdk', () => {
         },
         expected: 'PT/other-feature/1.0 PTEnv/NA',
       },
+      {
+        case: 'appends the UA when PT only appears inside another token',
+        headers: {
+          'user-agent': 'APT/1.0',
+        },
+        expected: `APT/1.0 PT/my-feature/${version} PTEnv/NA`,
+      },
     ])('it $case', async ({ headers, expected }) => {
       // Prepare
       const args = {

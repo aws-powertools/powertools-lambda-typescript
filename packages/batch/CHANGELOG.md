@@ -1,5 +1,15 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix edge cases found by auditing the package ([#6167](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6167)) ([2a6ec0a](https://github.com/aws-powertools/powertools-lambda-typescript/commit/2a6ec0a429bb1cd15f8a41b84a10df03466ba767))
+- return a result for every record when a FIFO batch short-circuits ([#6079](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6079)) ([c9e939d](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c9e939d84d60333f3f23fa693dc679ff21d8e36d))
+
+### Improvements
+
+- cache extended schemas in parser ([#6081](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6081)) ([6c2a5b7](https://github.com/aws-powertools/powertools-lambda-typescript/commit/6c2a5b7a30dd7bc9aea6e745bf25d92539097e6f))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 **Note:** Version bump only for this package

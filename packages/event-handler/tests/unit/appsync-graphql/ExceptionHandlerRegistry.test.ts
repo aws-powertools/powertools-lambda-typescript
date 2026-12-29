@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExceptionHandlerRegistry } from '../../../src/appsync-graphql/ExceptionHandlerRegistry.js';
-import type { ExceptionHandlerOptions } from '../../../src/types/appsync-graphql.js';
+import type {
+  ErrorClass,
+  ExceptionHandlerOptions,
+} from '../../../src/types/appsync-graphql.js';
 
 describe('Class: ExceptionHandlerRegistry', () => {
   class MockExceptionHandlerRegistry extends ExceptionHandlerRegistry {
-    declare public handlers: Map<string, ExceptionHandlerOptions>;
+    declare public handlers: Map<ErrorClass<Error>, ExceptionHandlerOptions>;
   }
   class CustomError extends Error {
     constructor(message: string) {
@@ -30,7 +33,7 @@ describe('Class: ExceptionHandlerRegistry', () => {
 
     // Assess
     expect(registry.handlers.size).toBe(1);
-    expect(registry.handlers.get('CustomError')).toBeDefined();
+    expect(registry.handlers.get(CustomError)).toBeDefined();
   });
 
   it('logs a warning and replaces the previous handler if the error class is already registered', () => {
@@ -45,7 +48,7 @@ describe('Class: ExceptionHandlerRegistry', () => {
 
     // Assess
     expect(registry.handlers.size).toBe(1);
-    expect(registry.handlers.get('CustomError')).toEqual({
+    expect(registry.handlers.get(CustomError)).toEqual({
       error: CustomError,
       handler: otherHandler,
     });
@@ -108,11 +111,11 @@ describe('Class: ExceptionHandlerRegistry', () => {
 
     // Assess
     expect(registry.handlers.size).toBe(2);
-    expect(registry.handlers.get('ValidationError')).toEqual({
+    expect(registry.handlers.get(ValidationError)).toEqual({
       error: ValidationError,
       handler,
     });
-    expect(registry.handlers.get('AuthenticationError')).toEqual({
+    expect(registry.handlers.get(AuthenticationError)).toEqual({
       error: AuthenticationError,
       handler,
     });
@@ -190,11 +193,11 @@ describe('Class: ExceptionHandlerRegistry', () => {
 
     // Assess
     expect(registry.handlers.size).toBe(2);
-    expect(registry.handlers.get('ConflictError')).toEqual({
+    expect(registry.handlers.get(ConflictError)).toEqual({
       error: ConflictError,
       handler: newHandler,
     });
-    expect(registry.handlers.get('DuplicateError')).toEqual({
+    expect(registry.handlers.get(DuplicateError)).toEqual({
       error: DuplicateError,
       handler: newHandler,
     });
@@ -257,5 +260,60 @@ describe('Class: ExceptionHandlerRegistry', () => {
 
     // Assess
     expect(registry.handlers.size).toBe(0);
+  });
+
+  it('resolves the handler of the nearest base class for a derived error', () => {
+    // Prepare
+    class DerivedError extends CustomError {
+      constructor(message: string) {
+        super(message);
+        this.name = 'DerivedError';
+      }
+    }
+    const baseHandler = vi.fn();
+    const registry = getRegistry();
+    registry.register({ error: CustomError, handler: baseHandler });
+
+    // Act
+    const resolved = registry.resolve(new DerivedError('fail'));
+
+    // Assess
+    expect(resolved).toBe(baseHandler);
+  });
+
+  it('keeps a handler for each of two error classes that share a name', () => {
+    // Prepare
+    const FirstError = class CollisionError extends Error {};
+    const SecondError = class CollisionError extends Error {};
+    const firstHandler = vi.fn();
+    const secondHandler = vi.fn();
+    const registry = getRegistry();
+    registry.register({ error: FirstError, handler: firstHandler });
+    registry.register({ error: SecondError, handler: secondHandler });
+
+    // Act
+    const resolved = registry.resolve(new FirstError('fail'));
+
+    // Assess
+    expect(resolved).toBe(firstHandler);
+  });
+
+  it('resolves the handler of a class with the same name when no class matches', () => {
+    // Prepare
+    const RegisteredError = class DuplicatedError extends Error {
+      public override name = 'DuplicatedError';
+    };
+    const ThrownError = class DuplicatedError extends Error {
+      public override name = 'DuplicatedError';
+    };
+    const handler = vi.fn();
+    const registry = getRegistry();
+    registry.register({ error: RegisteredError, handler });
+
+    // Act
+    const resolved = registry.resolve(new ThrownError('fail'));
+
+    // Assess
+    expect(resolved).toBe(handler);
   });
 });

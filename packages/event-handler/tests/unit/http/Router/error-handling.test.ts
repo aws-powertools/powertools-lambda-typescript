@@ -828,6 +828,64 @@ describe.each([
     expect(result.body).toBe(Buffer.from(buffer.buffer).toString('base64'));
   });
 
+  it('calls the methodNotAllowed handler for a method the router does not support', async () => {
+    // Prepare
+    const app = new Router();
+    const handler = vi.fn(async (error: MethodNotAllowedError) => ({
+      error: 'Method Not Allowed',
+      message: `Custom: ${error.message}`,
+    }));
+    app.methodNotAllowed(handler);
+    app.get('/test', () => ({ ok: true }));
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'CONNECT'), context);
+
+    // Assess
+    expect(handler).toHaveBeenCalledOnce();
+    expect(result.statusCode).toBe(HttpStatusCodes.METHOD_NOT_ALLOWED);
+    expect(JSON.parse(result.body ?? '')).toEqual({
+      statusCode: HttpStatusCodes.METHOD_NOT_ALLOWED,
+      error: 'Method Not Allowed',
+      message: 'Custom: Method CONNECT is not supported',
+    });
+  });
+
+  it('keeps the built-in 405 for an unsupported method when only a catch-all handler is registered', async () => {
+    // Prepare
+    const app = new Router();
+    const handler = vi.fn(async () => ({ handled: true }));
+    app.errorHandler(Error, handler);
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'CONNECT'), context);
+
+    // Assess
+    expect(handler).not.toHaveBeenCalled();
+    expect(result.statusCode).toBe(HttpStatusCodes.METHOD_NOT_ALLOWED);
+    expect(result.body ?? '').toBe('');
+  });
+
+  it('returns an internal server error response when a handler throws a value that is not an Error', async () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_DEV', '');
+    const app = new Router();
+    app.get('/test', () => {
+      throw Symbol('failure');
+    });
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
+    expect(JSON.parse(result.body ?? '')).toEqual({
+      statusCode: HttpStatusCodes.INTERNAL_SERVER_ERROR,
+      error: 'Internal Server Error',
+      message: 'Internal Server Error',
+    });
+  });
+
   it('does not base64 encode the error response when a middleware fails after a binary handler result', async () => {
     // Prepare
     const app = new Router();
@@ -855,4 +913,160 @@ describe.each([
       message: 'Internal Server Error',
     });
   });
+});
+
+describe.each([
+  { version: 'V1', createEvent: createTestEvent },
+  { version: 'V2', createEvent: createTestEventV2 },
+  { version: 'ALB', createEvent: createTestALBEvent },
+])('Class: Router - Unhandled Error Logging ($version)', ({ createEvent }) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('logs the error when a route throws and no error handler matches', async () => {
+    // Prepare
+    const app = new Router();
+    const error = new Error('boom');
+    app.get('/test', () => {
+      throw error;
+    });
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'Unhandled error, returning 500 Internal Server Error',
+      error
+    );
+  });
+
+  it('logs the error when a middleware throws', async () => {
+    // Prepare
+    const app = new Router();
+    const error = new Error('middleware boom');
+    app.use(async () => {
+      throw error;
+    });
+    app.get('/test', () => ({ success: true }));
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'Unhandled error, returning 500 Internal Server Error',
+      error
+    );
+  });
+
+  it('logs the error thrown by a custom error handler', async () => {
+    // Prepare
+    const app = new Router();
+    const handlerError = new Error('handler boom');
+    app.errorHandler(Error, async () => {
+      throw handlerError;
+    });
+    app.get('/test', () => {
+      throw new Error('original');
+    });
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'Unhandled error, returning 500 Internal Server Error',
+      handlerError
+    );
+  });
+
+  it('does not log at error level when an error handler handles the error', async () => {
+    // Prepare
+    const app = new Router();
+    app.errorHandler(Error, async () => ({
+      statusCode: HttpStatusCodes.INTERNAL_SERVER_ERROR,
+      message: 'handled',
+    }));
+    app.get('/test', () => {
+      throw new Error('boom');
+    });
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(JSON.parse(result.body ?? '{}').message).toBe('handled');
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: 'BadRequestError',
+      error: new BadRequestError('Invalid request'),
+      statusCode: HttpStatusCodes.BAD_REQUEST,
+    },
+    {
+      name: 'InternalServerError',
+      error: new InternalServerError('Deliberate failure'),
+      statusCode: HttpStatusCodes.INTERNAL_SERVER_ERROR,
+    },
+  ])(
+    'does not log at error level when a route throws an unhandled $name',
+    async ({ error, statusCode }) => {
+      // Prepare
+      const app = new Router();
+      app.get('/test', () => {
+        throw error;
+      });
+
+      // Act
+      const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(statusCode);
+      expect(console.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not log at error level when no route matches', async () => {
+    // Prepare
+    const app = new Router();
+
+    // Act
+    const result = await app.resolve(
+      createEvent('/nonexistent', 'GET'),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.NOT_FOUND);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('does not log at error level when an error handler rethrows as an HttpError', async () => {
+    // Prepare
+    const app = new Router();
+    app.errorHandler(Error, async () => {
+      throw new BadRequestError('Translated error');
+    });
+    app.get('/test', () => {
+      throw new Error('boom');
+    });
+
+    // Act
+    const result = await app.resolve(createEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.BAD_REQUEST);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
 });

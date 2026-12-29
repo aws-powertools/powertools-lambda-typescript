@@ -10,6 +10,13 @@ import { appendVaryHeader } from './commons.js';
  * Creates a CORS middleware that adds appropriate CORS headers to responses
  * and handles OPTIONS preflight requests.
  *
+ * When the allowed origin is the `*` wildcard, the response doesn't carry
+ * `Access-Control-Allow-Credentials`, which browsers reject together with a wildcard
+ * origin. Set `origin` to the origins you trust to allow credentials.
+ *
+ * When the response allows a specific origin, `Origin` is added to its `Vary` header,
+ * so that shared caches don't serve one origin's response to another.
+ *
  * @example
  * ```typescript
  * import { Router } from '@aws-lambda-powertools/event-handler/http';
@@ -91,11 +98,11 @@ export const cors = (options?: CorsOptions): Middleware => {
   ) => {
     const resolvedOrigin = allowsWildcard ? '*' : requestOrigin;
     responseHeaders.set('access-control-allow-origin', resolvedOrigin);
-    if (!allowsWildcard && Array.isArray(config.origin)) {
+    if (!allowsWildcard) {
       appendVaryHeader(responseHeaders, 'Origin');
-    }
-    if (config.credentials) {
-      responseHeaders.set('access-control-allow-credentials', 'true');
+      if (config.credentials) {
+        responseHeaders.set('access-control-allow-credentials', 'true');
+      }
     }
   };
 

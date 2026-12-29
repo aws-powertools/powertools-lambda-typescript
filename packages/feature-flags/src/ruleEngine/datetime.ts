@@ -107,9 +107,7 @@ const parseNaiveDatetime = (value: unknown): string | null => {
   if (value.length === dateLength) return `${date}T00:00:00.000000`;
   // Python permits any single Unicode character between date and time.
   // A parsed date prefix with remaining input guarantees a separator code point.
-  const separator = String.fromCodePoint(
-    value.codePointAt(dateLength) as number
-  );
+  const [separator] = value.slice(dateLength);
   // Python's validator replaces Z with +00:00 before parsing, so Z is never a naive separator.
   if (separator === 'Z') return null;
   const time = value.slice(dateLength + separator.length);

@@ -1,3 +1,4 @@
+import { addUserAgentMiddleware } from '@aws-lambda-powertools/commons';
 import { toBase64 } from '@smithy/util-base64';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExpirableValue } from '../../src/base/ExpirableValue.js';
@@ -18,6 +19,7 @@ import {
   ParameterNotFoundError,
   TransformParameterError,
 } from '../../src/index.js';
+import type { BaseProviderConstructorOptions } from '../../src/types/BaseProvider.js';
 
 const encoder = new TextEncoder();
 vi.mock('@aws-lambda-powertools/commons', async (importOriginal) => ({
@@ -26,16 +28,18 @@ vi.mock('@aws-lambda-powertools/commons', async (importOriginal) => ({
 }));
 
 class TestProvider extends BaseProvider {
-  public constructor() {
-    super({
-      awsSdkV3ClientPrototype: class {
-        readonly #name: string = 'TestProvider';
+  public constructor(options?: BaseProviderConstructorOptions) {
+    super(
+      options ?? {
+        awsSdkV3ClientPrototype: class {
+          readonly #name: string = 'TestProvider';
 
-        public hello(): string {
-          return this.#name;
-        }
-      },
-    });
+          public hello(): string {
+            return this.#name;
+          }
+        },
+      }
+    );
   }
 
   public _add(key: string, value: ExpirableValue): void {
@@ -54,6 +58,10 @@ class TestProvider extends BaseProvider {
     throw new Error('Not implemented.');
   }
 
+  public _getClient(): unknown {
+    return this.client;
+  }
+
   public _getKeyTest(key: string): ExpirableValue | undefined {
     return this.store.get(key);
   }
@@ -67,11 +75,56 @@ class TestProvider extends BaseProvider {
   public _getStoreSize(): number {
     return this.store.size;
   }
+
+  public _invalidateCache(name: string): void {
+    this.invalidateCache(name);
+  }
 }
 
 describe('Class: BaseProvider', () => {
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('Method: constructor', () => {
+    it('leaves the client unset when neither a client nor a prototype is provided', () => {
+      // Prepare & Act
+      const provider = new TestProvider({});
+
+      // Assess
+      expect(provider._getClient()).toBeUndefined();
+      expect(addUserAgentMiddleware).not.toHaveBeenCalled();
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    it('does not warn when only a prototype is provided', () => {
+      // Prepare & Act
+      const provider = new TestProvider();
+
+      // Assess
+      expect(provider._getClient()).toBeDefined();
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    it('constructs the prototype with the provided client config when the client is not an SDK client', () => {
+      // Prepare
+      const received: unknown[] = [];
+      class ClientPrototype {
+        public constructor(config: unknown) {
+          received.push(config);
+        }
+      }
+
+      // Act
+      new TestProvider({
+        awsSdkV3Client: {},
+        awsSdkV3ClientPrototype: ClientPrototype,
+        clientConfig: { region: 'eu-west-1' },
+      });
+
+      // Assess
+      expect(received).toStrictEqual([{ region: 'eu-west-1' }]);
+    });
   });
 
   describe('Method: addToCache', () => {
@@ -137,6 +190,17 @@ describe('Class: BaseProvider', () => {
       await expect(
         provider.get('my-parameter', { throwOnMissing: true })
       ).rejects.toThrow(ParameterNotFoundError);
+    });
+
+    it('throws a ParameterNotFoundError that names the parameter when it is not found and throwOnMissing is set', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_get').mockResolvedValue(undefined);
+
+      // Act & Assess
+      await expect(
+        provider.get('my-parameter', { throwOnMissing: true })
+      ).rejects.toThrow('Parameter my-parameter not found in the store');
     });
 
     it('throws a ParameterNotFoundError that is also a GetParameterError without a cause', async () => {
@@ -290,6 +354,20 @@ describe('Class: BaseProvider', () => {
       expect(value).toEqual(mockData);
     });
 
+    it('parses a binary value as JSON when called with a json transform', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_get').mockResolvedValue(
+        encoder.encode('{"snowman":"☃"}') as unknown as string
+      );
+
+      // Act
+      const value = await provider.get('my-parameter', { transform: 'json' });
+
+      // Assess
+      expect(value).toStrictEqual({ snowman: '☃' });
+    });
+
     it('throws when called with a binary transform, and the value is a valid binary but NOT base64 encoded', async () => {
       // Prepare
       const mockData = encoder.encode('my-value');
@@ -345,6 +423,19 @@ describe('Class: BaseProvider', () => {
       // Act & Assess
       await expect(provider.getMultiple('my-parameter')).rejects.toThrowError(
         GetParameterError
+      );
+    });
+
+    it('reports the type returned by the underlying _getMultiple when it is not an object', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue(
+        'not an object' as unknown as Record<string, string>
+      );
+
+      // Act & Assess
+      await expect(provider.getMultiple('my-parameter')).rejects.toThrow(
+        'Expected result to be a Record<string, unknown> but got string'
       );
     });
 
@@ -492,6 +583,21 @@ describe('Class: BaseProvider', () => {
       ).rejects.toThrowError(TransformParameterError);
     });
 
+    it('leaves the value as it is when an unexpected transform failure happens and throwOnTransformError is disabled', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue({ A: 'my-value' });
+
+      // Act
+      const values = await provider.getMultiple('my-path', {
+        // @ts-expect-error - we want to test an unexpected runtime error
+        transform: 1,
+      });
+
+      // Assess
+      expect(values).toStrictEqual({ A: 'my-value' });
+    });
+
     it('returns an object with the transformed values when auto transform is used and the key of the parameter ends with `.binary`', async () => {
       // Prepare
       const mockData = { 'A.binary': toBase64(encoder.encode('my-value')) };
@@ -580,6 +686,112 @@ describe('Class: BaseProvider', () => {
         A: 'my-value',
       });
     });
+
+    it('skips the cache when forceFetch is set', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue({ A: 'remote' });
+      provider._add(
+        provider._buildKey(CacheKeyKind.GET_MULTIPLE, 'my-path'),
+        new ExpirableValue({ A: 'cached' }, 60000)
+      );
+
+      // Act
+      const values = await provider.getMultiple('my-path', {
+        forceFetch: true,
+      });
+
+      // Assess
+      expect(values).toStrictEqual({ A: 'remote' });
+    });
+
+    it('skips the cache when maxAge is set to 0', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue({ A: 'remote' });
+      provider._add(
+        provider._buildKey(CacheKeyKind.GET_MULTIPLE, 'my-path'),
+        new ExpirableValue({ A: 'cached' }, 60000)
+      );
+
+      // Act
+      const values = await provider.getMultiple('my-path', { maxAge: 0 });
+
+      // Assess
+      expect(values).toStrictEqual({ A: 'remote' });
+    });
+
+    it('caches a result that has at least one value', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      const getMultipleSpy = vi
+        .spyOn(provider, '_getMultiple')
+        .mockResolvedValue({ A: 'my-value' });
+
+      // Act
+      await provider.getMultiple('my-path');
+      const values = await provider.getMultiple('my-path');
+
+      // Assess
+      expect(values).toStrictEqual({ A: 'my-value' });
+      expect(getMultipleSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not cache an empty result', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      const getMultipleSpy = vi
+        .spyOn(provider, '_getMultiple')
+        .mockResolvedValue({});
+
+      // Act
+      await provider.getMultiple('my-path');
+      await provider.getMultiple('my-path');
+
+      // Assess
+      expect(provider._getStoreSize()).toBe(0);
+      expect(getMultipleSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns the values as they are when throwOnTransformError is enabled and no transform is set', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue({ A: 'my-value' });
+
+      // Act
+      const values = await provider.getMultiple('my-path', {
+        throwOnTransformError: true,
+      });
+
+      // Assess
+      expect(values).toStrictEqual({ A: 'my-value' });
+    });
+
+    it('reports the transform and the underlying failure when a strict transform fails', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue({ A: '{' });
+      let parsingMessage = '';
+      try {
+        JSON.parse('{');
+      } catch (parsingError) {
+        parsingMessage = (parsingError as Error).message;
+      }
+
+      // Act
+      const error = await provider
+        .getMultiple('my-path', {
+          transform: 'json',
+          throwOnTransformError: true,
+        })
+        .catch((caught) => caught);
+
+      // Assess
+      expect(error).toBeInstanceOf(TransformParameterError);
+      expect((error as Error).message).toBe(
+        `Unable to transform value using 'json' transform: ${parsingMessage}`
+      );
+    });
   });
 
   describe('Method: clearCache', () => {
@@ -596,6 +808,77 @@ describe('Class: BaseProvider', () => {
 
       // Assess
       expect(provider._getStoreSize()).toBe(0);
+    });
+  });
+
+  describe('Method: invalidateCache', () => {
+    it('removes every entry of a name whatever the options of the request that cached it', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      const getSpy = vi
+        .spyOn(provider, '_get')
+        .mockResolvedValue(JSON.stringify({ foo: 'bar' }));
+      await provider.get('my-parameter');
+      await provider.get('my-parameter', { transform: 'json' });
+
+      // Act
+      provider._invalidateCache('my-parameter');
+
+      // Assess
+      expect(provider._getStoreSize()).toBe(0);
+      await provider.get('my-parameter');
+      expect(getSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the entries of other names and the ones cached by getMultiple', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_get').mockResolvedValue('my-value');
+      vi.spyOn(provider, '_getMultiple').mockResolvedValue({
+        'my-parameter': 'my-value',
+      });
+      await provider.get('my-parameter');
+      await provider.get('my-parameter-2');
+      await provider.getMultiple('my-parameter');
+
+      // Act
+      provider._invalidateCache('my-parameter');
+
+      // Assess
+      expect(
+        provider._getKeyTest(
+          provider._buildKey(CacheKeyKind.GET, 'my-parameter')
+        )
+      ).toBeUndefined();
+      expect(
+        provider._getKeyTest(
+          provider._buildKey(CacheKeyKind.GET, 'my-parameter-2')
+        )
+      ).toBeDefined();
+      expect(
+        provider._getKeyTest(
+          provider._buildKey(CacheKeyKind.GET_MULTIPLE, 'my-parameter')
+        )
+      ).toBeDefined();
+    });
+
+    it('keeps the entries of a name that starts with the invalidated one', async () => {
+      // Prepare
+      const provider = new TestProvider();
+      vi.spyOn(provider, '_get').mockResolvedValue('my-value');
+      await provider.get('/my-parameter');
+      await provider.get('/my-parameter-suffix');
+
+      // Act
+      provider._invalidateCache('/my-parameter');
+
+      // Assess
+      expect(provider._getStoreSize()).toBe(1);
+      expect(
+        provider._getKeyTest(
+          provider._buildKey(CacheKeyKind.GET, '/my-parameter-suffix')
+        )
+      ).toBeDefined();
     });
   });
 });
@@ -675,6 +958,12 @@ describe('Method: buildCacheKey', () => {
 });
 
 describe('Function: clearCaches', () => {
+  afterEach(() => {
+    for (const key of Object.keys(DEFAULT_PROVIDERS)) {
+      delete DEFAULT_PROVIDERS[key];
+    }
+  });
+
   it('clears all the caches', () => {
     // Prepare
     const provider1 = new TestProvider();
@@ -691,15 +980,52 @@ describe('Function: clearCaches', () => {
     expect(provider1Spy).toBeCalledTimes(1);
     expect(provider2Spy).toBeCalledTimes(1);
   });
+
+  it('skips a default provider that has no clearCache method', () => {
+    // Prepare
+    DEFAULT_PROVIDERS.custom = {
+      get: vi.fn(),
+      getMultiple: vi.fn(),
+    };
+
+    // Act & Assess
+    expect(() => clearCaches()).not.toThrow();
+  });
 });
 
 describe('Class: GetOptions', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('sets the default maxAge when not provided', () => {
     // Prepare
     const options = new GetOptions();
 
     // Assess
     expect(options.maxAge).toBe(DEFAULT_MAX_AGE_SECS);
+  });
+
+  it('reads the default maxAge from POWERTOOLS_PARAMETERS_MAX_AGE', () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_PARAMETERS_MAX_AGE', '20');
+
+    // Act
+    const options = new GetOptions();
+
+    // Assess
+    expect(options.maxAge).toBe(20);
+  });
+
+  it('gives the maxAge of the request precedence over POWERTOOLS_PARAMETERS_MAX_AGE', () => {
+    // Prepare
+    vi.stubEnv('POWERTOOLS_PARAMETERS_MAX_AGE', '20');
+
+    // Act
+    const options = new GetOptions({ maxAge: 10 });
+
+    // Assess
+    expect(options.maxAge).toBe(10);
   });
 });
 

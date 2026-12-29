@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequestSigningError, SignerConfigError } from '../../src/errors.js';
 import { Sha256 } from '../../src/Sha256.js';
 import { SigV4Signer } from '../../src/sigv4.js';
+import {
+  credentials as signatureCredentials,
+  verifySignature,
+} from '../helpers/signature.js';
 
 describe('Class: SigV4Signer', () => {
   beforeEach(() => {
@@ -21,10 +25,12 @@ describe('Class: SigV4Signer', () => {
     it('throws a config error when no region can be determined', () => {
       // Prepare
       vi.stubEnv('AWS_REGION', undefined);
+      const construct = () => new SigV4Signer({ service: 'execute-api' });
 
       // Act & Assess
-      expect(() => new SigV4Signer({ service: 'execute-api' })).toThrow(
-        SignerConfigError
+      expect(construct).toThrow(SignerConfigError);
+      expect(construct).toThrow(
+        'Unable to determine the AWS region to sign the request with. Set the `region` option or the `AWS_REGION` environment variable.'
       );
     });
 
@@ -65,7 +71,11 @@ describe('Class: SigV4Signer', () => {
       // Act & Assess
       await expect(
         signer.sign('https://example.execute-api.us-east-1.amazonaws.com/items')
-      ).rejects.toThrow(SignerConfigError);
+      ).rejects.toMatchObject({
+        name: 'SignerConfigError',
+        message:
+          'Unable to resolve AWS credentials to sign the request with. Ensure the standard AWS credentials environment variables are set, or pass the `credentials` option.',
+      });
     });
 
     it('resolves credentials from an async provider', async () => {
@@ -164,6 +174,20 @@ describe('Class: SigV4Signer', () => {
       );
     });
 
+    it('omits the session token when the environment does not set one', async () => {
+      // Prepare
+      vi.stubEnv('AWS_SESSION_TOKEN', undefined);
+      const signer = new SigV4Signer({ service: 'execute-api' });
+
+      // Act
+      const signed = await signer.sign(
+        'https://example.execute-api.us-east-1.amazonaws.com/items'
+      );
+
+      // Assess
+      expect(signed.headers.has('x-amz-security-token')).toBe(false);
+    });
+
     it('signs requests with a body and preserves it', async () => {
       // Prepare
       const signer = new SigV4Signer({ service: 'execute-api' });
@@ -237,10 +261,19 @@ describe('Class: SigV4Signer', () => {
         },
       });
 
-      // Act & Assess
-      await expect(
-        signer.sign('https://example.execute-api.us-east-1.amazonaws.com/items')
-      ).rejects.toThrow(RequestSigningError);
+      // Act
+      const signing = signer.sign(
+        'https://example.execute-api.us-east-1.amazonaws.com/items'
+      );
+
+      // Assess
+      await expect(signing).rejects.toThrow(RequestSigningError);
+      await expect(signing).rejects.toMatchObject({
+        message: expect.stringMatching(
+          /^Failed to sign the request\. This error was caused by: .+\.$/
+        ),
+        cause: expect.any(Error),
+      });
     });
 
     it('signs a request without a body', async () => {
@@ -310,6 +343,67 @@ describe('Class: SigV4Signer', () => {
       }
     });
 
+    it.each([
+      { query: 'a=1&&b=2', canonicalQuery: 'a=1&b=2' },
+      { query: 'a=1&', canonicalQuery: 'a=1' },
+      { query: 'flag', canonicalQuery: 'flag=' },
+      { query: 'flag=', canonicalQuery: 'flag=' },
+      { query: '=novalue', canonicalQuery: '=novalue' },
+      { query: 'value=a+b', canonicalQuery: 'value=a%2Bb' },
+      { query: 'value=a%2Bb', canonicalQuery: 'value=a%2Bb' },
+      { query: 'tag=b&tag=a&tag=a+b', canonicalQuery: 'tag=a&tag=a%2Bb&tag=b' },
+      { query: 'a=%E2%98%83', canonicalQuery: 'a=%E2%98%83' },
+      { query: 'a=%zz', canonicalQuery: 'a=%25zz' },
+      { query: 'a%2Bb=c+d', canonicalQuery: 'a%2Bb=c%2Bd' },
+      { query: '__proto__=x', canonicalQuery: '__proto__=x' },
+    ])(
+      'signs the query $query as $canonicalQuery',
+      async ({ query, canonicalQuery }) => {
+        // Prepare
+        const signer = new SigV4Signer({
+          service: 'execute-api',
+          region: 'us-east-1',
+          credentials: signatureCredentials,
+        });
+        const url = `https://example.com/items?${query}`;
+
+        // Act
+        const signed = await signer.sign(url);
+
+        // Assess
+        expect(signed.url).toBe(url);
+        expect(await verifySignature(signed, '/items', canonicalQuery)).toBe(
+          true
+        );
+      }
+    );
+
+    /**
+     * The expected value comes from signing the same request with botocore,
+     * which expects the literal plus sign to be escaped as `%2B` by the caller.
+     */
+    it('signs a literal plus in the query as botocore does', async () => {
+      // Prepare
+      vi.useFakeTimers({ now: new Date('2026-01-02T03:04:05Z') });
+      const signer = new SigV4Signer({
+        service: 'execute-api',
+        region: 'us-east-1',
+        credentials: signatureCredentials,
+      });
+
+      try {
+        // Act
+        const signed = await signer.sign('https://example.com/items?value=a+b');
+
+        // Assess
+        expect(signed.headers.get('authorization')).toBe(
+          `AWS4-HMAC-SHA256 Credential=${signatureCredentials.accessKeyId}/20260102/us-east-1/execute-api/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=4fd51cbc2e2a35a6824d6eab30efbb71f1c45654c9072ca0b287147293f4623d`
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('signs a request against a URL with an explicit port', async () => {
       // Prepare
       const signer = new SigV4Signer({ service: 'execute-api' });
@@ -350,12 +444,16 @@ describe('Class: SigV4Signer', () => {
 
       // Act & Assess
       try {
-        await expect(
-          signer.sign(
-            'https://example.execute-api.us-east-1.amazonaws.com/items',
-            { method: 'POST', body: 'data' }
-          )
-        ).rejects.toThrow(RequestSigningError);
+        const signing = signer.sign(
+          'https://example.execute-api.us-east-1.amazonaws.com/items',
+          { method: 'POST', body: 'data' }
+        );
+        await expect(signing).rejects.toThrow(RequestSigningError);
+        await expect(signing).rejects.toMatchObject({
+          message:
+            'Unable to read the request body to sign it. The body could not be buffered, for example because it is a stream that cannot be replayed. This error was caused by: stream cannot be read.',
+          cause: new Error('stream cannot be read'),
+        });
       } finally {
         cloneSpy.mockRestore();
       }

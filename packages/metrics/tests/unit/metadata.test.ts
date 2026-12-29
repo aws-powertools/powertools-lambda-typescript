@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMF_RESERVED_KEY } from '../../src/constants.js';
 import { Metrics, MetricUnit } from '../../src/index.js';
 
 describe('Working with metadata', () => {
@@ -179,5 +180,48 @@ describe('Working with metadata', () => {
       'EMF key "environment" is defined as both a metadata and dimension; the dimension value will take precedence in the serialized output'
     );
     expect(serialized).toMatchObject({ environment: 'prod' });
+  });
+
+  it('skips the metadata key reserved by the EMF specification', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: 'test',
+    });
+
+    // Act
+    metrics
+      .addMetadata(EMF_RESERVED_KEY, 'metadata-value')
+      .addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      `The metadata key ${EMF_RESERVED_KEY} is reserved by the EMF specification and won't be added. Use a different key for your metadata.`
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({
+        Metrics: [{ Name: 'test', Unit: MetricUnit.Count }],
+      })
+    );
+  });
+
+  it('emits a metadata key named __proto__ like any other key', () => {
+    // Prepare
+    const metrics = new Metrics({
+      singleMetric: true,
+      namespace: 'test',
+    });
+    const key = '__proto__';
+
+    // Act
+    metrics
+      .addMetadata(key, 'metadata-value')
+      .addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ [key]: 'metadata-value' })
+    );
   });
 });

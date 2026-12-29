@@ -50,6 +50,13 @@ type BatchResolverSyncAggregateHandlerFn<
   }
 ) => unknown;
 
+/**
+ * Handles the events of a batch resolver.
+ *
+ * @typeParam TParams - The type of the arguments of the GraphQL field
+ * @typeParam TSource - The type of the parent object of the GraphQL field
+ * @typeParam T - Whether the handler receives all events at once (`true`) or is called once for each event
+ */
 type BatchResolverHandler<
   TParams = Record<string, unknown>,
   TSource = Record<string, unknown> | null,
@@ -81,9 +88,13 @@ type ResolverHandlerFn<TParams = Record<string, unknown>> = (
   }
 ) => Promise<unknown>;
 
+/**
+ * Handles the events of a resolver, given the arguments of the GraphQL field, the event, and the Lambda context.
+ *
+ * @typeParam TParams - The type of the arguments of the GraphQL field
+ */
 type ResolverHandler<TParams = Record<string, unknown>> =
-  | ResolverSyncHandlerFn<TParams>
-  | ResolverHandlerFn<TParams>;
+  ResolverSyncHandlerFn<TParams> | ResolverHandlerFn<TParams>;
 
 //#endregion
 
@@ -193,8 +204,7 @@ type ExceptionSyncHandlerFn<T extends Error> = (error: T) => unknown;
 type ExceptionHandlerFn<T extends Error> = (error: T) => Promise<unknown>;
 
 type ExceptionHandler<T extends Error = Error> =
-  | ExceptionSyncHandlerFn<T>
-  | ExceptionHandlerFn<T>;
+  ExceptionSyncHandlerFn<T> | ExceptionHandlerFn<T>;
 
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type ErrorClass<T extends Error> = new (...args: any[]) => T;

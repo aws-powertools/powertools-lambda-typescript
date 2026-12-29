@@ -183,6 +183,8 @@ You can use the `exceptionHandler` method to handle any exception. This allows y
 
 The `exceptionHandler` method also supports passing an array of exceptions that you wish to handle with a single handler.
 
+When handlers are registered for several classes in the error's hierarchy, the resolver calls the one registered for the closest class: a handler for the error's own class before a handler for its parent, whatever order you registered them in.
+
 You can use an AppSync JavaScript resolver or a VTL response mapping template to detect these custom responses and forward them to the client gracefully.
 
 === "Exception Handling"

@@ -3,6 +3,10 @@ import context from '@aws-lambda-powertools/testing-utils/context';
 import * as v from 'valibot';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import {
+  RequestValidationError,
+  ResponseValidationError,
+} from '../../../../src/http/errors.js';
 import { HttpVerbs, Router } from '../../../../src/http/index.js';
 import { createTestEvent } from '../helpers.js';
 
@@ -1015,6 +1019,240 @@ describe('Router Validation Integration', () => {
       // @ts-expect-error TS2339 — 'valid' does not exist on RequestContext
       expect(reqCtx.valid).toBeUndefined();
       return {};
+    });
+  });
+
+  it('returns 500 when the response has no body and the body schema requires one', async () => {
+    // Prepare
+    app.get('/no-content', () => new Response(null, { status: 204 }), {
+      validation: { res: { body: z.string() } },
+    });
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/no-content', 'GET'),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(500);
+    expect(JSON.parse(result.body).message).toBe(
+      'Validation failed for response'
+    );
+  });
+
+  it('returns 422 when the request has no body and the body schema requires one', async () => {
+    // Prepare
+    app.post('/users', () => ({ ok: true }), {
+      validation: { req: { body: z.string() } },
+    });
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/users', 'POST'),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(422);
+    expect(JSON.parse(result.body).message).toBe(
+      'Validation failed for request'
+    );
+  });
+
+  it.each([
+    { part: 'body', validation: { body: z.object({ name: z.string() }) } },
+    {
+      part: 'headers',
+      validation: { headers: z.object({ 'content-type': z.string() }) },
+    },
+    { part: 'path', validation: { path: z.object({ id: z.string() }) } },
+    { part: 'query', validation: { query: z.object({ sort: z.string() }) } },
+  ])(
+    'keeps every request part other than $part out of valid.req',
+    async ({ part, validation }) => {
+      // Prepare
+      let validatedKeys: string[] = [];
+      app.post(
+        '/users/:id',
+        (reqCtx) => {
+          validatedKeys = Object.keys(reqCtx.valid.req);
+          return { ok: true };
+        },
+        { validation: { req: validation } }
+      );
+      const event = createTestEvent('/users/1', 'POST', {
+        'content-type': 'application/json',
+      });
+      event.body = JSON.stringify({ name: 'John' });
+      event.queryStringParameters = { sort: 'asc' };
+
+      // Act
+      await app.resolve(event, context);
+
+      // Assess
+      expect(validatedKeys).toEqual([part]);
+    }
+  );
+
+  it.each([
+    { part: 'body', validation: { body: z.object({ id: z.string() }) } },
+    {
+      part: 'headers',
+      validation: { headers: z.object({ 'content-type': z.string() }) },
+    },
+  ])(
+    'keeps every response part other than $part out of valid.res',
+    async ({ part, validation }) => {
+      // Prepare
+      let validatedKeys: string[] = [];
+      app.use(async ({ reqCtx, next }) => {
+        await next();
+        validatedKeys = Object.keys(
+          (reqCtx as unknown as { valid: { res: Record<string, unknown> } })
+            .valid.res
+        );
+      });
+      app.get('/users', () => ({ id: '1' }), {
+        validation: { res: validation },
+      });
+
+      // Act
+      await app.resolve(createTestEvent('/users', 'GET'), context);
+
+      // Assess
+      expect(validatedKeys).toEqual([part]);
+    }
+  );
+
+  it('exposes the validated response body to middleware', async () => {
+    // Prepare
+    let validatedBody: unknown;
+    app.use(async ({ reqCtx, next }) => {
+      await next();
+      validatedBody = (
+        reqCtx as unknown as { valid: { res: { body: unknown } } }
+      ).valid.res.body;
+    });
+    app.get('/users', () => ({ id: '1' }), {
+      validation: { res: { body: z.object({ id: z.string() }) } },
+    });
+
+    // Act
+    await app.resolve(createTestEvent('/users', 'GET'), context);
+
+    // Assess
+    expect(validatedBody).toEqual({ id: '1' });
+  });
+
+  it('reports a root issue under the part of the request it belongs to', async () => {
+    // Prepare
+    app.post('/users', () => ({ ok: true }), {
+      validation: { req: { body: v.string() } },
+    });
+    const event = createTestEvent('/users', 'POST', {
+      'content-type': 'application/json',
+    });
+    event.body = JSON.stringify({ name: 'John' });
+
+    // Act
+    const result = await app.resolve(event, context);
+
+    // Assess
+    expect(JSON.parse(result.body).details.issues).toEqual([
+      { message: expect.any(String), path: ['body'] },
+    ]);
+  });
+
+  it('passes the invalid JSON request body cause to an error handler', async () => {
+    // Prepare
+    let cause: unknown;
+    app.errorHandler(RequestValidationError, async (error) => {
+      cause = (error.cause as Error | undefined)?.message;
+      return { handled: true };
+    });
+    app.post('/users', () => ({ ok: true }), {
+      validation: { req: { body: z.object({ name: z.string() }) } },
+    });
+    const event = createTestEvent('/users', 'POST', {
+      'content-type': 'application/json',
+    });
+    event.body = '{"name": "John"';
+
+    // Act
+    await app.resolve(event, context);
+
+    // Assess
+    expect(cause).toBe('Invalid JSON body');
+  });
+
+  it('passes the invalid JSON response body cause to an error handler', async () => {
+    // Prepare
+    let cause: unknown;
+    app.errorHandler(ResponseValidationError, async (error) => {
+      cause = (error.cause as Error | undefined)?.message;
+      return { handled: true };
+    });
+    app.get(
+      '/users',
+      () =>
+        new Response('{"name": "John"', {
+          headers: { 'content-type': 'application/json' },
+        }),
+      { validation: { res: { body: z.object({ name: z.string() }) } } }
+    );
+
+    // Act
+    await app.resolve(createTestEvent('/users', 'GET'), context);
+
+    // Assess
+    expect(cause).toBe('Invalid JSON body');
+  });
+
+  it('reports an invalid JSON request body as a request validation error', async () => {
+    // Prepare
+    app.post('/users', () => ({ ok: true }), {
+      validation: { req: { body: z.object({ name: z.string() }) } },
+    });
+    const event = createTestEvent('/users', 'POST', {
+      'content-type': 'application/json',
+    });
+    event.body = '{"name": "John"';
+
+    // Act
+    const result = await app.resolve(event, context);
+
+    // Assess
+    expect(result.statusCode).toBe(422);
+    expect(JSON.parse(result.body)).toEqual({
+      statusCode: 422,
+      error: 'RequestValidationError',
+      message: 'Validation failed for request body',
+      details: { issues: [] },
+    });
+  });
+
+  it('reports an invalid JSON response body as a response validation error', async () => {
+    // Prepare
+    app.get(
+      '/users',
+      () =>
+        new Response('{"name": "John"', {
+          headers: { 'content-type': 'application/json' },
+        }),
+      { validation: { res: { body: z.object({ name: z.string() }) } } }
+    );
+
+    // Act
+    const result = await app.resolve(createTestEvent('/users', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(500);
+    expect(JSON.parse(result.body)).toEqual({
+      statusCode: 500,
+      error: 'ResponseValidationError',
+      message: 'Validation failed for response body',
+      details: { issues: [] },
     });
   });
 });

@@ -1,5 +1,11 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix edge cases found by auditing the package ([#6181](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6181)) ([d0b074c](https://github.com/aws-powertools/powertools-lambda-typescript/commit/d0b074cea5166996eee0233789a762b5406401ea))
+- handle undefined schemaMetadata in protobuf deserializer ([#6053](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6053)) ([be90e9a](https://github.com/aws-powertools/powertools-lambda-typescript/commit/be90e9a28ddd422bd78c5f06bc9d7b0dd3141de0))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

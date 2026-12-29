@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   captureJsonStdout,
   createPeerBarrier,
-} from '@aws-lambda-powertools/testing-utils/lmi/handler';
+} from '@aws-lambda-powertools/testing-utils/utils/handler';
 import { Metrics, MetricUnit } from '../../src/index.js';
 import type { EmfOutput } from '../../src/types/index.js';
 

@@ -135,6 +135,22 @@ describe('Function: processPartialResponse()', () => {
         expect(ret).toStrictEqual({ batchItemFailures: [] });
       });
 
+      it('returns an empty response when the event has no records', async () => {
+        // Prepare
+        const processor = new BatchProcessor(EventType.SQS);
+
+        // Act
+        const ret = await processPartialResponse(
+          { Records: [] },
+          asyncSqsRecordHandler,
+          processor,
+          processingOptions
+        );
+
+        // Assess
+        expect(ret).toStrictEqual({ batchItemFailures: [] });
+      });
+
       it('Process partial response function call with context provided', async () => {
         // Prepare
         const records = [
@@ -283,7 +299,8 @@ describe('Function: processPartialResponse()', () => {
         try {
           // Act
           await handlerWithSqsEvent(
-            {} as unknown as SQSEvent,
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+            {} as SQSEvent,
             processingOptions
           );
         } catch (error) {
@@ -295,6 +312,23 @@ describe('Function: processPartialResponse()', () => {
             ).join(', ')}`
           );
         }
+      });
+
+      it('throws when the records of the event are not an array', async () => {
+        // Prepare
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+        const event = { Records: 'not an array' } as unknown as SQSEvent;
+
+        // Act & Assess
+        await expect(
+          handlerWithSqsEvent(event, processingOptions)
+        ).rejects.toThrowError(
+          expect.objectContaining({
+            name: 'UnexpectedBatchTypeError',
+            message:
+              'Unexpected batch type. Possible values are: SQS, KinesisDataStreams, DynamoDBStreams',
+          })
+        );
       });
 
       it('Process partial response through handler with context provided', async () => {

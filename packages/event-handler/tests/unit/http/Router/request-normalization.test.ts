@@ -2,10 +2,12 @@ import context from '@aws-lambda-powertools/testing-utils/context';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Router } from '../../../../src/http/index.js';
+import type { Path } from '../../../../src/types/http.js';
 import {
   createTestALBEvent,
   createTestEvent,
   createTestEventV2,
+  ResponseStream,
 } from '../helpers.js';
 
 describe.each([
@@ -224,6 +226,85 @@ describe.each([
     expect(middleware).not.toHaveBeenCalled();
     expect(errorHandler).not.toHaveBeenCalled();
   });
+  it.each([
+    { case: 'a dot-dot segment', path: '/public/../admin' },
+    { case: 'a dot segment', path: '/public/./../admin' },
+    { case: 'an encoded dot-dot segment', path: '/public/%2e%2e/admin' },
+    {
+      case: 'a mixed-case encoded dot-dot segment',
+      path: '/public/%2E./admin',
+    },
+    { case: 'a trailing dot-dot segment', path: '/admin/x/..' },
+    { case: 'a backslash', path: String.raw`/public\..\admin` },
+    { case: 'a tab', path: '/ad\tmin' },
+    { case: 'a carriage return', path: '/ad\rmin' },
+    { case: 'a line feed', path: '/ad\nmin' },
+    { case: 'a question mark', path: '/admin?x=1' },
+    { case: 'a hash', path: '/admin#x' },
+    { case: 'a trailing space', path: '/admin ' },
+    { case: 'a trailing control character', path: '/admin\u0000' },
+  ])('does not route a path with $case', async ({ path }) => {
+    // Prepare
+    const app = new Router();
+    const handler = vi.fn(() => ({ ok: true }));
+    const routeMiddleware = vi.fn(async ({ next }) => {
+      await next();
+    });
+    app.get('/admin', [routeMiddleware], handler);
+    app.get('/public/:name', [routeMiddleware], handler);
+
+    // Act
+    const result = await app.resolve(createEvent(path, 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
+    expect(routeMiddleware).not.toHaveBeenCalled();
+  });
+
+  it('does not route a rewritten path when streaming', async () => {
+    // Prepare
+    const app = new Router();
+    const handler = vi.fn(() => ({ ok: true }));
+    app.get('/admin', handler);
+    const responseStream = new ResponseStream();
+
+    // Act
+    await app.resolveStream(createEvent('/public/../admin', 'GET'), context, {
+      responseStream,
+    });
+
+    // Assess
+    const output = responseStream.getBuffer();
+    const prelude = JSON.parse(
+      output.subarray(0, output.indexOf(Buffer.alloc(8))).toString()
+    );
+    expect(prelude.statusCode).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { path: '/v1.2/file.json', route: '/v1.2/file.json', params: {} },
+    { path: '/files/..x', route: '/files/:name', params: { name: '..x' } },
+    { path: '/files/.env', route: '/files/:name', params: { name: '.env' } },
+    { path: '/files/a%2Fb', route: '/files/:name', params: { name: 'a/b' } },
+    { path: '/files/a%2fb', route: '/files/:name', params: { name: 'a/b' } },
+    { path: '/files/a%250A', route: '/files/:name', params: { name: 'a%0A' } },
+    { path: '/files/a%2e%2e', route: '/files/:name', params: { name: 'a..' } },
+    { path: '/admin/', route: '/admin', params: {} },
+    { path: '/', route: '/', params: {} },
+  ])('routes $path as before', async ({ path, route, params }) => {
+    // Prepare
+    const app = new Router();
+    app.get(route as Path, ({ params }) => ({ params }));
+
+    // Act
+    const result = await app.resolve(createEvent(path, 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body ?? '')).toEqual({ params });
+  });
 });
 
 describe.each([
@@ -253,25 +334,44 @@ describe.each([
     });
   });
 
-  it('preserves the existing authority resolution for a path starting with two slashes', async () => {
+  it('does not route a path starting with two slashes', async () => {
     // Prepare
     const app = new Router();
+    const handler = vi.fn(() => ({ ok: true }));
     const event = createEvent('//other.example/test', 'GET', {
       Host: 'api.example.com',
     });
-    app.get('/test', ({ req }) => ({ url: req.url }));
+    app.get('/test', handler);
 
     // Act
     const result = await app.resolve(event, context);
 
     // Assess
-    expect(JSON.parse(result.body ?? '')).toEqual({
-      url: 'https://other.example/test',
-    });
+    expect(result.statusCode).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
   });
 });
 
 describe('Raw request URLs and cookies (V2)', () => {
+  it.each([
+    { path: '/search/a b', expected: 'a b' },
+    { path: '/search/café', expected: 'café' },
+  ])(
+    'routes a decoded path like $path as before',
+    async ({ path, expected }) => {
+      // Prepare
+      const app = new Router();
+      app.get('/search/:query', ({ params }) => ({ query: params.query }));
+
+      // Act
+      const result = await app.resolve(createTestEventV2(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(200);
+      expect(JSON.parse(result.body ?? '')).toEqual({ query: expected });
+    }
+  );
+
   it('preserves raw query spelling and repeated values', async () => {
     // Prepare
     const app = new Router();

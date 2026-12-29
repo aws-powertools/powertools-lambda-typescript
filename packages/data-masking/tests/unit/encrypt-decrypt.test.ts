@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,9 +57,11 @@ describe('DataMasking.encrypt()', () => {
     );
 
     // Assess
-    expect(provider.encrypt).toHaveBeenCalledWith('"val"', {
-      tenantId: 'acme',
-    });
+    expect(provider.encrypt).toHaveBeenCalledWith(
+      '"val"',
+      { tenantId: 'acme' },
+      undefined
+    );
   });
 
   it('encrypts nested and array fields', async () => {
@@ -244,6 +247,51 @@ describe('DataMasking.encrypt()', () => {
     // Assess
     expect(data.secret).toBe('original');
   });
+
+  it('forwards the provider options to the provider for every field', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+
+    // Act
+    await masker.encrypt(
+      { secret: 'val' },
+      { fields: ['secret'], providerOptions: { frameLength: 2048 } }
+    );
+
+    // Assess
+    expect(provider.encrypt).toHaveBeenCalledWith('"val"', undefined, {
+      frameLength: 2048,
+    });
+  });
+
+  it('throws for a malformed path expression', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+
+    // Act & Assess
+    await expect(
+      masker.encrypt({ a: 'val' }, { fields: ['a..b'] })
+    ).rejects.toThrow(DataMaskingConfigurationError);
+    expect(provider.encrypt).not.toHaveBeenCalled();
+  });
+
+  it('does not report a field as missing when a listed ancestor matched it', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+    const data = { user: { name: 'Jane' } };
+
+    // Act
+    const result = await masker.encrypt(data, {
+      fields: ['user', 'user.ssn'],
+    });
+
+    // Assess
+    expect(result).toEqual({ user: 'ENC:{"name":"Jane"}' });
+    expect(provider.encrypt).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('DataMasking.encrypt() - full payload', () => {
@@ -270,7 +318,25 @@ describe('DataMasking.encrypt() - full payload', () => {
     await masker.encrypt({ a: 1 }, { context: { env: 'prod' } });
 
     // Assess
-    expect(provider.encrypt).toHaveBeenCalledWith('{"a":1}', { env: 'prod' });
+    expect(provider.encrypt).toHaveBeenCalledWith(
+      '{"a":1}',
+      { env: 'prod' },
+      undefined
+    );
+  });
+
+  it('forwards the provider options for the full payload', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+
+    // Act
+    await masker.encrypt({ a: 1 }, { providerOptions: { frameLength: 1024 } });
+
+    // Assess
+    expect(provider.encrypt).toHaveBeenCalledWith('{"a":1}', undefined, {
+      frameLength: 1024,
+    });
   });
 });
 
@@ -289,6 +355,22 @@ describe('DataMasking.decrypt() - full payload', () => {
     expect(result).toEqual(original);
   });
 
+  it('forwards the provider options for the full payload', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+
+    // Act
+    await masker.decrypt('ENC:{"a":1}', {
+      providerOptions: { maxBodySize: 1024 },
+    });
+
+    // Assess
+    expect(provider.decrypt).toHaveBeenCalledWith('ENC:{"a":1}', undefined, {
+      maxBodySize: 1024,
+    });
+  });
+
   it.each([
     { value: { secret: 'OBJECT-VALUE' }, type: 'object' },
     { value: 42, type: 'number' },
@@ -301,12 +383,12 @@ describe('DataMasking.decrypt() - full payload', () => {
     const masker = new DataMasking({ provider });
 
     // Act
-    const error = (await masker
+    const error = await masker
       .decrypt(value)
-      .catch((reason: unknown) => reason)) as Error;
+      .catch((reason: unknown) => reason);
 
     // Assess
-    expect(error).toBeInstanceOf(DataMaskingUnsupportedTypeError);
+    assert(error instanceof DataMaskingUnsupportedTypeError);
     expect(error.message).toBe(
       `Cannot decrypt value of type ${type}; expected an encrypted string`
     );
@@ -389,12 +471,12 @@ describe('DataMasking.decrypt() - field level', () => {
       const masker = new DataMasking({ provider });
 
       // Act
-      const error = (await masker
+      const error = await masker
         .decrypt({ profile: value }, { fields: ['profile'] })
-        .catch((reason: unknown) => reason)) as Error;
+        .catch((reason: unknown) => reason);
 
       // Assess
-      expect(error).toBeInstanceOf(DataMaskingUnsupportedTypeError);
+      assert(error instanceof DataMaskingUnsupportedTypeError);
       expect(error.message).toBe(
         `Cannot decrypt value of type ${type} at 'profile'; expected an encrypted string`
       );
@@ -416,12 +498,12 @@ describe('DataMasking.decrypt() - field level', () => {
       const masker = new DataMasking({ provider });
 
       // Act
-      const error = (await masker
+      const error = await masker
         .decrypt({ profiles: [value] }, { fields: ['profiles[*]'] })
-        .catch((reason: unknown) => reason)) as Error;
+        .catch((reason: unknown) => reason);
 
       // Assess
-      expect(error).toBeInstanceOf(DataMaskingUnsupportedTypeError);
+      assert(error instanceof DataMaskingUnsupportedTypeError);
       expect(error.message).toBe(
         `Cannot decrypt value of type ${type} at 'profiles.0'; expected an encrypted string`
       );
@@ -491,6 +573,50 @@ describe('DataMasking.decrypt() - field level', () => {
     ).rejects.toThrow(DataMaskingConfigurationError);
     expect(provider.decrypt).not.toHaveBeenCalled();
   });
+
+  it('throws for a malformed path expression', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+
+    // Act & Assess
+    await expect(
+      masker.decrypt({ ssn: 'ENC:"123"' }, { fields: ['ssn['] })
+    ).rejects.toThrow(DataMaskingConfigurationError);
+    expect(provider.decrypt).not.toHaveBeenCalled();
+  });
+
+  it('forwards the provider options to the provider for every field', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+
+    // Act
+    await masker.decrypt(
+      { ssn: 'ENC:"123"' },
+      { fields: ['ssn'], providerOptions: { maxBodySize: 2048 } }
+    );
+
+    // Assess
+    expect(provider.decrypt).toHaveBeenCalledWith('ENC:"123"', undefined, {
+      maxBodySize: 2048,
+    });
+  });
+
+  it('restores a payload whose parent and child fields were both encrypted', async () => {
+    // Prepare
+    const provider = createMockProvider();
+    const masker = new DataMasking({ provider });
+    const data = { user: { ssn: '123-45-6789' } };
+    const fields = ['user', 'user.ssn'];
+    const encrypted = await masker.encrypt(data, { fields });
+
+    // Act
+    const decrypted = await masker.decrypt(encrypted, { fields });
+
+    // Assess
+    expect(decrypted).toEqual(data);
+  });
 });
 
 describe('DataMasking.decrypt() - invalid plaintext', () => {
@@ -513,12 +639,12 @@ describe('DataMasking.decrypt() - invalid plaintext', () => {
       const masker = new DataMasking({ provider });
 
       // Act
-      const error = (await masker
+      const error = await masker
         .decrypt(data, options)
-        .catch((reason: unknown) => reason)) as Error;
+        .catch((reason: unknown) => reason);
 
       // Assess
-      expect(error).toBeInstanceOf(DataMaskingEncryptionError);
+      assert(error instanceof DataMaskingEncryptionError);
       expect(error.message).not.toContain('SECRET-123');
       expect(error.cause).toBeUndefined();
     }

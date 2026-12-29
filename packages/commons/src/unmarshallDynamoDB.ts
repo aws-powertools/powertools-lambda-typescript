@@ -1,5 +1,8 @@
 import type { AttributeValue } from '@aws-sdk/client-dynamodb';
 
+/**
+ * Signals that {@link unmarshallDynamoDB | `unmarshallDynamoDB()`} can't convert an attribute to a JavaScript value.
+ */
 class UnmarshallDynamoDBAttributeError extends Error {
   constructor(message: string) {
     super(message);
@@ -16,15 +19,14 @@ const typeHandlers: Record<string, (value: any) => unknown> = {
   SS: (value) => new Set(value),
   BOOL: Boolean,
   N: (value) => convertNumber(value),
-  NS: (value) => new Set((value as Array<string>).map(convertNumber)),
-  L: (value) => (value as Array<AttributeValue>).map(convertAttributeValue),
+  NS: (value: Array<string>) => new Set(value.map(convertNumber)),
+  L: (value: Array<AttributeValue>) => value.map(convertAttributeValue),
   M: (value) =>
-    Object.entries(value).reduce(
-      (acc, [key, value]) => {
-        acc[key] = convertAttributeValue(value as AttributeValue);
-        return acc;
-      },
-      {} as Record<string, unknown>
+    Object.fromEntries(
+      Object.entries<AttributeValue>(value).map(([key, attributeValue]) => [
+        key,
+        convertAttributeValue(attributeValue),
+      ])
     ),
 };
 

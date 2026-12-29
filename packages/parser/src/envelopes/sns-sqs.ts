@@ -3,16 +3,12 @@ import { ParseError } from '../errors.js';
 import { SnsSqsNotificationSchema } from '../schemas/sns.js';
 import { SqsSchema } from '../schemas/sqs.js';
 import type { ParsedResult, SnsSqsNotification } from '../types/index.js';
-import {
-  envelopeDiscriminator,
-  parseOrThrow,
-  prefixIssuePaths,
-} from './envelope.js';
+import { envelopeDiscriminator, parseOrThrow } from './envelope.js';
 
-const createError = (index: number, issues: z.core.$ZodIssue[]) => ({
+const createError = (path: PropertyKey[], issues: z.core.$ZodIssue[]) => ({
   issues: issues.map((issue) => ({
     ...issue,
-    path: ['Records', index, 'body', ...issue.path],
+    path: [...path, ...issue.path],
   })),
 });
 
@@ -31,14 +27,14 @@ type ParseStepResult<T> = ParseStepSuccess<T> | ParseStepError;
 const parseStep = <U>(
   parser: (data: unknown) => z.ZodSafeParseResult<U>,
   data: unknown,
-  index: number
+  path: PropertyKey[]
 ): ParseStepResult<U> => {
   const result = parser(data);
   return result.success
     ? { success: true, data: result.data }
     : {
         success: false,
-        error: createError(index, result.error.issues),
+        error: createError(path, result.error.issues),
       };
 };
 
@@ -68,6 +64,7 @@ export const SnsSqsEnvelope = {
     );
 
     return parsedEnvelope.Records.map((record, recordIndex) => {
+      const bodyPath = ['Records', recordIndex, 'body'];
       let body: unknown;
       try {
         body = JSON.parse(record.body);
@@ -80,21 +77,26 @@ export const SnsSqsEnvelope = {
                 code: 'custom',
                 input: record.body,
                 message: `Invalid JSON - ${(error as Error).message}`,
-                path: ['Records', recordIndex, 'body'],
+                path: bodyPath,
               },
             ]),
           }
         );
       }
 
-      try {
-        return schema.parse(SnsSqsNotificationSchema.parse(body).Message);
-      } catch (error) {
-        throw new ParseError(
-          `Failed to parse SQS Record at index ${recordIndex}`,
-          { cause: prefixIssuePaths(error, ['Records', recordIndex, 'body']) }
-        );
-      }
+      const notification = parseOrThrow(
+        SnsSqsNotificationSchema,
+        body,
+        `Failed to parse SQS Record at index ${recordIndex}`,
+        bodyPath
+      );
+
+      return parseOrThrow(
+        schema,
+        notification.Message,
+        `Failed to parse SQS Record at index ${recordIndex}`,
+        [...bodyPath, 'Message']
+      );
     });
   },
 
@@ -114,13 +116,14 @@ export const SnsSqsEnvelope = {
       record: { body: string },
       index: number
     ): ParseStepResult<T> => {
+      const bodyPath = ['Records', index, 'body'];
       let body: unknown;
       try {
         body = JSON.parse(record.body);
       } catch (error) {
         return {
           success: false,
-          error: createError(index, [
+          error: createError(bodyPath, [
             {
               code: 'custom',
               message: `Invalid JSON - ${(error as Error).message}`,
@@ -136,14 +139,14 @@ export const SnsSqsEnvelope = {
       const notification = parseStep<SnsSqsNotification>(
         (data) => SnsSqsNotificationSchema.safeParse(data),
         body,
-        index
+        bodyPath
       );
       if (!notification.success) return notification;
 
       return parseStep<T>(
         (data) => schema.safeParse(data),
         notification.data.Message,
-        index
+        [...bodyPath, 'Message']
       );
     };
 

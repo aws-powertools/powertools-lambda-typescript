@@ -155,6 +155,30 @@ describe('Envelope: CloudWatch', () => {
       // Assess
       expect(result).toStrictEqual(mockLogMessages);
     });
+    it('returns no messages when the event is a control message', () => {
+      // Prepare
+      const event = {
+        awslogs: {
+          data: compressJSONToRecord({
+            ...data,
+            messageType: 'CONTROL_MESSAGE',
+            logEvents: [
+              {
+                ...data.logEvents[0],
+                message:
+                  'CWL CONTROL MESSAGE: Checking health of destination Lambda.',
+              },
+            ],
+          }),
+        },
+      };
+
+      // Act
+      const result = CloudWatchEnvelope.parse(event, z.object({}));
+
+      // Assess
+      expect(result).toStrictEqual([]);
+    });
   });
 
   describe('Method: safeParse', () => {
@@ -349,6 +373,30 @@ describe('Envelope: CloudWatch', () => {
         }),
         originalEvent: event,
       });
+    });
+    it('returns a successful result with no messages when the event is a control message', () => {
+      // Prepare
+      const event = {
+        awslogs: {
+          data: compressJSONToRecord({
+            ...data,
+            messageType: 'CONTROL_MESSAGE',
+            logEvents: [
+              {
+                ...data.logEvents[0],
+                message:
+                  'CWL CONTROL MESSAGE: Checking health of destination Lambda.',
+              },
+            ],
+          }),
+        },
+      };
+
+      // Act
+      const result = CloudWatchEnvelope.safeParse(event, z.object({}));
+
+      // Assess
+      expect(result).toStrictEqual({ success: true, data: [] });
     });
   });
 });

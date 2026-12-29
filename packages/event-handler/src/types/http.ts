@@ -32,15 +32,15 @@ type IntersectAll<T extends Record<string, unknown>[]> = T extends [
   : unknown;
 
 /**
- * Merges multiple `Env` types into a single `Env` whose request and shared
- * stores are the intersection of all input stores.
- */
-/**
  * Widens `{}` back to `Record<string, unknown>` so that fully-untyped
  * merges remain open for arbitrary key access.
  */
 type DefaultIfEmpty<T> = keyof T extends never ? Record<string, unknown> : T;
 
+/**
+ * Merges multiple `Env` types into a single `Env` whose request and shared
+ * stores are the intersection of all input stores.
+ */
 type MergeEnv<TEnvs extends [Env, Env, ...Env[]]> = {
   store: {
     request: DefaultIfEmpty<
@@ -146,6 +146,47 @@ type ResponseTypeMap = {
 type Headers = Record<string, string | number | boolean>;
 
 /**
+ * Options for how the Lambda Web Function server shuts down on `SIGTERM`.
+ */
+type WebFunctionShutdownOptions = {
+  /**
+   * How long to wait for in-flight requests to finish before running
+   * `onShutdown`, in milliseconds. Lambda kills the process about one second
+   * after `SIGTERM`, so this and `onShutdown` together must stay under that.
+   *
+   * @default 500
+   */
+  timeoutMs?: number;
+  /**
+   * Runs once in-flight requests have finished or `timeoutMs` has elapsed, for
+   * example to flush buffered metrics or close database connections.
+   */
+  onShutdown?: () => Promise<void> | void;
+};
+
+/**
+ * Options for the Lambda Web Function server started by `serve()`.
+ */
+type WebFunctionServeOptions = {
+  /**
+   * The request timeout of the Web Function revision, in seconds. Used to
+   * compute `context.getRemainingTimeInMillis()`.
+   *
+   * @default 60
+   */
+  timeoutSeconds?: number;
+  /**
+   * Reference to `this` instance of the class that registered the routes,
+   * used to bind route decorators to your class instance.
+   */
+  scope?: unknown;
+  /**
+   * How to shut down on `SIGTERM`, or `false` to not handle `SIGTERM`.
+   */
+  shutdown?: WebFunctionShutdownOptions | false;
+};
+
+/**
  * Request validation type parameters
  */
 type ReqSchema = {
@@ -237,6 +278,13 @@ type RequestContextBase<TEnv extends Env = Env> = {
   shared: IStore<SharedStoreOf<TEnv>>;
 } & RequestStoreMethods<TEnv>;
 
+/**
+ * Describes the current request, and is passed to route handlers, middleware, and error handlers.
+ *
+ * Check `responseType` to narrow the type of the original `event`.
+ *
+ * @typeParam TEnv - The types of the request-scoped and shared stores
+ */
 type RequestContext<TEnv extends Env = Env> =
   | {
       [T in ResponseType]: RequestContextBase<TEnv> & {
@@ -256,6 +304,13 @@ type RequestContext<TEnv extends Env = Env> =
       responseType: 'WebFunction';
     });
 
+/**
+ * Describes the request context of a route with validation schemas, with the validated request and response in `valid`.
+ *
+ * @typeParam TEnv - The types of the request-scoped and shared stores
+ * @typeParam TReq - The types of the validated request
+ * @typeParam TRes - The types of the validated response
+ */
 type TypedRequestContext<
   TEnv extends Env = Env,
   TReq extends ReqSchema = ReqSchema,
@@ -269,8 +324,16 @@ type TypedRequestContext<
 
 type HttpResolveOptions = ResolveOptions & { isHttpStreaming?: boolean };
 
+/**
+ * Combines the request context and resolve options used by the router when it handles an error.
+ */
 type ErrorResolveOptions = RequestContext & ResolveOptions;
 
+/**
+ * Turns an error into a response.
+ *
+ * @typeParam T - The type of error to handle
+ */
 type ErrorHandler<T extends Error = Error> = (
   error: T,
   reqCtx: RequestContext
@@ -325,12 +388,20 @@ type ExtendedAPIGatewayProxyResult<TBody = ExtendedAPIGatewayProxyResultBody> =
     statusDescription?: string;
   };
 
+/**
+ * Represents the values that a route handler can return.
+ *
+ * The router converts anything other than a `Response` into one, and serializes objects to JSON.
+ */
 type HandlerResponse =
-  | Response
-  | JSONValue
-  | ExtendedAPIGatewayProxyResult
-  | BinaryResult;
+  Response | JSONValue | ExtendedAPIGatewayProxyResult | BinaryResult;
 
+/**
+ * Handles the requests of a route.
+ *
+ * @typeParam TEnv - The types of the request-scoped and shared stores
+ * @typeParam TReturn - The type of the value that the handler returns
+ */
 type RouteHandler<TEnv extends Env = Env, TReturn = HandlerResponse> = (
   reqCtx: RequestContext<TEnv>
 ) => Promise<TReturn> | TReturn;
@@ -348,12 +419,24 @@ type TypedRouteHandler<
   | ExtendedAPIGatewayProxyResult<TResBody>
   | Response;
 
+/**
+ * Lists the HTTP methods supported by the router.
+ */
 type HttpMethod = keyof typeof HttpVerbs;
 
+/**
+ * Represents any of the HTTP status codes listed in {@link HttpStatusCodes | `HttpStatusCodes`}.
+ */
 type HttpStatusCode = (typeof HttpStatusCodes)[keyof typeof HttpStatusCodes];
 
+/**
+ * Represents the path of a route: either a string that starts with `/`, or a regular expression.
+ */
 type Path = `/${string}` | RegExp;
 
+/**
+ * Describes the route that matches a request, with its handler, middleware, and path parameters.
+ */
 type HttpRouteHandlerOptions = {
   handler: RouteHandler;
   route: string;
@@ -362,6 +445,9 @@ type HttpRouteHandlerOptions = {
   middleware: Middleware[];
 };
 
+/**
+ * Configures a route registered with {@link Router.route | `Router.route()`}.
+ */
 type HttpRouteOptions = {
   method: HttpMethod | HttpMethod[];
   path: Path;
@@ -376,6 +462,13 @@ type HttpRouteOptions = {
 // biome-ignore lint/suspicious/noConfusingVoidType: To ensure next function is awaited
 type NextFunction = () => Promise<HandlerResponse | void>;
 
+/**
+ * Runs before and after the route handler.
+ *
+ * Call `next()` to continue with the next middleware or the route handler, or return a response to stop there.
+ *
+ * @typeParam TEnv - The types of the request-scoped and shared stores
+ */
 type Middleware<TEnv extends Env = Env> = (args: {
   reqCtx: RequestContext<TEnv> | TypedRequestContext<TEnv>;
   next: NextFunction;
@@ -562,9 +655,7 @@ type WebResponseToProxyResultOptions = {
 };
 
 type RouterResponse =
-  | APIGatewayProxyResult
-  | APIGatewayProxyStructuredResultV2
-  | ALBResult;
+  APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult;
 
 /**
  * Configuration for request validation.
@@ -797,6 +888,8 @@ export type {
   ValidationConfig,
   ValidationErrorDetail,
   ValidationResult,
+  WebFunctionServeOptions,
+  WebFunctionShutdownOptions,
   WebRequestEvent,
   WebResponseToProxyResultOptions,
 };

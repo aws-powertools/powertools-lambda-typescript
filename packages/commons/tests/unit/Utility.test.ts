@@ -18,7 +18,8 @@ describe('Class: Utility', () => {
     public getInitializationType():
       | 'unknown'
       | 'on-demand'
-      | 'provisioned-concurrency' {
+      | 'provisioned-concurrency'
+      | 'native-http' {
       return super.getInitializationType();
     }
   }
@@ -39,6 +40,16 @@ describe('Class: Utility', () => {
     const utility = new TestUtility();
 
     // Act & Assess
+    expect(utility.dummyMethod()).toBe(false);
+  });
+
+  it('returns the correct cold start value on a Lambda Web Function', () => {
+    // Prepare
+    process.env.AWS_LAMBDA_INITIALIZATION_TYPE = 'native-http';
+    const utility = new TestUtility();
+
+    // Act & Assess
+    expect(utility.dummyMethod()).toBe(true);
     expect(utility.dummyMethod()).toBe(false);
   });
 
@@ -73,6 +84,7 @@ describe('Class: Utility', () => {
   it.each([
     { value: 'on-demand', expected: 'on-demand' },
     { value: 'provisioned-concurrency', expected: 'provisioned-concurrency' },
+    { value: 'native-http', expected: 'native-http' },
     { value: '', expected: 'unknown' },
   ])(
     'returns the correct initialization type ($value)',

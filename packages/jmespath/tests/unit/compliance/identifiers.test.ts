@@ -888,4 +888,68 @@ describe('Identifiers tests', () => {
       expect(result).toStrictEqual(expected);
     }
   );
+
+  it('reads a field whose name is the empty string', () => {
+    // Prepare
+    const data = { '': 'present' };
+
+    // Act
+    const result = search('""', data);
+
+    // Assess
+    expect(result).toBe('present');
+  });
+
+  it.each([
+    { expression: 'toString' },
+    { expression: 'constructor' },
+    { expression: 'valueOf' },
+    { expression: 'hasOwnProperty' },
+    { expression: '"__proto__"' },
+  ])(
+    'returns null for the inherited property $expression',
+    ({ expression }) => {
+      // Prepare
+      const data = {};
+
+      // Act
+      const result = search(expression, data);
+
+      // Assess
+      expect(result).toBeNull();
+    }
+  );
+
+  it('returns the own value of a field named like an inherited property', () => {
+    // Prepare
+    const data = { toString: 'own value' };
+
+    // Act
+    const result = search('toString', data);
+
+    // Assess
+    expect(result).toBe('own value');
+  });
+
+  it('returns null for a field inherited through the prototype chain', () => {
+    // Prepare
+    const data = { child: Object.create({ inherited: 'not JSON data' }) };
+
+    // Act
+    const result = search('child.inherited', data);
+
+    // Assess
+    expect(result).toBeNull();
+  });
+
+  it.each([{ data: 'abc' }, { data: [1, 2, 3] }])(
+    'returns null for the length field of $data',
+    ({ data }) => {
+      // Act
+      const result = search('length', data);
+
+      // Assess
+      expect(result).toBeNull();
+    }
+  );
 });

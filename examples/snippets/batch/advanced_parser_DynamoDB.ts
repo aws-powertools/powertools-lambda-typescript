@@ -19,7 +19,7 @@ const myItemSchema = DynamoDBMarshalled(
 );
 
 const logger = new Logger();
-const processor = new BatchProcessor(EventType.SQS, {
+const processor = new BatchProcessor(EventType.DynamoDBStreams, {
   parser,
   schema: DynamoDBStreamRecord.extend({
     dynamodb: DynamoDBStreamChangeRecordBase.extend({
@@ -31,11 +31,11 @@ const processor = new BatchProcessor(EventType.SQS, {
 
 const recordHandler = async ({
   eventID,
-  dynamodb: {
-    NewImage: { name, age },
-  },
+  dynamodb: { NewImage },
 }: ParsedRecord<DynamoDBRecord, z.infer<typeof myItemSchema>>) => {
-  logger.info(`Processing record ${eventID}`, { name, age });
+  if (NewImage) {
+    logger.info(`Processing record ${eventID}`, NewImage);
+  }
 };
 
 export const handler: DynamoDBStreamHandler = async (event, context) =>

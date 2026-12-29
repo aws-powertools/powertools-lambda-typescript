@@ -19,6 +19,28 @@ type EncryptFn = ReturnType<typeof buildEncrypt>['encrypt'];
 type DecryptFn = ReturnType<typeof buildDecrypt>['decrypt'];
 type CacheManager = Parameters<EncryptFn>[0];
 
+/**
+ * Options the {@link AWSEncryptionSDKProvider} forwards to the AWS Encryption SDK's `encrypt`.
+ *
+ * The encryption context is left out: it comes from the `context` option of
+ * `DataMasking.encrypt`, which the provider validates and binds to the ciphertext.
+ * The encoding is left out too, since the provider always hands the SDK bytes.
+ */
+export type AWSEncryptionSDKEncryptOptions = Omit<
+  NonNullable<Parameters<EncryptFn>[2]>,
+  'encryptionContext' | 'encoding'
+>;
+
+/**
+ * Options the {@link AWSEncryptionSDKProvider} forwards to the AWS Encryption SDK's `decrypt`.
+ *
+ * The encoding is left out, since the provider always hands the SDK bytes.
+ */
+export type AWSEncryptionSDKDecryptOptions = Omit<
+  NonNullable<Parameters<DecryptFn>[2]>,
+  'encoding'
+>;
+
 /** Lazily assembled AWS Encryption SDK client functions and caching materials manager. */
 export interface SDKClient {
   encryptFn: EncryptFn;

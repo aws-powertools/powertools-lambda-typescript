@@ -90,6 +90,7 @@ import {
   isBinaryResult,
   isExtendedAPIGatewayProxyResult,
   isHttpMethod,
+  isRewrittenEventPath,
   resolvePrefixedPath,
   stripTrailingSlashes,
 } from './utils.js';
@@ -119,6 +120,46 @@ type DispatchedResponse = Pick<RequestContext, 'res' | 'isBase64Encoded'>;
  */
 type RequestSource = ClassifiedEvent | { responseType: 'WebFunction' };
 
+/**
+ * Builds the request that the handler for an unsupported method sees.
+ *
+ * A Web `Request` can't be built with a method the Fetch standard forbids, such as
+ * `CONNECT`, and the event's headers haven't been validated at this point, so the
+ * request carries the event's path only. The method is in the error message, and the
+ * event stays available on the request context.
+ *
+ * @param classified - The event and its integration
+ */
+const unsupportedMethodRequest = (classified: ClassifiedEvent): Request => {
+  const path =
+    classified.responseType === 'ApiGatewayV2'
+      ? classified.event.rawPath
+      : classified.event.path;
+  return new Request(new URL(path, 'https://localhost/'));
+};
+
+/**
+ * Routes HTTP API requests to their handlers and converts what the handlers return into responses.
+ *
+ * It works with events from API Gateway REST and HTTP APIs, Application Load Balancer (ALB), and Lambda Function URLs.
+ *
+ * @example
+ * ```typescript
+ * import { Router } from '@aws-lambda-powertools/event-handler/http';
+ * import type { Context } from 'aws-lambda';
+ *
+ * const app = new Router();
+ *
+ * app.get('/todos/:todoId', async ({ params }) => {
+ *   return { id: params.todoId };
+ * });
+ *
+ * export const handler = async (event: unknown, context: Context) =>
+ *   app.resolve(event, context);
+ * ```
+ *
+ * @typeParam TEnv - The types of the request-scoped and shared stores
+ */
 class Router<TEnv extends Env = Env> {
   /**
    * @deprecated This property is deprecated and will be removed in a future major version, please use `requestContext.shared` instead.
@@ -371,15 +412,16 @@ class Router<TEnv extends Env = Env> {
     } catch (err) {
       if (err instanceof InvalidHttpMethodError) {
         this.logger.error(err);
-        return {
-          responseType: classified.responseType,
-          res: new Response(null, {
-            status: HttpStatusCodes.METHOD_NOT_ALLOWED,
-            ...(options?.isHttpStreaming && {
-              headers: { 'transfer-encoding': 'chunked' },
-            }),
-          }),
-        };
+        const { res, isBase64Encoded } = await this.#handleUnsupportedMethod(
+          classified,
+          () => unsupportedMethodRequest(classified),
+          context,
+          classified.responseType === 'ApiGatewayV2'
+            ? classified.event.requestContext.http.method
+            : classified.event.httpMethod,
+          options
+        );
+        return { responseType: classified.responseType, res, isBase64Encoded };
       }
       throw err;
     }
@@ -391,6 +433,64 @@ class Router<TEnv extends Env = Env> {
       options
     );
     return { responseType: classified.responseType, res, isBase64Encoded };
+  }
+
+  /**
+   * Builds the response for a request whose method the router doesn't support.
+   *
+   * The application didn't throw the error, so only a handler registered for
+   * {@link MethodNotAllowedError | `MethodNotAllowedError`}, with
+   * {@link Router.methodNotAllowed | `methodNotAllowed()`} or
+   * {@link Router.errorHandler | `errorHandler()`}, or for one of its base classes
+   * other than `Error` applies: a catch-all handler registered for `Error` doesn't
+   * turn the 405 into its own response. Without such a handler the response is the
+   * built-in 405, and the request isn't built at all.
+   *
+   * @param source - The event the request was built from, or the marker of a Web Request
+   * @param createRequest - Builds the request the handler sees
+   * @param context - The Lambda context
+   * @param method - The unsupported method the request was made with
+   * @param options - Optional resolve options for scope binding
+   */
+  async #handleUnsupportedMethod(
+    source: RequestSource,
+    createRequest: () => Request,
+    context: Context,
+    method: string,
+    options?: HttpResolveOptions
+  ): Promise<DispatchedResponse> {
+    const res = new Response(null, {
+      status: HttpStatusCodes.METHOD_NOT_ALLOWED,
+      ...(options?.isHttpStreaming && {
+        headers: { 'transfer-encoding': 'chunked' },
+      }),
+    });
+    const error = new MethodNotAllowedError(
+      `Method ${method} is not supported`
+    );
+
+    const handler = this.errorHandlerRegistry.resolve(error, {
+      ignoreCatchAll: true,
+    });
+    if (handler === null) return { res };
+
+    const requestContext = this.#buildRequestContext(source, context, {
+      req: createRequest(),
+      res,
+      isHttpStreaming: options?.isHttpStreaming,
+      ...this.#createStoreAccessors(new Store<RequestStoreOf<TEnv>>()),
+    });
+    const handlerRes = await this.handleError(error, {
+      ...requestContext,
+      scope: options?.scope,
+    });
+    applyHandlerResult(
+      requestContext,
+      handlerRes,
+      HttpStatusCodes.METHOD_NOT_ALLOWED
+    );
+
+    return requestContext;
   }
 
   /**
@@ -429,7 +529,10 @@ class Router<TEnv extends Env = Env> {
         rawPath === '/' ? rawPath : stripTrailingSlashes(rawPath)
       ) as Path;
 
-      const route = this.routeRegistry.resolve(method, path);
+      const route =
+        source.responseType !== 'WebFunction' && isRewrittenEventPath(source)
+          ? null
+          : this.routeRegistry.resolve(method, path);
 
       if (route !== null) {
         requestContext.route = route.route;
@@ -470,8 +573,12 @@ class Router<TEnv extends Env = Env> {
 
       return requestContext;
     } catch (error) {
-      this.logger.debug(`There was an error processing the request: ${error}`);
-      const res = await this.handleError(error as Error, {
+      const normalizedError =
+        error instanceof Error ? error : new Error(String(error));
+      this.logger.debug(
+        `There was an error processing the request: ${normalizedError}`
+      );
+      const res = await this.handleError(normalizedError, {
         ...requestContext,
         scope: options?.scope,
       });
@@ -603,9 +710,14 @@ class Router<TEnv extends Env = Env> {
     const method = request.method.toUpperCase();
     if (!isHttpMethod(method)) {
       this.logger.error(new InvalidHttpMethodError(method));
-      return new Response(null, {
-        status: HttpStatusCodes.METHOD_NOT_ALLOWED,
-      });
+      const { res } = await this.#handleUnsupportedMethod(
+        { responseType: 'WebFunction' },
+        () => request,
+        context,
+        method,
+        options
+      );
+      return res;
     }
     const { res } = await this.#dispatch(
       { responseType: 'WebFunction' },
@@ -843,13 +955,17 @@ class Router<TEnv extends Env = Env> {
   }
 
   /**
-   * Default error handler that returns a 500 Internal Server Error response.
+   * Logs the error and returns a 500 Internal Server Error response.
    * In development mode, includes stack trace and error details.
    *
    * @param error - The error to handle
    * @returns A Response object with 500 status and error details
    */
   #defaultErrorHandler(error: Error): Response {
+    this.logger.error(
+      'Unhandled error, returning 500 Internal Server Error',
+      error
+    );
     return new Response(
       JSON.stringify({
         statusCode: 500,

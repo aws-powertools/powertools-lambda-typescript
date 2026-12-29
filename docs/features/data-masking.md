@@ -149,7 +149,7 @@ You can also set a masking rule at the **top level** of the options object to ap
 --8<-- "examples/snippets/data-masking/topLevelMasking.ts:3"
 ```
 
-A top-level rule is applied to every path listed in `fields`. When `fields` is omitted, the rule is applied to **every leaf value** in the payload. Per-field `maskingRules` always take precedence over the top-level rule for the paths they name.
+A top-level rule is applied to every path listed in `fields`. When `fields` is omitted, the rule is applied to **every leaf value** no `maskingRules` entry claims. Per-field `maskingRules` always take precedence over the top-level rule for the paths they name.
 
 !!! note
     A masking rule — top-level or per-field — coerces its target to a string before masking, so non-string values like numbers and booleans are stringified first (`null` and `undefined` pass through unchanged). A plain `fields` erase with no rule instead replaces any value with `*****` regardless of type.
@@ -160,9 +160,15 @@ A top-level rule is applied to every path listed in `fields`. When `fields` is o
 
 By default, `erase`, `encrypt` and `decrypt` throw a `DataMaskingFieldNotFoundError` when a path in `fields` or a key in `maskingRules` matches nothing in the data, so a typo in a path cannot silently leave a value unprotected. Set `throwOnMissingField: false` on the `DataMasking` constructor to log a warning and continue instead.
 
-A wildcard that expands to nothing, such as `orders[*].card` when `orders` is an empty array, is not a missing field. When a path and one of its descendants are both listed, only the parent is processed, since masking or encrypting it already covers everything beneath it.
+A wildcard that expands to nothing, such as `orders[*].card` when `orders` is an empty array, is not a missing field. Neither is a path whose ancestor is listed too and was matched, since processing the ancestor already covers it.
 
-An empty `fields` array or `maskingRules` object throws a `DataMaskingConfigurationError`.
+When a path and one of its descendants are both listed, the most specific rule wins for the path it names:
+
+* A parent masked with a rule — the top-level rule applied through `fields`, or its own `maskingRules` entry — masks every leaf under it **except** the descendants carrying a `maskingRules` entry of their own, which take their own rule.
+* A parent listed in `fields` with no rule at all replaces its whole value with `*****`, which hides every descendant whether or not it has a rule of its own.
+* For `encrypt` and `decrypt`, only the parent is processed: its ciphertext already covers everything beneath it.
+
+An empty `fields` array or `maskingRules` object throws a `DataMaskingConfigurationError`, and so does a malformed path expression.
 
 ### Encrypting data
 
@@ -227,13 +233,28 @@ and even help to prevent a [confused deputy](https://docs.aws.amazon.com/IAM/lat
 
 You can use the `fields` option with the dot notation `.` to choose one or more parts of your data to `erase`, `encrypt`, or `decrypt`. This is useful when you want to keep data structure intact except the confidential fields.
 
+A path expression is a list of keys joined by `.`, where each key can be followed by a bracket to address an array:
+
+| Syntax | Selects |
+| --- | --- |
+| `address.street` | the `street` key under `address` |
+| `address[0].street` or `address.0.street` | the `street` key of the first element of the `address` array |
+| `address[*].street` | the `street` key of every element of the `address` array |
+| `credentials.*` | every value under `credentials` |
+
+Only a non-negative integer or `*` is allowed between brackets. A malformed expression — a leading or trailing dot, an empty segment, an unclosed or empty bracket, or anything else between brackets — throws a `DataMaskingConfigurationError`. An index past the end of an array is a [missing field](#missing-fields).
+
 When `fields` is present, operations behave differently:
 
 | Operation | Behaviour | Example | Result |
 | --- | --- | --- | --- |
-| `erase` | Replace data while keeping structure intact. | `{"cards": ["a", "b"]}` | `{"cards": ["*****", "*****"]}` |
-| `encrypt` | Encrypt individual field values in place. | `{"ssn": "123"}` | `{"ssn": "<ciphertext>"}` |
-| `decrypt` | Decrypt individual field values in place. | `{"ssn": "<ciphertext>"}` | `{"ssn": "123"}` |
+| `erase` | Replace each matched value with the mask, whatever its type: a matched array or object collapses to a single mask string. | `fields: ['cards']` over `{"cards": ["a", "b"]}` | `{"cards": "*****"}` |
+| `erase` | Target the elements to keep the structure intact. | `fields: ['cards[*]']` over `{"cards": ["a", "b"]}` | `{"cards": ["*****", "*****"]}` |
+| `encrypt` | Encrypt individual field values in place. | `fields: ['ssn']` over `{"ssn": "123"}` | `{"ssn": "<ciphertext>"}` |
+| `decrypt` | Decrypt individual field values in place. | `fields: ['ssn']` over `{"ssn": "<ciphertext>"}` | `{"ssn": "123"}` |
+
+!!! note
+    A [masking rule](#custom-masking) behaves differently from a plain `fields` erase: it is applied to each leaf value under the matched path, so an array or object keeps its structure.
 
 Here are common scenarios to best visualise how to use `fields`.
 
@@ -467,6 +488,21 @@ If required, you can customise the default values when initialising the `AWSEncr
 ```typescript title="aws_encryption_provider_example.ts" hl_lines="4-8"
 --8<-- "examples/snippets/data-masking/awsEncryptionProviderExample.ts"
 ```
+
+#### Passing options to a provider
+
+`encrypt` and `decrypt` accept a `providerOptions` object, forwarded as it is to the provider on every call it makes. The `AWSEncryptionSDKProvider` passes it to the AWS Encryption SDK, which accepts these options:
+
+| Operation | Options |
+| --- | --- |
+| `encrypt` | `suiteId`, `frameLength`, `plaintextLength` |
+| `decrypt` | `maxBodySize` |
+
+```typescript title="provider_options.ts" hl_lines="11-13"
+--8<-- "examples/snippets/data-masking/providerOptions.ts:3"
+```
+
+1. The encryption context is not one of these options: it comes from `context`, which the provider validates and binds to the ciphertext, so `providerOptions` cannot replace it.
 
 ### Data masking request flow
 

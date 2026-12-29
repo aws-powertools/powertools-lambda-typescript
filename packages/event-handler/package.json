@@ -1,6 +1,6 @@
 {
   "name": "@aws-lambda-powertools/event-handler",
-  "version": "2.37.0",
+  "version": "2.38.0",
   "description": "Lightweight routing to reduce boilerplate for API Gateway REST/HTTP API, ALB, Lambda Function URLs, and AppSync.",
   "author": {
     "name": "Amazon Web Services",
@@ -121,6 +121,16 @@
         "default": "./lib/esm/http/middleware/metrics.js"
       }
     },
+    "./http/middleware/idempotency": {
+      "require": {
+        "types": "./lib/cjs/http/middleware/idempotency.d.ts",
+        "default": "./lib/cjs/http/middleware/idempotency.js"
+      },
+      "import": {
+        "types": "./lib/esm/http/middleware/idempotency.d.ts",
+        "default": "./lib/esm/http/middleware/idempotency.js"
+      }
+    },
     "./http/openapi": {
       "require": {
         "types": "./lib/cjs/http/openapi.d.ts",
@@ -129,6 +139,16 @@
       "import": {
         "types": "./lib/esm/http/openapi.d.ts",
         "default": "./lib/esm/http/openapi.js"
+      }
+    },
+    "./http/web-function": {
+      "require": {
+        "types": "./lib/cjs/http/web-function/index.d.ts",
+        "default": "./lib/cjs/http/web-function/index.js"
+      },
+      "import": {
+        "types": "./lib/esm/http/web-function/index.d.ts",
+        "default": "./lib/esm/http/web-function/index.js"
       }
     }
   },
@@ -166,9 +186,17 @@
         "./lib/cjs/http/middleware/metrics.d.ts",
         "./lib/esm/http/middleware/metrics.d.ts"
       ],
+      "http/middleware/idempotency": [
+        "./lib/cjs/http/middleware/idempotency.d.ts",
+        "./lib/esm/http/middleware/idempotency.d.ts"
+      ],
       "http/openapi": [
         "./lib/cjs/http/openapi.d.ts",
         "./lib/esm/http/openapi.d.ts"
+      ],
+      "http/web-function": [
+        "./lib/cjs/http/web-function/index.d.ts",
+        "./lib/esm/http/web-function/index.d.ts"
       ]
     }
   },
@@ -183,11 +211,13 @@
     "url": "https://github.com/aws-powertools/powertools-lambda-typescript/issues"
   },
   "dependencies": {
-    "@aws-lambda-powertools/commons": "2.37.0"
+    "@aws-lambda-powertools/commons": "2.38.0",
+    "@aws/lambda-invoke-store": "0.3.0"
   },
   "peerDependencies": {
-    "@aws-lambda-powertools/tracer": ">=2.37.0",
-    "@aws-lambda-powertools/metrics": ">=2.37.0",
+    "@aws-lambda-powertools/tracer": ">=2.38.0",
+    "@aws-lambda-powertools/metrics": ">=2.38.0",
+    "@aws-lambda-powertools/idempotency": ">=2.38.0",
     "@standard-schema/spec": "^1.1.0"
   },
   "peerDependenciesMeta": {
@@ -195,6 +225,9 @@
       "optional": true
     },
     "@aws-lambda-powertools/metrics": {
+      "optional": true
+    },
+    "@aws-lambda-powertools/idempotency": {
       "optional": true
     }
   },

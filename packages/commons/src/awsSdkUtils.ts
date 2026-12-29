@@ -2,6 +2,7 @@ import type { MiddlewareArgsLike, SdkClient } from './types/awsSdk.js';
 import { PT_VERSION } from './version.js';
 
 const EXEC_ENV = process.env.AWS_EXECUTION_ENV || 'NA';
+const POWERTOOLS_USER_AGENT_TOKEN = /(?:^|\s)PT\//;
 const middlewareOptions = {
   relation: 'after',
   toMiddleware: 'getUserAgentMiddleware',
@@ -57,7 +58,7 @@ const customUserAgentMiddleware = (feature: string) => {
         args.request.headers['user-agent'] = featureSpecificUserAgent;
         return await next(args);
       }
-      if (existingUserAgent.includes('PT/')) {
+      if (POWERTOOLS_USER_AGENT_TOKEN.test(existingUserAgent)) {
         return await next(args);
       }
       args.request.headers['user-agent'] =

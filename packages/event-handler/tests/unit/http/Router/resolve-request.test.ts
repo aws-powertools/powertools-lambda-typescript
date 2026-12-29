@@ -88,6 +88,26 @@ describe('Class: Router - resolveRequest', () => {
     );
   });
 
+  it('calls the methodNotAllowed handler for an unsupported HTTP method', async () => {
+    // Prepare
+    const app = new Router();
+    app.methodNotAllowed(async (_error, reqCtx) => ({
+      statusCode: HttpStatusCodes.METHOD_NOT_ALLOWED,
+      body: `custom for ${reqCtx.req.method}`,
+    }));
+    app.get('/items', () => ({ ok: true }));
+
+    // Act
+    const res = await app.resolveRequest(
+      new Request(`${BASE_URL}/items`, { method: 'PROPFIND' }),
+      context
+    );
+
+    // Assess
+    expect(res.status).toBe(HttpStatusCodes.METHOD_NOT_ALLOWED);
+    expect(await res.text()).toBe('custom for PROPFIND');
+  });
+
   it('returns a 404 response when no route matches', async () => {
     // Prepare
     const app = new Router();

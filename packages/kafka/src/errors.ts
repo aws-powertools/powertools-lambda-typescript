@@ -20,6 +20,25 @@ class KafkaConsumerDeserializationError extends KafkaConsumerError {
 }
 
 /**
+ * Error thrown when the data format of a Kafka record does not match the configured schema type.
+ *
+ * Lambda reports the format of a record in its `keySchemaMetadata` and
+ * `valueSchemaMetadata` when the event source mapping is integrated with a schema
+ * registry. A record delivered as `AVRO` while the schema config asks for `json`
+ * cannot be deserialized, so reading the property throws this error instead of a
+ * confusing decoding failure.
+ *
+ * It extends {@link KafkaConsumerDeserializationError | `KafkaConsumerDeserializationError`},
+ * so existing handlers that catch deserialization failures keep working.
+ */
+class KafkaConsumerDeserializationFormatMismatchError extends KafkaConsumerDeserializationError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'KafkaConsumerDeserializationFormatMismatchError';
+  }
+}
+
+/**
  * Error thrown when a required Avro schema is missing during Kafka message consumption.
  */
 class KafkaConsumerMissingSchemaError extends KafkaConsumerError {
@@ -41,6 +60,7 @@ class KafkaConsumerParserError extends KafkaConsumerError {
 
 export {
   KafkaConsumerDeserializationError,
+  KafkaConsumerDeserializationFormatMismatchError,
   KafkaConsumerError,
   KafkaConsumerMissingSchemaError,
   KafkaConsumerParserError,

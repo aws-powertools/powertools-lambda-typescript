@@ -1,6 +1,10 @@
+import assert from 'node:assert';
 import { describe, expect, it, vi } from 'vitest';
 import { DataMaskingEncryptionError } from '../../src/errors.js';
 import { AWSEncryptionSDKProvider } from '../../src/providers/kms/AWSEncryptionSDKProvider.js';
+import type { EncryptionProvider } from '../../src/types.js';
+
+const { CACHE } = vi.hoisted(() => ({ CACHE: { sentinel: 'cache' } }));
 
 vi.mock('@aws-crypto/client-node', () => {
   const mockEncrypt = vi.fn(async (_cmm: unknown, plaintext: Uint8Array) => ({
@@ -18,7 +22,7 @@ vi.mock('@aws-crypto/client-node', () => {
     buildEncrypt: () => ({ encrypt: mockEncrypt }),
     buildDecrypt: () => ({ decrypt: mockDecrypt }),
     KmsKeyringNode: MockKmsKeyringNode,
-    getLocalCryptographicMaterialsCache: vi.fn().mockReturnValue({}),
+    getLocalCryptographicMaterialsCache: vi.fn().mockReturnValue(CACHE),
     NodeCachingMaterialsManager: MockNodeCachingMaterialsManager,
   };
 });
@@ -35,11 +39,15 @@ const createProvider = () =>
 const stubStoredContext = async (context: Record<string, string>) => {
   const { buildDecrypt } = await import('@aws-crypto/client-node');
   const { decrypt: mockDecrypt } = buildDecrypt();
-  (mockDecrypt as ReturnType<typeof vi.fn>).mockImplementationOnce(
-    async (_cmm: unknown, ciphertext: Uint8Array) => ({
-      plaintext: ciphertext,
-      messageHeader: { encryptionContext: context },
-    })
+  vi.mocked(mockDecrypt, { partial: true, deep: true }).mockImplementationOnce(
+    async (_cmm, ciphertext) => {
+      assert(ciphertext instanceof Uint8Array);
+
+      return {
+        plaintext: Buffer.from(ciphertext),
+        messageHeader: { encryptionContext: context },
+      };
+    }
   );
 };
 
@@ -50,6 +58,121 @@ describe('AWSEncryptionSDKProvider', () => {
 
     // Assess
     expect(provider).toBeDefined();
+  });
+
+  it('uses the first key as the generator key and the rest as additional keys', async () => {
+    // Prepare
+    const { KmsKeyringNode } = await import('@aws-crypto/client-node');
+    const keys = [
+      'arn:aws:kms:us-east-1:123456789012:key/first',
+      'arn:aws:kms:us-east-1:123456789012:key/second',
+      'arn:aws:kms:us-east-1:123456789012:key/third',
+    ];
+
+    // Act
+    new AWSEncryptionSDKProvider({ keys });
+
+    // Assess
+    expect(KmsKeyringNode).toHaveBeenLastCalledWith({
+      generatorKeyId: keys[0],
+      keyIds: [keys[1], keys[2]],
+    });
+  });
+
+  it('creates a keyring with no additional keys when a single key is given', async () => {
+    // Prepare
+    const { KmsKeyringNode } = await import('@aws-crypto/client-node');
+
+    // Act
+    createProvider();
+
+    // Assess
+    expect(KmsKeyringNode).toHaveBeenLastCalledWith({
+      generatorKeyId: 'arn:aws:kms:us-east-1:123456789012:key/test-key',
+      keyIds: [],
+    });
+  });
+
+  it('creates the local materials cache with the documented default capacity', async () => {
+    // Prepare
+    const { getLocalCryptographicMaterialsCache } = await import(
+      '@aws-crypto/client-node'
+    );
+
+    // Act
+    createProvider();
+
+    // Assess
+    expect(getLocalCryptographicMaterialsCache).toHaveBeenLastCalledWith(100);
+  });
+
+  it('creates the local materials cache with the configured capacity', async () => {
+    // Prepare
+    const { getLocalCryptographicMaterialsCache } = await import(
+      '@aws-crypto/client-node'
+    );
+
+    // Act
+    new AWSEncryptionSDKProvider({ keys: ['key'], localCacheCapacity: 7 });
+
+    // Assess
+    expect(getLocalCryptographicMaterialsCache).toHaveBeenLastCalledWith(7);
+  });
+
+  it('applies the documented cache defaults to the materials manager', async () => {
+    // Prepare
+    const { NodeCachingMaterialsManager } = await import(
+      '@aws-crypto/client-node'
+    );
+
+    // Act
+    createProvider();
+
+    // Assess
+    expect(NodeCachingMaterialsManager).toHaveBeenLastCalledWith({
+      backingMaterials: expect.anything(),
+      cache: CACHE,
+      maxAge: 300_000,
+      maxMessagesEncrypted: 4_294_967_296,
+      maxBytesEncrypted: Number.MAX_SAFE_INTEGER,
+    });
+  });
+
+  it('converts the configured maximum cache age from seconds to milliseconds', async () => {
+    // Prepare
+    const { NodeCachingMaterialsManager } = await import(
+      '@aws-crypto/client-node'
+    );
+
+    // Act
+    new AWSEncryptionSDKProvider({ keys: ['key'], maxCacheAgeSeconds: 42 });
+
+    // Assess
+    expect(NodeCachingMaterialsManager).toHaveBeenLastCalledWith(
+      expect.objectContaining({ maxAge: 42_000 })
+    );
+  });
+
+  it('passes the configured cache limits to the materials manager', async () => {
+    // Prepare
+    const { NodeCachingMaterialsManager } = await import(
+      '@aws-crypto/client-node'
+    );
+
+    // Act
+    new AWSEncryptionSDKProvider({
+      keys: ['key'],
+      maxMessagesEncrypted: 10,
+      maxBytesEncrypted: 2048,
+    });
+
+    // Assess
+    expect(NodeCachingMaterialsManager).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        maxMessagesEncrypted: 10,
+        maxBytesEncrypted: 2048,
+      })
+    );
   });
 
   it('encrypt returns a base64 string', async () => {
@@ -95,6 +218,64 @@ describe('AWSEncryptionSDKProvider', () => {
       new DataMaskingEncryptionError(
         "Encryption context keys starting with 'aws-crypto-' are reserved by the AWS Encryption SDK: 'aws-crypto-public-key'"
       )
+    );
+  });
+
+  it('encrypt forwards the provider options to the AWS Encryption SDK', async () => {
+    // Prepare
+    const { buildEncrypt } = await import('@aws-crypto/client-node');
+    const { encrypt: mockEncrypt } = buildEncrypt();
+    const provider = createProvider();
+
+    // Act
+    await provider.encrypt(
+      'secret',
+      { tenantId: 'acme' },
+      { frameLength: 2048 }
+    );
+
+    // Assess
+    expect(mockEncrypt).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.any(Uint8Array),
+      { frameLength: 2048, encryptionContext: { tenantId: 'acme' } }
+    );
+  });
+
+  it('encrypt keeps the encryption context the provider options try to replace', async () => {
+    // Prepare
+    const { buildEncrypt } = await import('@aws-crypto/client-node');
+    const { encrypt: mockEncrypt } = buildEncrypt();
+    // The interface accepts any provider options, so an encryption context can get here.
+    const provider: EncryptionProvider = createProvider();
+    const providerOptions = { encryptionContext: { tenantId: 'spoofed' } };
+
+    // Act
+    await provider.encrypt('secret', { tenantId: 'acme' }, providerOptions);
+
+    // Assess
+    expect(mockEncrypt).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.any(Uint8Array),
+      { encryptionContext: { tenantId: 'acme' } }
+    );
+  });
+
+  it('decrypt forwards the provider options to the AWS Encryption SDK', async () => {
+    // Prepare
+    const { buildDecrypt } = await import('@aws-crypto/client-node');
+    const { decrypt: mockDecrypt } = buildDecrypt();
+    const provider = createProvider();
+    const encrypted = await provider.encrypt('secret');
+
+    // Act
+    await provider.decrypt(encrypted, undefined, { maxBodySize: 1024 });
+
+    // Assess
+    expect(mockDecrypt).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.any(Uint8Array),
+      { maxBodySize: 1024 }
     );
   });
 
@@ -261,11 +442,8 @@ describe('AWSEncryptionSDKProvider', () => {
     const provider = createProvider();
     const encrypted = await provider.encrypt('secret');
     await stubStoredContext({ tenantId: 'acme' });
-    const context = Object.create({ classification: 'pii' }) as Record<
-      string,
-      string
-    >;
-    context.tenantId = 'acme';
+    const context = { tenantId: 'acme' };
+    Object.setPrototypeOf(context, { classification: 'pii' });
 
     // Act
     const decrypted = await provider.decrypt(encrypted, context);

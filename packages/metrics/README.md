@@ -90,7 +90,7 @@ const metrics = new Metrics({
 });
 
 class Lambda implements LambdaInterface {
-  ⁣@metrics.logMetrics({ captureColdStartMetric: true, throwOnEmptyMetrics: true })
+  @metrics.logMetrics({ captureColdStartMetric: true, throwOnEmptyMetrics: true })
   public async handler(event: { requestId: string }, _: Context) {
     metrics.addMetadata('request_id', event.requestId);
     metrics.addMetric('successfulBooking', MetricUnit.Count, 1);

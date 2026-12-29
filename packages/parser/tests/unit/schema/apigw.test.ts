@@ -159,6 +159,19 @@ describe('Schema: API Gateway REST', () => {
       // Assess
       expect(parsedEvent).toEqual(event);
     });
+    it('parses an authorizer event without headers or parameters', () => {
+      // Prepare
+      const event = getTestEvent({
+        eventsPath,
+        filename: 'authorizer-request-no-parameters',
+      });
+
+      // Act
+      const parsedEvent = APIGatewayRequestAuthorizerEventSchema.parse(event);
+
+      // Assess
+      expect(parsedEvent).toEqual(event);
+    });
   });
 
   describe('APIGatewayTokenAuthorizerEventSchema', () => {

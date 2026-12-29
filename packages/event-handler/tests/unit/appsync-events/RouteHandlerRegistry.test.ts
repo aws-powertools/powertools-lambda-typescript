@@ -170,4 +170,20 @@ describe('Class: RouteHandlerRegistry', () => {
       `Resolving handler for path '/foo'`
     );
   });
+
+  it('resolves a route registered after a path was already resolved', () => {
+    // Prepare
+    const registry = getRegistry();
+    const wildcardHandler = vi.fn();
+    const exactHandler = vi.fn();
+    registry.register({ path: '/orders/*', handler: wildcardHandler });
+    registry.resolve('/orders/created');
+
+    // Act
+    registry.register({ path: '/orders/created', handler: exactHandler });
+    const resolved = registry.resolve('/orders/created');
+
+    // Assess
+    expect(resolved?.handler).toBe(exactHandler);
+  });
 });

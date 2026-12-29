@@ -8,11 +8,15 @@ import type { Dimensions } from './types/Metrics.js';
  * choosing between AsyncLocalStorage (when in async context) and a fallback
  * object (when outside async context). The decision is made at runtime on
  * every method call to support Lambda's transition to async contexts.
+ *
+ * Request dimensions are held in an object without a prototype, so that a dimension
+ * named `__proto__` is stored and emitted like any other dimension. Default dimensions
+ * are always rebuilt by spreading, which keeps such a key as an own property too.
  */
 class DimensionsStore {
   readonly #dimensions = new InvocationScoped<Dimensions>(
     'powertools.metrics.dimensions',
-    { fresh: () => ({}) }
+    { fresh: () => Object.create(null) }
   );
   readonly #dimensionSets = new InvocationScoped<Dimensions[]>(
     'powertools.metrics.dimensionSets',

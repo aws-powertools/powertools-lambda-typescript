@@ -1,4 +1,5 @@
 import { fromBase64 } from '@aws-lambda-powertools/commons/utils/base64';
+import { KafkaConsumerDeserializationError } from '../errors.js';
 
 const decoder = new TextDecoder('utf-8');
 
@@ -10,7 +11,14 @@ const decoder = new TextDecoder('utf-8');
  * @param data - The base64-encoded string to deserialize.
  */
 const deserialize = (data: string) => {
-  return decoder.decode(fromBase64(data, 'base64'));
+  try {
+    return decoder.decode(fromBase64(data, 'base64'));
+  } catch (error) {
+    throw new KafkaConsumerDeserializationError(
+      'Failed to deserialize message: the payload is not valid base64',
+      { cause: error }
+    );
+  }
 };
 
 export { deserialize };

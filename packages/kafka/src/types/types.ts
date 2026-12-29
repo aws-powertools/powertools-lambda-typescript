@@ -215,9 +215,9 @@ type Record = {
    */
   value?: string | null;
   /**
-   * Array of record headers
+   * Array of record headers, or `null`/`undefined` if not present
    */
-  headers: RecordHeader[] | null;
+  headers?: RecordHeader[] | null;
   /**
    * Metadata about the value schema
    */
@@ -253,12 +253,17 @@ type MSKEvent = {
   };
 };
 
+/**
+ * Describes a generated Protocol Buffers message class that can decode serialized data.
+ *
+ * @typeParam T - The type of the decoded message
+ */
 type ProtobufMessage<T = unknown> = {
   decode(reader: Reader | Uint8Array, length?: number): T;
 };
 
 type Deserializer = (
-  input: string | null,
+  input: string,
   schema?: unknown,
   options?: SchemaMetadata | AvroDeserializerOptions
 ) => unknown;
@@ -283,7 +288,7 @@ type ProtobufDeserializer = <T>(
 ) => T;
 
 type DeserializeOptions = {
-  value: string | null;
+  value: string;
   deserializer: Deserializer;
   config?: SchemaConfigValue;
   schemaMetadata?: SchemaMetadata;

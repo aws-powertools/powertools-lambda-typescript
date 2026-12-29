@@ -92,6 +92,19 @@ describe('Path Utilities', () => {
         expected: false,
         issues: ['Malformed parameter syntax. Use :paramName format.'],
       },
+      { path: /\/(?:users|groups)/, expected: true, issues: [] },
+      { path: /\/(?:v1\/a|v2)\/:id/, expected: true, issues: [] },
+      { path: /\/(?:users)\/(?:groups)/, expected: true, issues: [] },
+      {
+        path: /\/(?:users)\/:id:/,
+        expected: false,
+        issues: ['Malformed parameter syntax. Use :paramName format.'],
+      },
+      {
+        path: '/(?:users)',
+        expected: false,
+        issues: ['Malformed parameter syntax. Use :paramName format.'],
+      },
     ])(
       'should validate path "$path" correctly',
       ({ path, expected, issues }) => {
@@ -196,6 +209,93 @@ describe('Path Utilities', () => {
           },
           { url: '/api/users/123', shouldMatch: false, params: {} },
           { url: '/api/v1/users', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: /\/users|\/groups/,
+        expectedParams: [],
+        testMatches: [
+          { url: '/users', shouldMatch: true, params: {} },
+          { url: '/groups', shouldMatch: true, params: {} },
+          { url: '/users/123', shouldMatch: false, params: {} },
+          { url: '/public/groups', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: /\/users\/:userId\/posts|\/groups\/:groupId/,
+        expectedParams: ['userId', 'groupId'],
+        testMatches: [
+          {
+            url: '/users/123/posts',
+            shouldMatch: true,
+            params: { userId: '123' },
+          },
+          {
+            url: '/groups/123',
+            shouldMatch: true,
+            params: { groupId: '123' },
+          },
+          { url: '/users/123/posts/456', shouldMatch: false, params: {} },
+          { url: '/public/groups/123', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: /\/(?:v1\/a|v2)\/:id/,
+        expectedParams: ['id'],
+        testMatches: [
+          { url: '/v1/a/1', shouldMatch: true, params: { id: '1' } },
+          { url: '/v2/1', shouldMatch: true, params: { id: '1' } },
+          { url: '/v1/1', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: '/files/:name/v1.0',
+        expectedParams: ['name'],
+        testMatches: [
+          {
+            url: '/files/report/v1.0',
+            shouldMatch: true,
+            params: { name: 'report' },
+          },
+          { url: '/files/report/v1X0', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: '/price/:id/total+tax',
+        expectedParams: ['id'],
+        testMatches: [
+          {
+            url: '/price/1/total+tax',
+            shouldMatch: true,
+            params: { id: '1' },
+          },
+          { url: '/price/1/totaltax', shouldMatch: false, params: {} },
+          { url: '/price/1/totalllltax', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: '/users/:id/posts|/groups',
+        expectedParams: ['id'],
+        testMatches: [
+          {
+            url: '/users/1/posts|/groups',
+            shouldMatch: true,
+            params: { id: '1' },
+          },
+          { url: '/groups', shouldMatch: false, params: {} },
+          { url: '/users/1/posts', shouldMatch: false, params: {} },
+        ],
+      },
+      {
+        path: String.raw`/a/:id/(b)?[c]{1}*^$\d`,
+        expectedParams: ['id'],
+        testMatches: [
+          {
+            url: String.raw`/a/1/(b)?[c]{1}*^$\d`,
+            shouldMatch: true,
+            params: { id: '1' },
+          },
+          { url: '/a/1/bc', shouldMatch: false, params: {} },
         ],
       },
     ])(
@@ -861,6 +961,51 @@ describe('Path Utilities', () => {
       { path: /.+/, prefix: '/prefix', expected: /\/prefix\/.+/ },
       { path: '/test', prefix: /\/prefix/, expected: /\/prefix\/test/ },
       { path: /.+/, prefix: /\/prefix/, expected: /\/prefix\/.+/ },
+      {
+        path: /\/users|\/groups/,
+        prefix: '/admin',
+        expected: /\/admin(?:\/users|\/groups)/,
+      },
+      {
+        path: '/secret',
+        prefix: /\/v1|\/v2/,
+        expected: /(?:\/v1|\/v2)\/secret/,
+      },
+      {
+        path: /\/users|\/groups/,
+        prefix: /\/v1|\/v2/,
+        expected: /(?:\/v1|\/v2)(?:\/users|\/groups)/,
+      },
+      {
+        path: /\/[a]|\/b/,
+        prefix: '/admin',
+        expected: /\/admin(?:\/[a]|\/b)/,
+      },
+      {
+        path: /\/items\/\d+/,
+        prefix: '/v1.0',
+        expected: /\/v1\.0\/items\/\d+/,
+      },
+      {
+        path: '/users/:id/posts|/groups',
+        prefix: /\/v1|\/v2/,
+        expected: /(?:\/v1|\/v2)\/users\/:id\/posts\|\/groups/,
+      },
+      { path: /\/users/i, prefix: '/api', expected: /\/api\/users/i },
+      { path: '/users', prefix: /\/api/s, expected: /\/api\/users/s },
+      { path: /\/users/i, prefix: /\/api/is, expected: /\/api\/users/is },
+      {
+        path: /^\/items\/\d+$/,
+        prefix: '/api',
+        expected: /\/api\/items\/\d+$/,
+      },
+      { path: '/items', prefix: /^\/api/, expected: /\/api\/items/ },
+      {
+        path: /^\/users$|^\/groups$/,
+        prefix: '/admin',
+        expected: /\/admin(?:\/users$|\/groups$)/,
+      },
+      { path: /\/a\^b/, prefix: '/api', expected: /\/api\/a\^b/ },
     ])('resolves prefixed path', ({ path, prefix, expected }) => {
       // Prepare & Act
       const resolvedPath = resolvePrefixedPath(path as Path, prefix as Path);
@@ -868,6 +1013,38 @@ describe('Path Utilities', () => {
       // Assert
       expect(resolvedPath).toEqual(expected);
     });
+
+    it.each([
+      {
+        case: 'a group',
+        path: /\/(users|groups)/,
+        expected: /\/admin\/(users|groups)/,
+      },
+      {
+        case: 'a character class',
+        path: /\/[|]/,
+        expected: /\/admin\/[|]/,
+      },
+      {
+        case: 'an escape',
+        path: /\/users\|groups/,
+        expected: /\/admin\/users\|groups/,
+      },
+      {
+        case: 'an escape in a character class',
+        path: /\/[\]|]/,
+        expected: /\/admin\/[\]|]/,
+      },
+    ])(
+      'does not group the path when the alternation is inside $case',
+      ({ path, expected }) => {
+        // Prepare & Act
+        const resolvedPath = resolvePrefixedPath(path, '/admin');
+
+        // Assert
+        expect(resolvedPath).toEqual(expected);
+      }
+    );
   });
 
   describe('isJsonContentType', () => {

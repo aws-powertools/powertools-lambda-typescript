@@ -904,19 +904,18 @@ describe('REST Event Handler E2E tests', () => {
       expect(data.method).toBe('GET');
     });
 
-    it('treats path with leading double slash as protocol-relative URL', async () => {
-      // Prepare
+    it('does not match a route when a leading double slash would rewrite the path', async () => {
+      // Act
       const response = await fetch(`${apiUrl}//methods`);
       const data = (await response.json()) as {
+        error: string;
         message: string;
-        version: string;
       };
 
-      expect(response.status).toBe(200);
-      // Double slash at the beginning is treated as protocol-relative URL by the URL constructor
-      // in converters.ts, which results in hitting root path instead
-      expect(data.message).toBe('Root path');
-      expect(data.version).toBe('1.0.0');
+      // Assess
+      expect(response.status).toBe(404);
+      expect(data.error).toBe('Not Found');
+      expect(data.message).toBe('Custom not found handler');
     });
   });
 

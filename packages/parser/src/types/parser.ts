@@ -58,15 +58,14 @@ type ParsedResultSuccess<Output> = {
 type ParsedResultError<Input> = {
   success: false;
   error: Error;
-  originalEvent?: Input;
+  originalEvent: Input;
 };
 
 /**
  * The result of parsing an event using the safeParse, can either be a success or an error
  */
 type ParsedResult<Input = unknown, Output = Input> =
-  | ParsedResultSuccess<Output>
-  | ParsedResultError<Input>;
+  ParsedResultSuccess<Output> | ParsedResultError<Input>;
 
 /**
  * The inferred result of the schema, can be either an array or a single object depending on the envelope
@@ -86,7 +85,7 @@ type ZodInferredSafeParseResult<
   TSchema extends StandardSchemaV1,
   TEnvelope extends Envelope,
 > = undefined extends TEnvelope
-  ? ParsedResult<InferOutput<TSchema>, InferOutput<TSchema>>
+  ? ParsedResult<InferInput<TSchema>, InferOutput<TSchema>>
   : TEnvelope extends DynamoDBArrayEnvelope
     ? ParsedResult<
         unknown,
@@ -153,12 +152,23 @@ type ParseFunction = {
       : ParsedResult<unknown, InferOutput<T>>;
 };
 
+/**
+ * Infers the output of the schema, which is the type of the data after parsing.
+ */
 type InferOutput<Schema extends StandardSchemaV1> = NonNullable<
   Schema['~standard']['types']
 >['output'];
 
+/**
+ * The inferred input of the schema, which is what the original event is typed as when parsing fails.
+ */
+type InferInput<Schema extends StandardSchemaV1> = NonNullable<
+  Schema['~standard']['types']
+>['input'];
+
 export type {
   ErrorHandler,
+  InferInput,
   InferOutput,
   ParsedResult,
   ParsedResultError,

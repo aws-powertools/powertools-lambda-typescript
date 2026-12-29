@@ -1,5 +1,22 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Features
+
+- log unhandled errors at error level ([#6109](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6109)) ([d766dd2](https://github.com/aws-powertools/powertools-lambda-typescript/commit/d766dd27f4603318e76cb96ca2b3847d9d014171))
+- add an idempotency middleware for the HTTP router ([#6156](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6156)) ([d63946b](https://github.com/aws-powertools/powertools-lambda-typescript/commit/d63946bf3a30ca57035ad3783cbff0dff4f0cdc8))
+- serve a Router on Lambda Web Functions ([#5952](https://github.com/aws-powertools/powertools-lambda-typescript/issues/5952)) ([fe4de1c](https://github.com/aws-powertools/powertools-lambda-typescript/commit/fe4de1c470430755ef541a363fd7d452c4fdaf6e))
+- add OpenAPI document generation ([#6062](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6062)) ([26fb3c3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/26fb3c380f0a9ef12e67e6517758b457652ef6d5))
+- route Web Requests directly with resolveRequest ([#5950](https://github.com/aws-powertools/powertools-lambda-typescript/issues/5950)) ([6801b10](https://github.com/aws-powertools/powertools-lambda-typescript/commit/6801b105211184abc96a8b1f06552068a243559e))
+
+### Bug Fixes
+
+- throw on recursive OpenAPI schemas without an ID ([#6193](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6193)) ([92124fc](https://github.com/aws-powertools/powertools-lambda-typescript/commit/92124fc7df0a4049140fc3fc22d87d0d88157076))
+- match routes only on the paths they describe ([#6179](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6179)) ([7cbf215](https://github.com/aws-powertools/powertools-lambda-typescript/commit/7cbf215afaf92562a4f520a4998e38daf0b68737))
+- fix edge cases found by auditing the package ([#6164](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6164)) ([745dcd0](https://github.com/aws-powertools/powertools-lambda-typescript/commit/745dcd0e2a9ec99bf74d9fcddcf3e9e53db7bad8))
+- reject route paths without a leading slash ([#6134](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6134)) ([c1274f1](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c1274f1780bb424b67431b864d890989706a09bc))
+- preserve multiValueHeaders order and substring values ([#6054](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6054)) ([2e1b1ae](https://github.com/aws-powertools/powertools-lambda-typescript/commit/2e1b1ae223d09745f1d5e2f75a27d8267e5cf5f2))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

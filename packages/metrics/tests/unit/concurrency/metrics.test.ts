@@ -3,6 +3,9 @@ import { sequence } from '@aws-lambda-powertools/testing-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Metrics, MetricUnit } from '../../../src/index.js';
 
+const firstTimestamp = Date.now() - 2_000;
+const secondTimestamp = Date.now() - 1_000;
+
 describe('Metrics concurrent invocation isolation', () => {
   beforeEach(() => {
     InvokeStore._testing?.reset();
@@ -88,7 +91,7 @@ describe('Metrics concurrent invocation isolation', () => {
       expectedCallCount: 1,
       expectedOutputs: [
         {
-          _aws: expect.objectContaining({ Timestamp: 2000 }),
+          _aws: expect.objectContaining({ Timestamp: secondTimestamp }),
           count: [1, 2],
         },
       ],
@@ -98,8 +101,14 @@ describe('Metrics concurrent invocation isolation', () => {
       useInvokeStore: true,
       expectedCallCount: 2,
       expectedOutputs: [
-        { _aws: expect.objectContaining({ Timestamp: 1000 }), count: 1 },
-        { _aws: expect.objectContaining({ Timestamp: 2000 }), count: 2 },
+        {
+          _aws: expect.objectContaining({ Timestamp: firstTimestamp }),
+          count: 1,
+        },
+        {
+          _aws: expect.objectContaining({ Timestamp: secondTimestamp }),
+          count: 2,
+        },
       ],
     },
   ])(
@@ -109,8 +118,6 @@ describe('Metrics concurrent invocation isolation', () => {
         vi.stubEnv('AWS_LAMBDA_MAX_CONCURRENCY', '10');
       }
       let metrics: Metrics;
-      const timestamp1 = 1000;
-      const timestamp2 = 2000;
 
       await sequence(
         {
@@ -118,7 +125,7 @@ describe('Metrics concurrent invocation isolation', () => {
             () => {
               // Metrics must be created inside ALS context because reset() clears InvokeStore
               metrics = new Metrics({ singleMetric: false });
-              metrics.setTimestamp(timestamp1);
+              metrics.setTimestamp(firstTimestamp);
               metrics.addMetric('count', MetricUnit.Count, 1);
             },
             () => {},
@@ -131,7 +138,7 @@ describe('Metrics concurrent invocation isolation', () => {
             () => {},
             () => {
               metrics
-                .setTimestamp(timestamp2)
+                .setTimestamp(secondTimestamp)
                 .addMetric('count', MetricUnit.Count, 2);
             },
             () => metrics.publishStoredMetrics(),

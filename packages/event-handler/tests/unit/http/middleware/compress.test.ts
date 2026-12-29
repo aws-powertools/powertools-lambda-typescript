@@ -234,8 +234,61 @@ describe('Compress Middleware', () => {
     );
   });
 
-  it('does not compress if Accept-Encoding is set to identity', async () => {
+  it.each([
+    { compressed: true, contentType: 'text/html; charset=utf-8' },
+    { compressed: true, contentType: 'application/json' },
+    { compressed: true, contentType: 'application/javascript' },
+    { compressed: true, contentType: 'application/xml' },
+    { compressed: true, contentType: 'application/problem+json' },
+    { compressed: true, contentType: 'image/svg+xml' },
+    { compressed: false, contentType: 'image/png' },
+    { compressed: false, contentType: 'application/octet-stream' },
+    { compressed: false, contentType: 'application/zip' },
+  ])(
+    'returns compressed: $compressed for content type "$contentType"',
+    async ({ compressed, contentType }) => {
+      // Prepare
+      const application = new Router();
+      application.use(compress());
+      application.get(
+        '/test',
+        () =>
+          new Response('x'.repeat(2000), {
+            headers: { 'content-type': contentType },
+          })
+      );
+
+      // Act
+      const result = await application.resolve(event, context);
+
+      // Assess
+      expect(result.headers?.['content-encoding']).toBe(
+        compressed ? 'gzip' : undefined
+      );
+      expect(result.headers?.vary).toBe(
+        compressed ? 'Accept-Encoding' : undefined
+      );
+    }
+  );
+
+  it('does not compress a response without a content type', async () => {
     // Prepare
+    const application = new Router();
+    application.use(compress());
+    application.use(async ({ reqCtx, next }) => {
+      await next();
+      reqCtx.res.headers.delete('content-type');
+    });
+    application.get('/test', () => body);
+
+    // Act
+    const result = await application.resolve(event, context);
+
+    // Assess
+    expect(result.headers?.['content-encoding']).toBeUndefined();
+  });
+
+  it('does not compress if Accept-Encoding is set to identity', async () => {
     const noCompressionEvent = createTestEvent('/test', 'GET', {
       'Accept-Encoding': 'identity',
     });
@@ -311,17 +364,17 @@ describe('Compress Middleware', () => {
     { compressed: false, header: 'gzip;q=Infinity' },
     { compressed: true, header: 'gzip;q=1.1' },
     { compressed: false, header: 'gzip;q=-1' },
-    { compressed: true, header: 'gzip;q=0.5' },
-    { compressed: true, header: 'gzip;\tq=0.5\t' },
+    { compressed: true, header: 'gzip;q=0.5, identity;q=0' },
+    { compressed: true, header: 'gzip;\tq=0.5\t, identity;q=0' },
     { compressed: true, header: 'gzip;q=1.0000' },
     { compressed: false, header: 'gzip;q=1e-1' },
     { compressed: false, header: 'gzip;q=0x1' },
     { compressed: false, header: 'gzip;q=0o1' },
     { compressed: false, header: 'gzip;q=0b1' },
-    { compressed: true, header: 'gzip;q=0.1234' },
-    { compressed: true, header: 'gzip;q= 0.5' },
-    { compressed: true, header: 'gzip;q = 0.5' },
-    { compressed: true, header: 'gzip;q=.5' },
+    { compressed: true, header: 'gzip;q=0.1234, identity;q=0' },
+    { compressed: true, header: 'gzip;q= 0.5, identity;q=0' },
+    { compressed: true, header: 'gzip;q = 0.5, identity;q=0' },
+    { compressed: true, header: 'gzip;q=.5, identity;q=0' },
     { compressed: false, header: 'gzip;q=1foo' },
     { compressed: false, header: 'gzip;q=NaN' },
     { compressed: false, header: 'gzip;q=0.5=bad' },
@@ -331,7 +384,7 @@ describe('Compress Middleware', () => {
     { compressed: false, header: 'gzip;q=0.' },
     { compressed: true, header: 'gzip;q=1.' },
     { compressed: true, header: 'gzip;q=1.000' },
-    { compressed: true, header: 'gzip;q=0.001' },
+    { compressed: true, header: 'gzip;q=0.001, identity;q=0' },
     { compressed: true, header: 'gzip;foo=bar' },
     { compressed: true, header: 'gzip;foo=bar;q=1' },
     { compressed: false, header: 'gzip;q=0, *;q=1' },
@@ -342,6 +395,9 @@ describe('Compress Middleware', () => {
     { compressed: false, header: '*;q=0, *' },
     { compressed: true, header: '*;q=0, gzip' },
     { compressed: true, header: 'identity;q=0, gzip' },
+    { compressed: false, header: 'gzip;q=0.5' },
+    { compressed: false, header: 'gzip;q=0.9, deflate;q=0.1' },
+    { compressed: true, header: 'gzip;q=0.5, identity;q=0.4' },
   ])(
     'returns compressed: $compressed for Accept-Encoding "$header"',
     async ({ compressed, header }) => {
@@ -367,7 +423,7 @@ describe('Compress Middleware', () => {
     // Prepare
     const application = createDeflateApp();
     const deflateEvent = createTestEvent('/test', 'GET', {
-      'Accept-Encoding': 'deflate;q=0.5',
+      'Accept-Encoding': 'deflate',
     });
 
     // Act

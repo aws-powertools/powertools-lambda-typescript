@@ -64,9 +64,7 @@ class Lexer {
       } else if (this.#current === '"') {
         yield this.#consumeQuotedIdentifier();
       } else if (['<', '>', '!', '=', '|', '&'].includes(this.#current)) {
-        yield this.#consumeComparatorSigns(
-          this.#current as '<' | '>' | '!' | '=' | '|' | '&'
-        );
+        yield this.#consumeComparatorSigns(this.#current);
       } else {
         throw new LexerError(this.#position, this.#current);
       }
@@ -81,9 +79,7 @@ class Lexer {
    *
    * @param current The current character
    */
-  readonly #consumeComparatorSigns = (
-    current: '<' | '>' | '!' | '=' | '|' | '&'
-  ): Token => {
+  readonly #consumeComparatorSigns = (current: string): Token => {
     switch (current) {
       case '<':
         return this.#matchOrElse('=', 'lte', 'lt');
@@ -108,17 +104,21 @@ class Lexer {
    * the corresponding token.
    */
   #consumeEqualSign(): Token {
+    const start = this.#position;
     if (this.#next() === '=') {
       this.#next();
 
       return {
         type: 'eq',
         value: '==',
-        start: this.#position - 1,
-        end: this.#position,
+        start,
+        end: start + 1,
       };
     }
-    throw new LexerError(this.#position - 1, '=');
+    throw new LexerError(
+      this.#current === '' ? this.#position : this.#position - 1,
+      '='
+    );
   }
 
   /**
@@ -161,7 +161,7 @@ class Lexer {
       };
     }
     // If the negative sign is not followed by a number, it is an error.
-    throw new LexerError(start, 'Unknown token after "-"');
+    throw new LexerError(start, buff);
   }
 
   /**
@@ -211,10 +211,13 @@ class Lexer {
    * and also because we want to be able to expose a public API
    * for tokenizing expressions like `new Lexer().tokenize(expression)`.
    *
+   * An expression that is empty, or that is not a string at all, is rejected
+   * here with an {@link EmptyExpressionError | `EmptyExpressionError`}.
+   *
    * @param expression The JMESPath expression to tokenize.
    */
   #initializeForExpression(expression: string): void {
-    if (typeof expression !== 'string') {
+    if (typeof expression !== 'string' || expression.length === 0) {
       throw new EmptyExpressionError();
     }
 
@@ -222,7 +225,7 @@ class Lexer {
     this.#expression = expression;
     this.#chars = Array.from(expression);
     this.#current = this.#chars[0];
-    this.#length = this.#expression.length;
+    this.#length = this.#chars.length;
   }
 
   /**
@@ -294,18 +297,24 @@ class Lexer {
    * Process a quoted identifier.
    *
    * A quoted identifier is a string that is enclosed in double quotes.
+   *
+   * The identifier is a JSON string, so an invalid escape sequence inside it
+   * makes the expression invalid.
    */
   #consumeQuotedIdentifier(): Token {
     const start = this.#position;
     const lexeme = `"${this.#consumeUntil('"')}"`;
     const tokenLen = this.#position - start;
-
-    return {
-      type: 'quoted_identifier',
-      value: JSON.parse(lexeme),
-      start,
-      end: tokenLen,
-    };
+    try {
+      return {
+        type: 'quoted_identifier',
+        value: JSON.parse(lexeme),
+        start,
+        end: tokenLen,
+      };
+    } catch {
+      throw new LexerError(start, lexeme);
+    }
   }
 
   /**

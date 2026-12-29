@@ -119,7 +119,7 @@ async function validateResponseData<
   const schemaEntries: [string, StandardSchemaV1][] = [];
   const dataEntries: [string, unknown][] = [];
 
-  if (resSchemas.body && response.body) {
+  if (resSchemas.body) {
     const bodyData = await extractBody(response);
     schemaEntries.push(['body', resSchemas.body]);
     dataEntries.push(['body', bodyData]);
@@ -208,7 +208,18 @@ function createObjectSchema(
   };
 }
 
+/**
+ * Reads the body of a request or response for validation.
+ *
+ * A JSON body is parsed and any other body is read as text, while a request or
+ * response without a body at all reaches the schema as `undefined`, so that a
+ * schema requiring a body rejects it.
+ *
+ * @param source - The request or response to read the body from
+ */
 async function extractBody(source: Request | Response): Promise<unknown> {
+  if (source.body === null) return undefined;
+
   const cloned = source.clone();
   const contentType = source.headers.get('content-type');
 

@@ -1,6 +1,9 @@
 import type { App, Stack } from 'aws-cdk-lib';
 import type { AttributeType, TableProps } from 'aws-cdk-lib/aws-dynamodb';
-import type { CapacityProvider } from 'aws-cdk-lib/aws-lambda';
+import type {
+  CapacityProvider,
+  WebFunctionProps,
+} from 'aws-cdk-lib/aws-lambda';
 import type { NodejsFunctionProps } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { LogLevel } from './constants.js';
 
@@ -97,6 +100,27 @@ type TestNodejsFunctionProps = Omit<
     NodejsFunctionProps['bundling'],
     'minify' | 'mainFields' | 'sourceMap' | 'format' | 'banner'
   >;
+};
+
+type TestWebFunctionProps = Omit<
+  WebFunctionProps,
+  | 'code'
+  | 'runtime'
+  | 'entryPoint'
+  | 'webFunctionName'
+  | 'logGroup'
+  | 'defaultEndpointAuth'
+> & {
+  /**
+   * Path to the file that starts the server, bundled as the function's code.
+   */
+  entry: string;
+  /**
+   * The authentication type of the function's endpoint.
+   *
+   * @default WebFunctionAuthType.APPLICATION_MANAGED
+   */
+  defaultEndpointAuth?: WebFunctionProps['defaultEndpointAuth'];
 };
 
 type InvokeTestFunctionOptions = {
@@ -290,6 +314,7 @@ export type {
   TestDynamodbTableProps,
   TestNodejsFunctionProps,
   TestStackProps,
+  TestWebFunctionProps,
   XRaySegmentParsed,
   XRayTraceDocumentParsed,
   XRayTraceParsed,

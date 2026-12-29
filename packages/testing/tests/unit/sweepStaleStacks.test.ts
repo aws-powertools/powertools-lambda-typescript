@@ -119,7 +119,7 @@ const createStub = ({ pages = [], recheck = {} }: StubOptions = {}) => {
     .on(DeleteStackCommand)
     .callsFake(async (input: DeleteStackCommandInput) => {
       deleteInputs.push(input);
-      events.push(`delete:${stackNameOf(input.StackName as string)}`);
+      events.push(`delete:${stackNameOf(input.StackName ?? '')}`);
       return {};
     });
 

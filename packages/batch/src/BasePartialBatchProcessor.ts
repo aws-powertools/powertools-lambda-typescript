@@ -22,7 +22,7 @@ import type {
 /**
  * Base abstract class for processing batch records with partial failure handling
  *
- * This class extends the {@link BasePartialProcessor} class and adds additional
+ * This class extends the `BasePartialProcessor` class and adds additional
  * functionality to handle batch processing. Specifically, it provides methods
  * to collect failed records and build the partial failure response.
  */
@@ -112,16 +112,19 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
    * The failures are collected based on the sequence number of the record
    * and formatted as a list of objects with the key `itemIdentifier` as
    * expected by the service.
+   *
+   * A record without a sequence number is still reported, with an empty identifier: Lambda
+   * treats an empty identifier as a failure of the whole batch, which retries the record
+   * instead of silently dropping it.
    */
   public collectDynamoDBFailures(): PartialItemFailures[] {
     const failures: PartialItemFailures[] = [];
 
     for (const msg of this.failureMessages) {
-      const msgId = (msg as DynamoDBRecord).dynamodb?.SequenceNumber;
-      /* v8 ignore else -- @preserve */
-      if (msgId) {
-        failures.push({ itemIdentifier: msgId });
-      }
+      failures.push({
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: this collector only runs for DynamoDB streams, and checking the record shape would change runtime behavior
+        itemIdentifier: (msg as DynamoDBRecord).dynamodb?.SequenceNumber ?? '',
+      });
     }
 
     return failures;
@@ -138,6 +141,7 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
     const failures: PartialItemFailures[] = [];
 
     for (const msg of this.failureMessages) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: this collector only runs for Kinesis streams, and checking the record shape would change runtime behavior
       const msgId = (msg as KinesisStreamRecord).kinesis.sequenceNumber;
       failures.push({ itemIdentifier: msgId });
     }
@@ -156,6 +160,7 @@ abstract class BasePartialBatchProcessor extends BasePartialProcessor {
     const failures: PartialItemFailures[] = [];
 
     for (const msg of this.failureMessages) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: this collector only runs for SQS queues, and checking the record shape would change runtime behavior
       const msgId = (msg as SQSRecord).messageId;
       failures.push({ itemIdentifier: msgId });
     }

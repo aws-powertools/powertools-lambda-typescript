@@ -1,5 +1,16 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- fix edge cases found by auditing the package ([#6155](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6155)) ([808732b](https://github.com/aws-powertools/powertools-lambda-typescript/commit/808732b3db1d465d4755a82cf353feb97e78122c))
+- support Powertools functions in envelopes ([#6140](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6140)) ([617ea8e](https://github.com/aws-powertools/powertools-lambda-typescript/commit/617ea8e78f8d7cc1cf5f1b7efe52423d37979031))
+- skip external refs already added to a reused Ajv instance ([#6116](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6116)) ([b7b0f1f](https://github.com/aws-powertools/powertools-lambda-typescript/commit/b7b0f1f8b3a7f800b6bb8c65a96f322f84d12235))
+
+### Improvements
+
+- cache compiled schemas ([#6126](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6126)) ([3638295](https://github.com/aws-powertools/powertools-lambda-typescript/commit/3638295924ed803bd48e73e155f1d2f3713a3ffb))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Bug Fixes

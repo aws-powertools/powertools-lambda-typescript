@@ -155,7 +155,8 @@ export class IdempotencyHandler<Func extends AnyFunction> {
       }
       throw new IdempotencyAlreadyInProgressError(
         `There is already an execution in progress with idempotency key: ${idempotencyRecord.idempotencyKey}${
-          idempotencyRecord.sortKey
+          idempotencyRecord.sortKey &&
+          idempotencyRecord.sortKey !== idempotencyRecord.idempotencyKey
             ? ` and sort key: ${idempotencyRecord.sortKey}`
             : ''
         }`
@@ -448,9 +449,10 @@ export class IdempotencyHandler<Func extends AnyFunction> {
     try {
       await this.#persistenceStore.deleteRecord(
         this.#functionPayloadToBeHashed,
-        { identity: this.#recordIdentity }
+        { identity: this.#recordIdentity, owner: this.#durableExecutionArn }
       );
     } catch (error) {
+      if (this.#leaveRecordOfAnotherExecution(error)) return;
       throw new IdempotencyPersistenceLayerError(
         'Failed to delete record from idempotency store',
         { cause: error }
@@ -514,9 +516,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
           // it from the persistence layer. In doing so, we also call the processExistingRecord
           // method to validate the record and cache it in memory.
           this.#applyKeyPrefix();
-          idempotencyRecord = await this.#persistenceStore.getRecord(
-            this.#functionPayloadToBeHashed
-          );
+          idempotencyRecord = await this.#getExistingRecord();
         } else {
           // If the error includes the existing record, we can use it to validate
           // the record being processed and cache it in memory.
@@ -526,7 +526,10 @@ export class IdempotencyHandler<Func extends AnyFunction> {
           );
         }
 
-        if (this.#isOwnInProgressRecord(idempotencyRecord, isReplay)) {
+        if (
+          idempotencyRecord === undefined ||
+          this.#isOwnInProgressRecord(idempotencyRecord, isReplay)
+        ) {
           return returnValue;
         }
 
@@ -540,6 +543,33 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         'Failed to save in progress record to idempotency store',
         { cause: error }
       );
+    }
+  };
+
+  /**
+   * Read the record that made the save of the in progress record fail.
+   *
+   * A record deleted between the save and the read leaves the two calls with
+   * inconsistent results, which the retry of the caller resolves, rather than with
+   * an error about a record that no longer exists.
+   */
+  readonly #getExistingRecord = async (): Promise<
+    IdempotencyRecord | undefined
+  > => {
+    try {
+      return await this.#persistenceStore.getRecord(
+        this.#functionPayloadToBeHashed
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.name === 'IdempotencyItemNotFoundError'
+      ) {
+        throw new IdempotencyInconsistentStateError(
+          'An existing idempotency record was deleted before we could fetch it.'
+        );
+      }
+      throw error;
     }
   };
 
@@ -568,6 +598,30 @@ export class IdempotencyHandler<Func extends AnyFunction> {
   };
 
   /**
+   * Leave the record alone when a write made after the function ended was refused because
+   * another durable execution took the record over after it expired.
+   *
+   * The work of this execution is already done, so it logs a warning and keeps its own
+   * result or error. For any other error it returns `false`, and the caller handles it.
+   *
+   * @param error The error thrown by the persistence layer
+   */
+  readonly #leaveRecordOfAnotherExecution = (error: unknown): boolean => {
+    if (
+      this.#durableExecutionArn === undefined ||
+      !(error instanceof Error) ||
+      error.name !== 'IdempotencyItemAlreadyExistsError'
+    ) {
+      return false;
+    }
+    console.warn(
+      'The idempotency record expired while this durable execution was running and now belongs to another durable execution, so it was left unchanged. Set expiresAfterSeconds to at least the execution timeout.'
+    );
+
+    return true;
+  };
+
+  /**
    * Save a successful result to the idempotency store.
    *
    * This is called when the handler returns successfully.
@@ -584,6 +638,7 @@ export class IdempotencyHandler<Func extends AnyFunction> {
         { identity: this.#recordIdentity, owner: this.#durableExecutionArn }
       );
     } catch (error) {
+      if (this.#leaveRecordOfAnotherExecution(error)) return;
       throw new IdempotencyPersistenceLayerError(
         'Failed to update success record to idempotency store',
         { cause: error }

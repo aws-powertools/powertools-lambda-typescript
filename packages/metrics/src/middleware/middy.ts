@@ -64,7 +64,7 @@ const logMetrics = (
     for (const metrics of metricsInstances) {
       const { throwOnEmptyMetrics, defaultDimensions, captureColdStartMetric } =
         options;
-      if (throwOnEmptyMetrics) {
+      if (throwOnEmptyMetrics !== undefined) {
         metrics.setThrowOnEmptyMetrics(throwOnEmptyMetrics);
       }
       if (defaultDimensions !== undefined) {

@@ -67,7 +67,7 @@ import type { ALBEvent } from '../types/schema.js';
 const AlbSchema = z.object({
   httpMethod: z.string(),
   path: z.string(),
-  body: z.string(),
+  body: z.string().nullable(),
   isBase64Encoded: z.boolean(),
   headers: z.record(z.string(), z.string()).optional(),
   multiValueHeaders: z.record(z.string(), z.array(z.string())).optional(),

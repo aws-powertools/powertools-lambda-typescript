@@ -141,7 +141,11 @@ class CachePersistenceLayer extends BasePersistenceLayer {
       );
     }
     try {
-      const item = JSON.parse(response as string);
+      const item = JSON.parse(
+        typeof response === 'string'
+          ? response
+          : new TextDecoder().decode(response)
+      );
       return new IdempotencyRecord({
         idempotencyKey: idempotencyKey,
         status: item[this.#statusAttr] as IdempotencyRecordStatusValue,
@@ -156,7 +160,7 @@ class CachePersistenceLayer extends BasePersistenceLayer {
     } catch (error) {
       throw new IdempotencyPersistenceConsistencyError(
         'Idempotency persistency consistency error, needs to be removed',
-        error as Error
+        { cause: error }
       );
     }
   }

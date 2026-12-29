@@ -581,4 +581,125 @@ describe('Schemas: Cognito User Pool', () => {
     // Act & Assess
     expect(() => PreTokenGenerationTriggerSchemaV1.parse(event)).toThrow();
   });
+
+  // Shapes of the triggers Cognito can invoke without any client metadata
+  const nullClientMetadataEvents = [
+    {
+      name: 'pre-signup',
+      schema: PreSignupTriggerSchema,
+      triggerSource: 'PreSignUp_SignUp',
+      request: { userAttributes, validationData: null, clientMetadata: null },
+      response: {
+        autoConfirmUser: false,
+        autoVerifyEmail: false,
+        autoVerifyPhone: false,
+      },
+    },
+    {
+      name: 'post-confirmation',
+      schema: PostConfirmationTriggerSchema,
+      triggerSource: 'PostConfirmation_ConfirmSignUp',
+      request: { userAttributes, clientMetadata: null },
+      response: {},
+    },
+    {
+      name: 'post-authentication',
+      schema: PostAuthenticationTriggerSchema,
+      triggerSource: 'PostAuthentication_Authentication',
+      request: { userAttributes, newDeviceUsed: false, clientMetadata: null },
+      response: {},
+    },
+    {
+      name: 'pre-token generation v1',
+      schema: PreTokenGenerationTriggerSchemaV1,
+      triggerSource: 'TokenGeneration_Authentication',
+      request: {
+        userAttributes,
+        groupConfiguration: {
+          groupsToOverride: ['group1'],
+          iamRolesToOverride: ['role1'],
+          preferredRole: 'role1',
+        },
+        clientMetadata: null,
+      },
+      response: {},
+    },
+    {
+      name: 'migrate user',
+      schema: MigrateUserTriggerSchema,
+      triggerSource: 'UserMigration_Authentication',
+      request: { password: 'string', clientMetadata: null },
+      response: {
+        userAttributes: null,
+        forceAliasCreation: null,
+        enableSMSMFA: null,
+        finalUserStatus: null,
+        messageAction: null,
+        desiredDeliveryMediums: null,
+      },
+    },
+    {
+      name: 'custom message',
+      schema: CustomMessageTriggerSchema,
+      triggerSource: 'CustomMessage_SignUp',
+      request: {
+        userAttributes,
+        codeParameter: 'string',
+        linkParameter: null,
+        usernameParameter: null,
+        clientMetadata: null,
+      },
+      response: { smsMessage: null, emailMessage: null, emailSubject: null },
+    },
+    {
+      name: 'define auth challenge',
+      schema: DefineAuthChallengeTriggerSchema,
+      triggerSource: 'DefineAuthChallenge_Authentication',
+      request: { userAttributes, session: [], clientMetadata: null },
+      response: {},
+    },
+    {
+      name: 'create auth challenge',
+      schema: CreateAuthChallengeTriggerSchema,
+      triggerSource: 'CreateAuthChallenge_Authentication',
+      request: {
+        userAttributes,
+        challengeName: 'CUSTOM_CHALLENGE',
+        session: [],
+        clientMetadata: null,
+      },
+      response: {},
+    },
+    {
+      name: 'verify auth challenge',
+      schema: VerifyAuthChallengeTriggerSchema,
+      triggerSource: 'VerifyAuthChallengeResponse_Authentication',
+      request: {
+        userAttributes,
+        privateChallengeParameters: { answer: 'expectedAnswer' },
+        challengeAnswer: 'expectedAnswer',
+        clientMetadata: null,
+      },
+      response: { answerCorrect: true },
+    },
+  ];
+
+  it.each(nullClientMetadataEvents)(
+    'parses a $name event with null client metadata',
+    ({ schema, triggerSource, request, response }) => {
+      // Prepare
+      const event = {
+        ...structuredClone(baseEvent),
+        triggerSource,
+        request,
+        response,
+      };
+
+      // Act
+      const result = schema.parse(event);
+
+      // Assess
+      expect(result).toEqual(event);
+    }
+  );
 });

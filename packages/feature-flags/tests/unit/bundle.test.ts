@@ -82,14 +82,8 @@ describe('AppConfig bundle boundaries', () => {
         '@aws-lambda-powertools/commons': fileURLToPath(
           new URL('../../../commons/src/index.ts', import.meta.url)
         ),
-        '@aws-lambda-powertools/jmespath': fileURLToPath(
-          new URL('../../../jmespath/src/index.ts', import.meta.url)
-        ),
-        '@aws-lambda-powertools/jmespath/functions': fileURLToPath(
-          new URL(
-            '../../../jmespath/src/PowertoolsFunctions.ts',
-            import.meta.url
-          )
+        '@aws-lambda-powertools/jmespath/envelopes': fileURLToPath(
+          new URL('../../../jmespath/src/envelopes.ts', import.meta.url)
         ),
         '@aws-lambda-powertools/parameters/appconfig-agent': fileURLToPath(
           new URL(

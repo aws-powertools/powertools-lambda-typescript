@@ -13,7 +13,7 @@ const SesReceipt = z.object({
   virusVerdict: SesReceiptVerdict,
   spfVerdict: SesReceiptVerdict,
   dmarcVerdict: SesReceiptVerdict,
-  dkimVerdict: SesReceiptVerdict,
+  dkimVerdict: SesReceiptVerdict.optional(),
   // Present only when the message fails DMARC authentication
   dmarcPolicy: z.enum(['none', 'quarantine', 'reject']).optional(),
   action: z.object({

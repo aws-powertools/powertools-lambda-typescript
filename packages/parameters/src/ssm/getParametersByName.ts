@@ -76,20 +76,8 @@ import { SSMProvider } from './SSMProvider.js';
  * };
  * ```
  *
- * If instead you'd like to always ensure you fetch the latest values from the store regardless if already available in cache, use the `forceFetch` parameter.
- *
- * @example
- * ```typescript
- * import { getParametersByName } from '@aws-lambda-powertools/parameters/ssm';
- *
- * export const handler = async (): Promise<void> => {
- *   // Retrieve parameters and pass extra options to skip cache
- *   const parameters = await getParametersByName({
- *     '/my-parameter-1': {}, // Use default options
- *     '/my-parameter-2': {}, // Use default options
- *   }, { forceFetch: true });
- * };
- * ```
+ * The `getParametersByName` function does not support `forceFetch`: it always serves the values it finds in cache.
+ * Retrieve a parameter that must be fresh with {@link getParameter | `getParameter`} and `forceFetch` instead.
  *
  * **Transformations**
  *

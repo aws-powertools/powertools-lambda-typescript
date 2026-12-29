@@ -46,7 +46,7 @@ describe('Envelope: SnsSqsEnvelope', () => {
               {
                 code: 'invalid_type',
                 expected: 'number',
-                path: ['Records', 0, 'body'],
+                path: ['Records', 0, 'body', 'Message'],
                 message: 'Invalid input: expected number, received string',
               },
             ],
@@ -346,7 +346,7 @@ describe('Envelope: SnsSqsEnvelope', () => {
                 code: 'custom',
                 message: expect.stringMatching(/^Invalid JSON - /),
                 fatal: true,
-                path: ['Records', 1, 'body'],
+                path: ['Records', 1, 'body', 'Message'],
               },
             ],
           }),
@@ -393,13 +393,13 @@ describe('Envelope: SnsSqsEnvelope', () => {
               {
                 code: 'invalid_type',
                 expected: 'number',
-                path: ['Records', 0, 'body'],
+                path: ['Records', 0, 'body', 'Message'],
                 message: 'Invalid input: expected number, received string',
               },
               {
                 code: 'invalid_type',
                 expected: 'number',
-                path: ['Records', 1, 'body'],
+                path: ['Records', 1, 'body', 'Message'],
                 message: 'Invalid input: expected number, received string',
               },
             ],

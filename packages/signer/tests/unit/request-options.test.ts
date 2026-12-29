@@ -209,4 +209,45 @@ describe.each([
     expect(await signed.text()).toBe('replacement');
     expect(signed.redirect).toBe('manual');
   });
+
+  it('keeps the body of the Request when init sets a null body', async () => {
+    // Prepare
+    const signer = createSigner(variant);
+    const request = new Request('https://example.com/items', {
+      method: 'POST',
+      body: 'original',
+    });
+
+    // Act
+    const signed = await signer.sign(request, { body: null });
+
+    // Assess
+    expect(await signed.text()).toBe('original');
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it('sends the signed request without consuming the caller Request', async () => {
+    // Prepare
+    const signer = createSigner(variant);
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('ok'));
+    const signedFetch = createSignedFetcher(signer, { fetch: transport });
+    const request = new Request('https://example.com/items', {
+      method: 'POST',
+      body: 'payload',
+    });
+
+    // Act
+    await signedFetch(request);
+
+    // Assess
+    const [sent] = transport.mock.calls[0];
+    expect(request.bodyUsed).toBe(false);
+    expect(sent).toBeInstanceOf(Request);
+    if (sent instanceof Request) {
+      expect(await sent.text()).toBe('payload');
+      expect(sent.headers.get('authorization')).toContain(algorithm);
+    }
+  });
 });

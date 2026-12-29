@@ -225,7 +225,8 @@ abstract class BasePartialProcessor {
    *
    * @param records - Array of records to be processed
    * @param handler - CallableFunction to process each record from the batch
-   * @param options - Options to be used during processing (optional)
+   * @param options - Options to be used during processing (optional). Omitting them clears
+   * the options of the previous invocation, rather than keeping them.
    */
   public register(
     records: BaseRecord[],
@@ -234,10 +235,7 @@ abstract class BasePartialProcessor {
   ): this {
     this.records = records;
     this.handler = handler;
-
-    if (options) {
-      this.options = options;
-    }
+    this.options = options;
 
     return this;
   }

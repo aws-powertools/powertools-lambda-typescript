@@ -1,5 +1,14 @@
 # Change Log
 
+## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+### Bug Fixes
+
+- report cold starts on Lambda Web Functions ([#6148](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6148)) ([88bb2e3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/88bb2e3b20812d93c48a923359716a693120cd01))
+- fix edge cases found by auditing the package ([#6145](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6145)) ([e557d4a](https://github.com/aws-powertools/powertools-lambda-typescript/commit/e557d4aa93f9a10f4246047a9875ac9824617521))
+- compare keys missing from one object in isStrictEqual ([#6137](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6137)) ([69182ad](https://github.com/aws-powertools/powertools-lambda-typescript/commit/69182ada58b524e43f80ea1f7a5be495ceb965ac))
+- treat empty values as unset in getNumberFromEnv ([#6131](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6131)) ([4f3acef](https://github.com/aws-powertools/powertools-lambda-typescript/commit/4f3acefaf8dc45e59b9e44a9a46e09eb0b0143a2))
+- report missing required number and boolean env vars ([#6091](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6091)) ([20d43b0](https://github.com/aws-powertools/powertools-lambda-typescript/commit/20d43b084257bf62ee8be9b4f02f5e4a361b8bff))
 ## [2.37.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.36.0...v2.37.0) (2026-11-21)
 
 ### Features

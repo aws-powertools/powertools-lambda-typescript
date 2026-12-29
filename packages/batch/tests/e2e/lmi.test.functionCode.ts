@@ -1,6 +1,7 @@
+import assert from 'node:assert';
 import { randomUUID } from 'node:crypto';
 import { getStringFromEnv } from '@aws-lambda-powertools/commons/utils/env';
-import { createPeerBarrier } from '@aws-lambda-powertools/testing-utils/lmi/handler';
+import { createPeerBarrier } from '@aws-lambda-powertools/testing-utils/utils/handler';
 import type { Context, SQSRecord } from 'aws-lambda';
 import {
   BatchProcessor,
@@ -59,8 +60,11 @@ const processBatch = async (
       defaultValue: 'unset',
     }),
     receivedMessageIds: (fifo ? fifoProcessor : processor).records.map(
-      // Both processors in this fixture handle SQS records exclusively.
-      (record) => (record as SQSRecord).messageId
+      (record) => {
+        // Both processors in this fixture handle SQS records exclusively.
+        assert('messageId' in record && typeof record.messageId === 'string');
+        return record.messageId;
+      }
     ),
     processedMessageIds,
     processedRequestIds,

@@ -127,6 +127,67 @@ describe('CORS Middleware', () => {
     expect(result.headers?.vary).toEqual('Origin');
   });
 
+  it('sets the vary header when a single allowed origin is echoed back', async () => {
+    // Prepare
+    const app = new Router();
+    app.get('/test', [cors({ origin })], async () => ({ success: true }));
+
+    // Act
+    const result = await app.resolve(getRequestEvent, context);
+
+    // Assess
+    expect(result.headers?.['access-control-allow-origin']).toEqual(origin);
+    expect(result.headers?.vary).toEqual('Origin');
+  });
+
+  it('sets the vary header on a preflight response', async () => {
+    // Prepare
+    const app = new Router();
+    app.use(cors({ origin }));
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/test', 'OPTIONS', {
+        Origin: origin,
+        'Access-Control-Request-Method': 'GET',
+      }),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(204);
+    expect(result.headers?.vary).toEqual('Origin');
+  });
+
+  it('does not set the vary header when every origin is allowed', async () => {
+    // Prepare
+    app.get('/test', async () => ({ success: true }));
+
+    // Act
+    const result = await app.resolve(getRequestEvent, context);
+
+    // Assess
+    expect(result.headers?.['access-control-allow-origin']).toEqual('*');
+    expect(result.headers?.vary).toBeUndefined();
+  });
+
+  it('omits allow-credentials when every origin is allowed', async () => {
+    // Prepare
+    const app = new Router();
+    app.get('/test', [cors({ origin: '*', credentials: true })], async () => ({
+      success: true,
+    }));
+
+    // Act
+    const result = await app.resolve(getRequestEvent, context);
+
+    // Assess
+    expect(result.headers?.['access-control-allow-origin']).toEqual('*');
+    expect(
+      result.headers?.['access-control-allow-credentials']
+    ).toBeUndefined();
+  });
+
   it('keeps an existing vary header when adding origin', async () => {
     // Prepare
     const app = new Router();

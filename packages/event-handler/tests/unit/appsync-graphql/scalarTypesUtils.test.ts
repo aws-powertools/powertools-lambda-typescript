@@ -194,4 +194,28 @@ describe('Scalar Types Utils', () => {
       expect(result).toBe(Math.floor(mockDate.getTime() / 1000));
     });
   });
+
+  describe('non-finite timezone offsets', () => {
+    const helpers = [
+      { name: 'awsDate', helper: awsDate },
+      { name: 'awsTime', helper: awsTime },
+      { name: 'awsDateTime', helper: awsDateTime },
+    ];
+
+    it.each(
+      helpers.flatMap(({ name, helper }) =>
+        [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].map(
+          (offset) => ({ name, helper, offset })
+        )
+      )
+    )(
+      'throws a RangeError when $name gets an offset of $offset',
+      ({ helper, offset }) => {
+        // Act & Assess
+        expect(() => helper(offset)).toThrow(
+          new RangeError('timezoneOffset must be a finite number of hours')
+        );
+      }
+    );
+  });
 });

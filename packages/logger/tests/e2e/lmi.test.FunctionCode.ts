@@ -3,7 +3,7 @@ import { Logger } from '@aws-lambda-powertools/logger';
 import {
   captureJsonStdout,
   createPeerBarrier,
-} from '@aws-lambda-powertools/testing-utils/lmi/handler';
+} from '@aws-lambda-powertools/testing-utils/utils/handler';
 import type { Context } from 'aws-lambda';
 
 // Module scope: identifies the worker thread (one per execution environment

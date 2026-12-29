@@ -372,6 +372,87 @@ describe('Class: RouteHandlerRegistry', () => {
     });
   });
 
+  describe('Route compilation', () => {
+    it('treats static text in a parameterized string route literally', () => {
+      // Prepare
+      const registry = new RouteHandlerRegistry({ logger: console });
+      const handler = () => ({ matched: true });
+      registry.register(new Route(HttpVerbs.GET, '/files/:name/v1.0', handler));
+
+      // Act
+      const literal = registry.resolve(HttpVerbs.GET, '/files/report/v1.0');
+      const other = registry.resolve(HttpVerbs.GET, '/files/report/v1X0');
+
+      // Assess
+      expect(literal?.handler).toBe(handler);
+      expect(other).toBeNull();
+    });
+
+    it('keeps the flags of a regular expression route', () => {
+      // Prepare
+      const registry = new RouteHandlerRegistry({ logger: console });
+      const handler = () => ({ matched: true });
+      registry.register(
+        new Route(HttpVerbs.GET, /^\/users\/[a-z]+$/i, handler)
+      );
+
+      // Act
+      const result = registry.resolve(HttpVerbs.GET, '/USERS/ALICE');
+
+      // Assess
+      expect(result?.handler).toBe(handler);
+    });
+
+    it.each(['g', 'y'])(
+      'matches a regular expression route with the %s flag on every request',
+      (flag) => {
+        // Prepare
+        const registry = new RouteHandlerRegistry({ logger: console });
+        const handler = () => ({ matched: true });
+        registry.register(
+          new Route(
+            HttpVerbs.GET,
+            new RegExp(String.raw`\/users`, flag),
+            handler
+          )
+        );
+
+        // Act
+        const first = registry.resolve(HttpVerbs.GET, '/users');
+        const second = registry.resolve(HttpVerbs.GET, '/users');
+
+        // Assess
+        expect(first?.handler).toBe(handler);
+        expect(second?.handler).toBe(handler);
+      }
+    );
+  });
+
+  describe('Route merging', () => {
+    it.each([
+      { path: /^\/items\/\d+$/, prefix: '/api' as const },
+      { path: /^\/items\/\d+$/, prefix: /^\/api/ },
+    ])(
+      'matches an anchored regular expression route under prefix $prefix',
+      ({ path, prefix }) => {
+        // Prepare
+        const child = new RouteHandlerRegistry({ logger: console });
+        const registry = new RouteHandlerRegistry({ logger: console });
+        const handler = () => ({ matched: true });
+        child.register(new Route(HttpVerbs.GET, path, handler));
+        registry.merge(child, { prefix });
+
+        // Act
+        const result = registry.resolve(HttpVerbs.GET, '/api/items/42');
+        const longer = registry.resolve(HttpVerbs.GET, '/api/items/42/x');
+
+        // Assess
+        expect(result?.handler).toBe(handler);
+        expect(longer).toBeNull();
+      }
+    );
+  });
+
   describe('Parameter Processing', () => {
     it('extracts single parameter correctly', () => {
       // Prepare
@@ -421,6 +502,24 @@ describe('Class: RouteHandlerRegistry', () => {
       expect(result?.params).toEqual({});
       expect(result?.rawParams).toEqual({});
       expect(result?.handler).toBe(handler);
+    });
+
+    it('extracts a parameter named __proto__ as an own property', () => {
+      // Prepare
+      const registry = new RouteHandlerRegistry({ logger: console });
+      const handler = async () => ({ message: 'test' });
+      registry.register(
+        new Route(HttpVerbs.GET, '/objects/:__proto__', handler)
+      );
+
+      // Act
+      const result = registry.resolve(HttpVerbs.GET, '/objects/value');
+
+      // Assess
+      expect(Object.hasOwn(result?.params ?? {}, '__proto__')).toBe(true);
+      expect(
+        Object.getOwnPropertyDescriptor(result?.params, '__proto__')?.value
+      ).toBe('value');
     });
 
     it('decodes URL-encoded spaces in parameters', () => {

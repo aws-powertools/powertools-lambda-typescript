@@ -4,6 +4,8 @@ import {
   FlagNotFoundError,
   GetParameterError,
   ParameterNotFoundError,
+  SetParameterError,
+  TransformParameterError,
 } from '../../src/errors.js';
 
 describe('Class: AppConfigAgentError', () => {
@@ -63,5 +65,32 @@ describe('Class: FlagNotFoundError', () => {
 
     // Assess
     expect(error.cause).toBe(cause);
+  });
+});
+
+describe('Class: SetParameterError', () => {
+  it('sets the message and name', () => {
+    // Prepare
+    const message = 'Unable to set parameter with name /my-parameter';
+
+    // Act
+    const error = new SetParameterError(message);
+
+    // Assess
+    expect(error.message).toBe(message);
+    expect(error.name).toBe('SetParameterError');
+  });
+});
+
+describe('Class: TransformParameterError', () => {
+  it('reports the transform and the message in its own message', () => {
+    // Act
+    const error = new TransformParameterError('json', 'invalid input');
+
+    // Assess
+    expect(error.message).toBe(
+      "Unable to transform value using 'json' transform: invalid input"
+    );
+    expect(error.name).toBe('TransformParameterError');
   });
 });

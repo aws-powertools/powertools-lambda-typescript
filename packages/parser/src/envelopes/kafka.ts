@@ -95,13 +95,13 @@ export const KafkaEnvelope = {
     for (const [topicKey, topicRecord] of Object.entries(
       parsedEnvelope.data.records
     )) {
-      for (const record of topicRecord) {
+      for (const [index, record] of topicRecord.entries()) {
         const parsedRecord = schema.safeParse(record.value);
         if (!parsedRecord.success) {
           issues.push(
             ...parsedRecord.error.issues.map((issue) => ({
               ...issue,
-              path: ['records', topicKey, ...issue.path],
+              path: ['records', topicKey, index, 'value', ...issue.path],
             }))
           );
           continue;

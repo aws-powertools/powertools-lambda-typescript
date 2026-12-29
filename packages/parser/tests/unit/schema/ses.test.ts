@@ -87,6 +87,19 @@ describe('Schema: SES', () => {
     expect(result).toStrictEqual(event);
   });
 
+  it('parses a receipt without a DKIM verdict', () => {
+    // Prepare
+    const event = structuredClone(baseEvent);
+    delete event.Records[0].ses.receipt.dkimVerdict;
+
+
+    // Act
+    const result = SesSchema.parse(event);
+
+    // Assess
+    expect(result).toStrictEqual(event);
+  });
+
   it('throws if the event is not a SES event', () => {
     // Prepare
     const event = {

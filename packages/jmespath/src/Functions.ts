@@ -35,7 +35,7 @@ import { arityCheck, typeCheck, typeCheckSortKeys } from './utils.js';
  * import { Functions } from '@aws-lambda-powertools/jmespath/functions';
  *
  * class MyFunctions extends Functions {
- *   ⁣@Functions.signature({
+ *   @Functions.signature({
  *     argumentsSpecs: [['number'], ['number']],
  *     variadic: true,
  *   })
@@ -44,9 +44,9 @@ import { arityCheck, typeCheck, typeCheckSortKeys } from './utils.js';
  *   }
  * }
  *
- * const myFunctions = new MyFunctions();
+ * const customFunctions = new MyFunctions();
  *
- * search('myMethod(@)', {}, { customFunctions: new MyFunctions() });
+ * search('myMethod(@)', {}, { customFunctions });
  * ```
  */
 class Functions {
@@ -208,9 +208,11 @@ class Functions {
       // The signature decorator already enforces that all elements are of the same type
     }
     if (isNumber(arg[0])) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the signature decorator already enforces that all elements are of the same type
       return Math.max(...(arg as number[]));
     }
     // Math.max doesn't work with strings (returns NaN), so we use reduce for lexicographic comparison
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the signature decorator already enforces that all elements are of the same type
     return (arg as string[]).reduce((a, b) =>
       compareStringsByCodePoint(a, b) > 0 ? a : b
     );
@@ -287,9 +289,11 @@ class Functions {
       // The signature decorator already enforces that all elements are of the same type
     }
     if (isNumber(arg[0])) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the signature decorator already enforces that all elements are of the same type
       return Math.min(...(arg as number[]));
     }
     // Math.min doesn't work with strings (returns NaN), so we use reduce for lexicographic comparison
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the signature decorator already enforces that all elements are of the same type
     return (arg as string[]).reduce((a, b) =>
       compareStringsByCodePoint(a, b) < 0 ? a : b
     );
@@ -373,14 +377,11 @@ class Functions {
   public funcSort(arg: Array<string> | Array<number>): Array<unknown> {
     return arg.toSorted((a: string | number, b: string | number): number => {
       if (typeof a === 'string') {
-        // We can safely cast a and b to string here because the signature decorator
-        // already enforces that all elements are of the same type
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the signature decorator already enforces that all elements are of the same type
         return compareStringsByCodePoint(a, b as string);
       }
 
-      // We can safely cast a and b to number here because the signature decorator
-      // already enforces that all elements are of the same type, so if they're not strings
-      // then they must be numbers
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the signature decorator already enforces that all elements are of the same type, so if they're not strings then they must be numbers
       return (a as number) - (b as number);
     });
   }
@@ -582,7 +583,7 @@ class Functions {
    * import { PowertoolsFunctions } from '@aws-lambda-powertools/jmespath/functions';
    *
    * class MyFunctions extends Functions {
-   *   ⁣@Functions.signature({
+   *   @Functions.signature({
    *     argumentsSpecs: [['number'], ['number']],
    *     variadic: true,
    *   })

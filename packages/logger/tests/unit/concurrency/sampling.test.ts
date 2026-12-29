@@ -2,12 +2,16 @@ import { randomInt } from 'node:crypto';
 import { InvokeStore } from '@aws/lambda-invoke-store';
 import { sequence } from '@aws-lambda-powertools/testing-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SamplingBuckets } from '../../../src/constants.js';
 import { Logger } from '../../../src/index.js';
 
 vi.mock('node:crypto', async (importOriginal) => {
   const mod = await importOriginal<typeof import('node:crypto')>();
   return { ...mod, randomInt: vi.fn(mod.randomInt) };
 });
+
+const mockRandomInt =
+  vi.mocked<(min: number, max: number) => number>(randomInt);
 
 const XRAY_TRACE_ID_KEY = Symbol.for('_AWS_LAMBDA_X_RAY_TRACE_ID');
 
@@ -67,10 +71,10 @@ describe('Debug sampling concurrent invocation isolation', () => {
     // Prepare
     // Rolls: constructor -> not sampled (INFO); invocation A's refresh ->
     // sampled in (DEBUG); invocation B's refresh -> not sampled (INFO)
-    vi.mocked(randomInt)
-      .mockReturnValueOnce(99 as never)
-      .mockReturnValueOnce(0 as never)
-      .mockReturnValueOnce(99 as never);
+    mockRandomInt
+      .mockReturnValueOnce(SamplingBuckets - 1)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(SamplingBuckets - 1);
     await InvokeStore.getInstanceAsync();
     const logger = new Logger({ logLevel: 'INFO', sampleRateValue: 0.5 });
     // Cold-start invocation: the first refresh keeps the constructor decision

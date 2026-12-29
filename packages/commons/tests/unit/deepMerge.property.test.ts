@@ -26,8 +26,8 @@ const jsonObject = (): fc.Arbitrary<Record<string, unknown>> =>
   );
 
 describe('deepMerge property tests', () => {
-  it('never mutates source objects', () => {
-    fc.assert(
+  it('never mutates source objects', async () => {
+    await fc.assert(
       fc.property(
         fc.array(jsonObject(), { minLength: 1, maxLength: 4 }),
         (sources) => {
@@ -44,8 +44,8 @@ describe('deepMerge property tests', () => {
     );
   });
 
-  it('returns the target reference', () => {
-    fc.assert(
+  it('returns the target reference', async () => {
+    await fc.assert(
       fc.property(jsonObject(), jsonObject(), (target, source) => {
         const result = deepMerge(target, source);
         expect(result).toBe(target);
@@ -54,8 +54,8 @@ describe('deepMerge property tests', () => {
     );
   });
 
-  it('result contains all top-level keys from all sources', () => {
-    fc.assert(
+  it('result contains all top-level keys from all sources', async () => {
+    await fc.assert(
       fc.property(
         fc.array(jsonObject(), { minLength: 1, maxLength: 4 }),
         (sources) => {
@@ -73,8 +73,8 @@ describe('deepMerge property tests', () => {
     );
   });
 
-  it('merging a source into empty object then merging same source again is idempotent', () => {
-    fc.assert(
+  it('merging a source into empty object then merging same source again is idempotent', async () => {
+    await fc.assert(
       fc.property(jsonObject(), (source) => {
         const first = deepMerge({}, source);
         const second = deepMerge(structuredClone(first), source);

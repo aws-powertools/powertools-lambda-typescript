@@ -56,14 +56,14 @@ export class DataMasking {
    * The options compose three layers (see {@link EraseOptions | `EraseOptions`}):
    * - a top-level {@link MaskingRule | `MaskingRule`} (`regexPattern` + `maskFormat`, `dynamicMask`,
    *   or `customMask`) sets the default masking strategy;
-   * - `fields` selects the paths to mask with that strategy — when omitted, a
-   *   top-level rule is applied to every leaf value in the payload;
+   * - `fields` selects the paths to mask with that strategy, and when it is omitted the
+   *   top-level rule is applied to every leaf value no `maskingRules` entry claims;
    * - `maskingRules` provides per-field rules that take precedence over the
-   *   top-level rule for the paths they name.
+   *   top-level rule for the paths they name, including when a path above them
+   *   is masked with a rule of its own.
    *
    * `fields` and `maskingRules` must select at least one path: an empty list or
-   * an empty rule set throws a `DataMaskingConfigurationError` rather than
-   * leaving the payload untouched.
+   * an empty rule set throws a `DataMaskingConfigurationError`.
    *
    * @example
    * ```typescript
@@ -91,48 +91,47 @@ export class DataMasking {
     }
     for (const rule of [topLevelRule, ...Object.values(maskingRules ?? {})]) {
       assertPatternIsReplaceable(rule);
+      assertPatternAndFormatArePaired(rule);
     }
     const hasTopLevelRule = isMaskingRule(topLevelRule);
 
     if (!fields && !maskingRules) {
-      // A top-level rule with no fields applies to every leaf in the payload.
-      if (hasTopLevelRule) {
-        if (typeof data !== 'object') {
-          return maskLeaf(data, topLevelRule);
-        }
-
-        return maskLeaf(this.#deepCopy(data), topLevelRule);
+      if (!hasTopLevelRule) {
+        return Array.isArray(data)
+          ? data.map(() => DEFAULT_MASK_VALUE)
+          : DEFAULT_MASK_VALUE;
       }
-      // No options at all: collapse the whole payload to the mask value.
-      return Array.isArray(data)
-        ? data.map(() => DEFAULT_MASK_VALUE)
-        : DEFAULT_MASK_VALUE;
+      if (typeof data !== 'object') return maskLeaf(data, topLevelRule);
+
+      return maskLeaf(this.#deepCopy(data), topLevelRule);
     }
 
     const copy = this.#deepCopy(data);
+    const requests: MaskRequest[] = [
+      ...Object.entries(maskingRules ?? {}).map(([expression, rule]) => ({
+        expression,
+        rule,
+        fromMaskingRules: true,
+      })),
+      ...(fields ?? []).map((expression) => ({
+        expression,
+        rule: hasTopLevelRule ? topLevelRule : undefined,
+      })),
+    ];
+    const targets = this.#resolveTargets(copy, requests);
+    const targetKeys = new Set(targets.map(({ path }) => pathKey(path)));
 
-    // Resolve every path against the untouched copy before masking anything. Rules
-    // are claimed first so they win over the top-level rule for the paths they name.
-    const targets = new Map<string, MaskTarget>();
-    for (const [field, rule] of Object.entries(maskingRules ?? {})) {
-      for (const path of this.#resolvePaths(copy, field)) {
-        claim(targets, path, rule);
-      }
-    }
-    for (const field of fields ?? []) {
-      for (const path of this.#resolvePaths(copy, field)) {
-        claim(targets, path, hasTopLevelRule ? topLevelRule : undefined);
-      }
-    }
-
-    for (const { path, rule } of withoutSubsumed(targets)) {
-      // A plain field erase replaces any value with the mask; a rule masks the
-      // leaf itself, or every leaf below it when the target is a container.
+    for (const { path, rule } of targets) {
       setAtPath(
         copy,
         path,
-        rule ? maskLeaf(getAtPath(copy, path), rule) : DEFAULT_MASK_VALUE
+        rule
+          ? maskLeaf(getAtPath(copy, path), rule, path, targetKeys)
+          : DEFAULT_MASK_VALUE
       );
+    }
+    if (!fields && hasTopLevelRule) {
+      return maskLeaf(copy, topLevelRule, [], targetKeys);
     }
 
     return copy;
@@ -143,7 +142,8 @@ export class DataMasking {
    *
    * With `fields`, encrypts the matched values in place and returns a deep copy;
    * without `fields`, encrypts the entire payload into a single string. An empty
-   * `fields` list throws a `DataMaskingConfigurationError`.
+   * `fields` list throws a `DataMaskingConfigurationError`. The `providerOptions`
+   * are forwarded to the provider on every call it makes.
    *
    * @example
    * ```typescript
@@ -163,7 +163,8 @@ export class DataMasking {
     if (!options?.fields) {
       const encryptedPayload = await provider.encrypt(
         JSON.stringify(data),
-        options?.context
+        options?.context,
+        options?.providerOptions
       );
 
       return encryptedPayload;
@@ -174,7 +175,11 @@ export class DataMasking {
       // Nothing to protect; matches how a masking rule passes `undefined` through.
       if (value === undefined) return value;
 
-      return provider.encrypt(JSON.stringify(value), options.context);
+      return provider.encrypt(
+        JSON.stringify(value),
+        options.context,
+        options.providerOptions
+      );
     });
 
     return copy;
@@ -186,7 +191,8 @@ export class DataMasking {
    * Without `fields`, the input must be an encrypted string. With `fields`, the
    * input is deep copied and every matched value must be an encrypted string,
    * except `undefined`, which passes through. An empty `fields` list throws a
-   * `DataMaskingConfigurationError`.
+   * `DataMaskingConfigurationError`. The `providerOptions` are forwarded to the
+   * provider on every call it makes.
    *
    * When the data was encrypted with an encryption context, you must provide the
    * same `context` here, otherwise the operation fails.
@@ -207,10 +213,14 @@ export class DataMasking {
     assertFieldsNotEmpty(options?.fields, 'decrypt');
 
     if (isString(data)) {
-      // Safe by contract: a string payload is the output of `encrypt` without `fields`.
-      return parsePlaintext(
-        await provider.decrypt(data, options?.context)
-      ) as T;
+      const plaintext = await provider.decrypt(
+        data,
+        options?.context,
+        options?.providerOptions
+      );
+
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a string payload is the output of `encrypt` without `fields`, and the caller declares the type of the data it holds
+      return parsePlaintext(plaintext) as T;
     }
     const fields = options?.fields;
     if (!fields) throw unsupportedTypeError(data);
@@ -223,7 +233,13 @@ export class DataMasking {
         if (value === undefined) return value;
         assertEncryptedString(value, path);
 
-        return parsePlaintext(await provider.decrypt(value, options?.context));
+        return parsePlaintext(
+          await provider.decrypt(
+            value,
+            options?.context,
+            options?.providerOptions
+          )
+        );
       },
       (value, path) => {
         if (value !== undefined) assertEncryptedString(value, path);
@@ -266,7 +282,9 @@ export class DataMasking {
    * mutating `data` in place.
    *
    * All paths are resolved before the first `transform` call, so a missing field
-   * cannot leave earlier provider calls in flight without a rejection handler.
+   * cannot leave earlier provider calls in flight without a rejection handler. A path
+   * below another path in `fields` is left to it: transforming the value above it
+   * already covers everything underneath.
    *
    * @param data - The object to transform in place
    * @param fields - Path expressions selecting the values to transform
@@ -279,14 +297,11 @@ export class DataMasking {
     transform: (value: unknown, path: string[]) => Promise<unknown>,
     validate?: (value: unknown, path: string[]) => void
   ): Promise<void> {
-    const targets = new Map<string, MaskTarget>();
-    for (const field of fields) {
-      for (const path of this.#resolvePaths(data, field)) {
-        claim(targets, path);
-      }
-    }
+    const paths = this.#resolveTargets(
+      data,
+      fields.map((expression) => ({ expression }))
+    ).map(({ path }) => path);
 
-    const paths = withoutSubsumed(targets).map(({ path }) => path);
     for (const path of paths) {
       validate?.(getAtPath(data, path), path);
     }
@@ -304,65 +319,102 @@ export class DataMasking {
   }
 
   /**
-   * Expands a path expression into every concrete path it matches in `data`,
-   * throwing or warning per `throwOnMissingField` when it matches nothing.
+   * Expands every request's path expression into the concrete paths it matches in
+   * `data`, and returns the targets to process.
    *
-   * A wildcard over an empty collection is a match with no paths, not a missing
-   * field; only an absent non-wildcard segment counts as missing. Only own
-   * properties ever resolve, so a path can never reach an object's prototype,
-   * and the reserved keys (`__proto__`, `constructor`, `prototype`) resolve when
-   * the data carries them as own properties — {@link setAtPath | `setAtPath`}
-   * writes those back without assigning through the prototype.
+   * An expression that matches nothing is reported per `throwOnMissingField`, unless
+   * another expression matched a path above it: that path's own processing covers
+   * everything underneath. A wildcard over an empty collection is a match with no
+   * paths rather than a missing field, and so is an expression whose last segment is
+   * absent from only some of the nodes a wildcard selected.
    *
-   * @param data - The object to resolve the expression against
-   * @param expression - Dot-notation path, optionally with `.*` or `[*]` wildcards
+   * Only own properties ever resolve, so a path can never reach an object's
+   * prototype, and the reserved keys (`__proto__`, `constructor`, `prototype`)
+   * resolve when the data carries them as own properties —
+   * {@link setAtPath | `setAtPath`} writes those back without assigning through
+   * the prototype.
+   *
+   * @param data - The object to resolve the expressions against
+   * @param requests - The expressions to resolve, each with the rule to mask its paths with
    */
-  #resolvePaths(data: unknown, expression: string): string[][] {
-    const segments = expression.split(/\.|\[(\*)\]\.?/).filter(Boolean);
-    const paths: string[][] = [];
-    let missing = false;
-
-    const walk = (node: unknown, depth: number, current: string[]): void => {
-      if (depth === segments.length) {
-        paths.push(current);
-
-        return;
-      }
-      if (node == null || typeof node !== 'object') {
-        missing = true;
-
-        return;
-      }
-      const entries = childEntries(node, segments[depth]);
-      if (entries.length === 0 && segments[depth] !== '*') missing = true;
-      for (const [key, child] of entries) {
-        walk(child, depth + 1, [...current, key]);
-      }
-    };
-    if (segments.length === 0) {
-      missing = true;
-    } else {
-      walk(data, 0, []);
+  #resolveTargets(data: unknown, requests: MaskRequest[]): MaskTarget[] {
+    for (const { expression } of requests) {
+      assertPathIsWellFormed(expression);
     }
 
-    if (paths.length === 0 && missing) {
-      if (this.#throwOnMissingField) {
-        throw new DataMaskingFieldNotFoundError(
-          `Field not found: '${expression}'`
-        );
+    const resolutions = requests.map((request) => ({
+      request,
+      ...matchingPaths(data, segmentsOf(request.expression)),
+    }));
+    const matched = new Set<string>();
+    for (const { paths } of resolutions) {
+      for (const path of paths) {
+        matched.add(pathKey(path));
       }
-      console.warn(`Field not found: '${expression}'`);
     }
 
-    return paths;
+    const targets = new Map<string, MaskTarget>();
+    for (const { request, paths, deadEnds } of resolutions) {
+      if (
+        paths.length === 0 &&
+        deadEnds.some((deadEnd) => !isCoveredByMatch(matched, deadEnd))
+      ) {
+        this.#reportMissingField(request.expression);
+      }
+      for (const path of paths) {
+        claim(targets, {
+          path,
+          rule: request.rule,
+          fromMaskingRules: request.fromMaskingRules,
+        });
+      }
+    }
+
+    return withoutSubsumed(targets);
+  }
+
+  /**
+   * Throws or warns for an expression that matched nothing, per `throwOnMissingField`.
+   *
+   * @param expression - The path expression that matched nothing
+   */
+  #reportMissingField(expression: string): void {
+    if (this.#throwOnMissingField) {
+      throw new DataMaskingFieldNotFoundError(
+        `Field not found: '${expression}'`
+      );
+    }
+    console.warn(`Field not found: '${expression}'`);
   }
 }
 
 /** Keys that are written with `Object.defineProperty`, so assigning them cannot reach a prototype. */
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+/**
+ * A well-formed path expression: keys joined by `.`, with `.*` for every key of a
+ * node and `[*]` or `[<index>]` for array elements.
+ */
+const PATH_EXPRESSION =
+  /^(?:[^.[\]]+|\[(?:\*|\d+)\])(?:\.[^.[\]]+|\[(?:\*|\d+)\])*$/;
+
+/** Matches each segment of a well-formed path expression, bracketed or not. */
+const PATH_SEGMENT = /\[(\*|\d+)\]|([^.[\]]+)/g;
+
+/** A path expression to resolve, with the rule to mask the paths it selects. */
+type MaskRequest = {
+  expression: string;
+  rule?: MaskingRule;
+  fromMaskingRules?: boolean;
+};
+
 /** A resolved concrete path and the rule to mask it with; no rule means the default mask. */
-type MaskTarget = { path: string[]; rule?: MaskingRule };
+type MaskTarget = {
+  path: string[];
+  rule?: MaskingRule;
+  /** Whether a `maskingRules` entry named the path, rather than `fields` reaching it. */
+  fromMaskingRules?: boolean;
+};
 
 /**
  * Asserts that a value can be passed to the decryption provider.
@@ -392,65 +444,155 @@ const unsupportedTypeError = (
 };
 
 /**
- * Records `path` as a target unless an earlier expression already claimed it.
+ * Throws when an expression is not a well-formed path.
  *
- * @param targets - Targets collected so far, keyed by {@link pathKey | `pathKey`}
- * @param path - The concrete path to claim
- * @param rule - The rule to mask the path with; omit for the default mask
+ * A leading or trailing dot, an empty segment, an unclosed or empty bracket, and
+ * anything other than `*` or a non-negative integer between brackets would all
+ * select nothing however the data looks, so they are configuration mistakes
+ * rather than missing fields.
+ *
+ * @param expression - The path expression as given by the caller
  */
-const claim = (
-  targets: Map<string, MaskTarget>,
-  path: string[],
-  rule?: MaskingRule
-): void => {
-  const key = pathKey(path);
-  if (!targets.has(key)) targets.set(key, { path, rule });
+const assertPathIsWellFormed = (expression: string): void => {
+  if (PATH_EXPRESSION.test(expression)) return;
+
+  throw new DataMaskingConfigurationError(
+    `Invalid path expression: '${expression}'. A path is a list of keys joined by '.', each optionally followed by '[*]' or '[<index>]'`
+  );
 };
 
 /**
- * Drops targets that sit beneath another target.
+ * Splits a well-formed path expression into its segments.
  *
- * Masking or encrypting a parent already covers everything under it, and applying
- * a child first would hand the parent's rule already-transformed children.
- *
- * @param targets - Targets collected by {@link claim | `claim`}
+ * @param expression - A path expression accepted by {@link assertPathIsWellFormed | `assertPathIsWellFormed`}
  */
-const withoutSubsumed = (targets: Map<string, MaskTarget>): MaskTarget[] => {
-  const kept: MaskTarget[] = [];
-  for (const target of targets.values()) {
-    if (!hasTargetedAncestor(targets, target.path)) kept.push(target);
-  }
+const segmentsOf = (expression: string): string[] =>
+  Array.from(
+    expression.matchAll(PATH_SEGMENT),
+    ([, bracketed, key]) => bracketed ?? key
+  );
 
-  return kept;
+/**
+ * Walks `segments` over `data`, collecting the paths they select and the paths
+ * where the walk could not go on.
+ *
+ * A dead end is the path reached before the segment that matched nothing, which is
+ * what tells a missing field from a path another expression already covers.
+ *
+ * @param data - The object to walk
+ * @param segments - The segments of one path expression
+ */
+const matchingPaths = (
+  data: unknown,
+  segments: string[]
+): { paths: string[][]; deadEnds: string[][] } => {
+  const paths: string[][] = [];
+  const deadEnds: string[][] = [];
+
+  const walk = (node: unknown, depth: number, current: string[]): void => {
+    if (depth === segments.length) {
+      paths.push(current);
+
+      return;
+    }
+    if (isNullOrUndefined(node) || typeof node !== 'object') {
+      deadEnds.push(current);
+
+      return;
+    }
+    const entries = childEntries(node, segments[depth]);
+    if (entries.length === 0 && segments[depth] !== '*') {
+      deadEnds.push(current);
+    }
+    for (const [key, child] of entries) {
+      walk(child, depth + 1, [...current, key]);
+    }
+  };
+  walk(data, 0, []);
+
+  return { paths, deadEnds };
 };
 
 /**
- * Returns whether any proper prefix of `path` is itself a target.
+ * Returns whether `path` or a path above it was matched by an expression.
  *
- * @param targets - Targets collected by {@link claim | `claim`}
- * @param path - The concrete path to check
+ * @param matched - Keys of every path matched by an expression
+ * @param path - The path where a walk hit a dead end
  */
-const hasTargetedAncestor = (
-  targets: Map<string, MaskTarget>,
-  path: string[]
-): boolean => {
-  for (let depth = 1; depth < path.length; depth++) {
-    if (targets.has(pathKey(path.slice(0, depth)))) return true;
+const isCoveredByMatch = (matched: Set<string>, path: string[]): boolean => {
+  for (let depth = path.length; depth > 0; depth--) {
+    if (matched.has(pathKey(path.slice(0, depth)))) return true;
   }
 
   return false;
 };
 
 /**
+ * Records `path` as a target unless an earlier expression already claimed it.
+ *
+ * @param targets - Targets collected so far, keyed by {@link pathKey | `pathKey`}
+ * @param target - The target to claim
+ */
+const claim = (targets: Map<string, MaskTarget>, target: MaskTarget): void => {
+  const key = pathKey(target.path);
+  if (!targets.has(key)) targets.set(key, target);
+};
+
+/**
+ * Drops the targets a target above them already covers, parents first.
+ *
+ * Masking or encrypting a parent covers everything underneath it, so a descendant is
+ * kept only when a `maskingRules` entry names it and the closest target above it
+ * carries a rule: the most specific rule wins for the path it names, and the rule
+ * above it masks every other leaf. A target without a rule replaces its value with
+ * the mask altogether, which hides its descendants whether or not they carry a rule.
+ *
+ * @param targets - Targets collected by {@link claim | `claim`}
+ */
+const withoutSubsumed = (targets: Map<string, MaskTarget>): MaskTarget[] => {
+  const kept = new Map<string, MaskTarget>();
+  const shallowestFirst = Array.from(targets.values()).toSorted(
+    (left, right) => left.path.length - right.path.length
+  );
+  for (const target of shallowestFirst) {
+    const ancestor = closestAncestor(kept, target.path);
+    if (ancestor && !(target.fromMaskingRules && ancestor.rule)) continue;
+    kept.set(pathKey(target.path), target);
+  }
+
+  return Array.from(kept.values());
+};
+
+/**
+ * Returns the target closest above `path`, if any.
+ *
+ * @param targets - Targets kept so far, keyed by {@link pathKey | `pathKey`}
+ * @param path - The concrete path to look above
+ */
+const closestAncestor = (
+  targets: Map<string, MaskTarget>,
+  path: string[]
+): MaskTarget | undefined => {
+  for (let depth = path.length - 1; depth > 0; depth--) {
+    const ancestor = targets.get(pathKey(path.slice(0, depth)));
+    if (ancestor) return ancestor;
+  }
+
+  return undefined;
+};
+
+/**
  * Reads the property `key` of `node`.
+ *
+ * `key` always comes from `childEntries` on this same `node`, so it is an own property or,
+ * in a sparse array, the index of a hole. An own property shadows any accessor of the same
+ * name on the prototype chain.
  *
  * @param node - A plain object or array reached by walking a resolved path
  * @param key - Own property name or array index
  */
 const propertyOf = (node: unknown, key: string): unknown =>
-  // Safe: `key` always comes from `childEntries` on this same `node`, so it is an own
-  // property — shadowing any accessor of the same name on the prototype chain — and
-  // `node` is a container the path already walked through.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `node` is an object or array the path already walked through
   (node as Record<string, unknown>)[key];
 
 /**
@@ -501,7 +643,7 @@ const childEntries = (node: object, segment: string): [string, unknown][] => {
  * Reads the value at `path`.
  *
  * @param data - The object the path was resolved against
- * @param path - A concrete path produced by `#resolvePaths`
+ * @param path - A concrete path produced by `#resolveTargets`
  */
 const getAtPath = (data: unknown, path: string[]): unknown => {
   let current = data;
@@ -517,11 +659,12 @@ const getAtPath = (data: unknown, path: string[]): unknown => {
  *
  * Walks every path segment except the last to reach the parent container, then
  * assigns the value to the final segment. Assumes the path was produced by
- * `#resolvePaths` against the same object, so it is non-empty, names only own
- * properties, and its intermediate containers exist.
+ * `#resolveTargets` against the same object, so it is non-empty, names only own
+ * properties, and its intermediate containers exist, which is what makes the cast
+ * to a record safe.
  *
  * @param data - The object the path was resolved against
- * @param path - A concrete path produced by `#resolvePaths`
+ * @param path - A concrete path produced by `#resolveTargets`
  * @param value - The replacement value
  */
 const setAtPath = (data: unknown, path: string[], value: unknown): void => {
@@ -529,11 +672,13 @@ const setAtPath = (data: unknown, path: string[], value: unknown): void => {
   for (const key of path.slice(0, -1)) {
     parent = propertyOf(parent, key);
   }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the path was resolved against the same data, so the parent is an object or array
+  const container = parent as Record<string, unknown>;
   const key = path[path.length - 1];
   if (RESERVED_KEYS.has(key)) {
     // Defines an own property, so masking a `__proto__` key carried by the data
     // replaces that key instead of reassigning the object's prototype.
-    Object.defineProperty(parent as object, key, {
+    Object.defineProperty(container, key, {
       value,
       writable: true,
       enumerable: true,
@@ -542,8 +687,7 @@ const setAtPath = (data: unknown, path: string[], value: unknown): void => {
 
     return;
   }
-  // Safe: `parent` is an intermediate container that `#resolvePaths` walked through.
-  (parent as Record<string, unknown>)[key] = value;
+  container[key] = value;
 };
 
 /**
@@ -625,6 +769,28 @@ const assertPatternIsReplaceable = (rule: MaskingRule): void => {
 };
 
 /**
+ * Throws when a rule carries only one half of the regex strategy.
+ *
+ * The two go together: a pattern without a replacement would write `undefined`
+ * into the value, and a replacement without a pattern is never applied. The types
+ * already pair them, so only a rule assembled at runtime can get here.
+ *
+ * @param rule - The rule to validate
+ */
+const assertPatternAndFormatArePaired = (rule: MaskingRule): void => {
+  if (rule.regexPattern && !isString(rule.maskFormat)) {
+    throw new DataMaskingConfigurationError(
+      `A masking rule with a \`regexPattern\` requires a string \`maskFormat\`: add one to the rule for /${rule.regexPattern.source}/ or remove its pattern`
+    );
+  }
+  if (rule.maskFormat !== undefined && !rule.regexPattern) {
+    throw new DataMaskingConfigurationError(
+      'A masking rule with a `maskFormat` requires a `regexPattern`: add one or remove the format'
+    );
+  }
+};
+
+/**
  * Parses decrypted plaintext, hiding it from the error on failure.
  *
  * `JSON.parse` quotes the offending input in its message, so the original
@@ -665,11 +831,18 @@ const isMaskingRule = (rule: MaskingRule): boolean =>
  *
  * @param value - The value to mask; mutated in place when it is a container
  * @param rule - The rule to apply
+ * @param path - The path of `value`; the empty path for the whole payload
+ * @param excluded - Keys of the paths that carry a rule of their own, see {@link pathKey | `pathKey`}
  */
-const maskLeaf = (value: unknown, rule: MaskingRule): unknown => {
+const maskLeaf = (
+  value: unknown,
+  rule: MaskingRule,
+  path: string[] = [],
+  excluded: Set<string> = new Set()
+): unknown => {
   if (isNullOrUndefined(value)) return value;
   if (Array.isArray(value) || isRecord(value)) {
-    applyRuleToLeaves(value, rule);
+    applyRuleToLeaves(value, rule, path, excluded);
 
     return value;
   }
@@ -680,12 +853,24 @@ const maskLeaf = (value: unknown, rule: MaskingRule): unknown => {
 /**
  * Applies a rule to every leaf value below `node`, mutating it in place.
  *
+ * The excluded paths are left untouched, so a rule of their own can mask them
+ * afterwards without this rule masking them first.
+ *
  * @param node - The array or plain object to walk
  * @param rule - The rule to apply to each leaf
+ * @param path - The path of `node`
+ * @param excluded - Keys of the paths to leave untouched, see {@link pathKey | `pathKey`}
  */
-const applyRuleToLeaves = (node: object, rule: MaskingRule): void => {
+const applyRuleToLeaves = (
+  node: object,
+  rule: MaskingRule,
+  path: string[],
+  excluded: Set<string>
+): void => {
   for (const [key, child] of childEntries(node, '*')) {
-    setAtPath(node, [key], maskLeaf(child, rule));
+    const childPath = [...path, key];
+    if (excluded.has(pathKey(childPath))) continue;
+    setAtPath(node, [key], maskLeaf(child, rule, childPath, excluded));
   }
 };
 

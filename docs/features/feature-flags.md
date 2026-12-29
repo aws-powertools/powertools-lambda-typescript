@@ -423,6 +423,9 @@ The local rule engine's conformance baseline is Powertools for Python **3.36.0**
 | Boolean modulo context or bounds | Reject | Booleans can act as integers |
 | `TIMEZONE` | Named IANA zones only | Can accept dateutil defaults or offset forms |
 | Date-only datetime bound ending in `Z` | Reject during validation | Can pass validation before failing to parse during evaluation |
+| Context values | Strings, numbers, booleans, and flat arrays of those; other values throw `InvalidContextError` | Any JSON value, including objects, nested arrays, and `null` |
+| `null` non-boolean `default` or Condition `value` | Accept | Reject during validation |
+| `boolean_type` | Must be a boolean | Not checked when `default` is a boolean |
 
 Missing-key non-matches, inclusive schedules, midnight rollover, and Python-style truthiness agree with the baseline. The local Store reads the clock once per call so all Conditions and flags agree on the instant; this is a consistency guarantee, not a different time comparison rule.
 

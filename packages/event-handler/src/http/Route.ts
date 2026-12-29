@@ -11,6 +11,7 @@ import type {
   ValidationConfig,
 } from '../types/http.js';
 import type { OpenAPIRouteOptions } from '../types/openapi.js';
+import { InvalidRoutePathError } from './errors.js';
 
 class Route<
   TReq extends ReqSchema = ReqSchema,
@@ -52,6 +53,9 @@ class Route<
       openapi?: OpenAPIRouteOptions;
     } = {}
   ) {
+    if (typeof path === 'string' && !path.startsWith('/')) {
+      throw new InvalidRoutePathError(path);
+    }
     this.id = `${method}:${path}`;
     this.method = method;
     this.path = path;

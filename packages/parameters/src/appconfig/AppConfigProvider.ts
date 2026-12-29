@@ -1,8 +1,13 @@
 import { getServiceName } from '@aws-lambda-powertools/commons/utils/env';
-import type { StartConfigurationSessionCommandInput } from '@aws-sdk/client-appconfigdata';
+import type {
+  BadRequestException,
+  GetLatestConfigurationCommandOutput,
+  StartConfigurationSessionCommandInput,
+} from '@aws-sdk/client-appconfigdata';
 import {
   AppConfigDataClient,
   GetLatestConfigurationCommand,
+  InvalidParameterProblem,
   StartConfigurationSessionCommand,
 } from '@aws-sdk/client-appconfigdata';
 import { BaseProvider } from '../base/BaseProvider.js';
@@ -280,6 +285,12 @@ class AppConfigProvider extends BaseProvider {
    * polls the configuration multiple times, we return the most recent value by returning the cached
    * one if an empty response is returned by AppConfig.
    *
+   * A token that the service rejects as expired or corrupted cannot be reused, so it is dropped and the
+   * configuration is retrieved once more on a new session. If the replacement token is rejected too, the
+   * error is thrown and the next call starts another session. Any other error, including polling before the
+   * required interval, keeps the token and is thrown as-is. Recovery only affects the configuration profile
+   * that failed.
+   *
    * @param name - Name of the configuration or its ID
    * @param options - SDK options to propagate to `StartConfigurationSession` API call
    * @param options.maxAge - Maximum age of the value in the cache, in seconds.
@@ -291,38 +302,77 @@ class AppConfigProvider extends BaseProvider {
     name: string,
     options?: NonNullable<AppConfigGetOptions>
   ): Promise<Uint8Array | undefined> {
-    if (
-      !this.configurationTokenStore.has(name) ||
-      // biome-ignore lint/style/noNonNullAssertion: we check if the value is in the map before accessing it
-      this.configurationTokenStore.get(name)!.expiration <= Date.now()
-    ) {
-      const sessionOptions: StartConfigurationSessionCommandInput = {
-        ...(options?.sdkOptions || {}),
-        ApplicationIdentifier: this.application,
-        ConfigurationProfileIdentifier: name,
-        EnvironmentIdentifier: this.environment,
-      };
-
-      const sessionCommand = new StartConfigurationSessionCommand(
-        sessionOptions
-      );
-
-      const session = await this.client.send(sessionCommand);
-
-      if (!session.InitialConfigurationToken)
-        throw new Error('Unable to retrieve the configuration token');
-
-      this.configurationTokenStore.set(name, {
-        value: session.InitialConfigurationToken,
-        expiration: Date.now() + APPCONFIG_TOKEN_EXPIRATION,
-      });
+    const token = this.configurationTokenStore.get(name);
+    if (!token || token.expiration <= Date.now()) {
+      await this.startConfigurationSession(name, options);
     }
 
+    try {
+      return await this.getLatestConfiguration(name);
+    } catch (error) {
+      if (!AppConfigProvider.isTokenExpiredOrCorrupted(error)) throw error;
+
+      await this.startConfigurationSession(name, options);
+
+      return await this.getLatestConfiguration(name);
+    }
+  }
+
+  /**
+   * Start a configuration session for a configuration profile and store its initial token.
+   *
+   * @param name - Name of the configuration or its ID
+   * @param options - Options to configure the provider
+   * @param options.sdkOptions - Additional options to pass to the AWS SDK v3 client. Supports all options from {@link StartConfigurationSessionCommandInput | `StartConfigurationSessionCommandInput`} except `ApplicationIdentifier`, `EnvironmentIdentifier`, and `ConfigurationProfileIdentifier`.
+   */
+  private async startConfigurationSession(
+    name: string,
+    options?: NonNullable<AppConfigGetOptions>
+  ): Promise<void> {
+    const sessionOptions: StartConfigurationSessionCommandInput = {
+      ...(options?.sdkOptions || {}),
+      ApplicationIdentifier: this.application,
+      ConfigurationProfileIdentifier: name,
+      EnvironmentIdentifier: this.environment,
+    };
+
+    const sessionCommand = new StartConfigurationSessionCommand(sessionOptions);
+
+    const session = await this.client.send(sessionCommand);
+
+    if (!session.InitialConfigurationToken)
+      throw new Error('Unable to retrieve the configuration token');
+
+    this.configurationTokenStore.set(name, {
+      value: session.InitialConfigurationToken,
+      expiration: Date.now() + APPCONFIG_TOKEN_EXPIRATION,
+    });
+  }
+
+  /**
+   * Poll a configuration profile with its stored token and return the value it carries.
+   *
+   * The token of a profile the service rejects as expired or corrupted is dropped, so that a caller
+   * retrying the request starts a new session rather than polling with a token the service refuses.
+   *
+   * @param name - Name of the configuration or its ID
+   */
+  private async getLatestConfiguration(
+    name: string
+  ): Promise<Uint8Array | undefined> {
     const getConfigurationCommand = new GetLatestConfigurationCommand({
       ConfigurationToken: this.configurationTokenStore.get(name)?.value,
     });
 
-    const response = await this.client.send(getConfigurationCommand);
+    let response: GetLatestConfigurationCommandOutput;
+    try {
+      response = await this.client.send(getConfigurationCommand);
+    } catch (error) {
+      if (AppConfigProvider.isTokenExpiredOrCorrupted(error)) {
+        this.configurationTokenStore.delete(name);
+      }
+      throw error;
+    }
 
     if (response.NextPollConfigurationToken) {
       this.configurationTokenStore.set(name, {
@@ -348,6 +398,41 @@ class AppConfigProvider extends BaseProvider {
 
     // Otherwise, use a stashed value
     return this.valueStore.get(name);
+  }
+
+  /**
+   * Tell whether the service rejected a request because the configuration token is expired or corrupted.
+   *
+   * The service reports it as a `BadRequestException` that carries the problem with each invalid parameter,
+   * see the [GetLatestConfiguration API reference](https://docs.aws.amazon.com/appconfig/2019-10-09/APIReference/API_appconfigdata_GetLatestConfiguration.html).
+   * Every other problem, `PollIntervalNotSatisfied` included, leaves the token in place.
+   *
+   * @param error - Error thrown by the `GetLatestConfiguration` API call
+   */
+  private static isTokenExpiredOrCorrupted(error: unknown): boolean {
+    if (!AppConfigProvider.isBadRequestException(error)) return false;
+
+    const problem =
+      error.Details?.InvalidParameters?.ConfigurationToken?.Problem;
+
+    return (
+      problem === InvalidParameterProblem.EXPIRED ||
+      problem === InvalidParameterProblem.CORRUPTED
+    );
+  }
+
+  /**
+   * Tell whether an error is a `BadRequestException` from the AppConfig Data service.
+   *
+   * The error is recognized by its name rather than its class, so that it is also recognized when
+   * it comes from a client created with another copy of the AWS SDK than the one of this package.
+   *
+   * @param error - Error thrown by an AWS SDK call
+   */
+  private static isBadRequestException(
+    error: unknown
+  ): error is BadRequestException {
+    return error instanceof Error && error.name === 'BadRequestException';
   }
 
   /**

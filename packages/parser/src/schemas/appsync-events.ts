@@ -59,7 +59,7 @@ const AppSyncEventsBaseSchema = z.object({
   request: AppSyncEventsRequestSchema,
   info: AppSyncEventsInfoSchema,
   error: z.null(),
-  prev: z.null(),
+  prev: z.string().nullable(),
   stash: z.object({}),
   outErrors: z.array(z.unknown()),
   events: z.null(),

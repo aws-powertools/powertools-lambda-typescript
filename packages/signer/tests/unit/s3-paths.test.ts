@@ -71,13 +71,14 @@ describe('SigV4Signer S3 paths', () => {
   it.each([
     { path: '/a%20b', canonicalPath: '/a%20b' },
     { path: '/photo%20(1)!.jpg', canonicalPath: '/photo%20%281%29%21.jpg' },
+    { path: '/star*', canonicalPath: '/star%2A' },
     { path: '/a+b', canonicalPath: '/a%20b' },
     { path: '/a%2Bb', canonicalPath: '/a%2Bb' },
-    { path: '/a%2fb%252Fc', canonicalPath: '/a/b%252Fc' },
+    { path: '/a%2fb%252Fc', canonicalPath: '/a%2fb%252Fc' },
     { path: '/folder//object/', canonicalPath: '/folder//object/' },
     { path: '/%E2%98%83', canonicalPath: '/%E2%98%83' },
-    { path: '/~%7e%7E', canonicalPath: '/~~~' },
-    { path: '/a%2f..%2fb', canonicalPath: '/a/../b' },
+    { path: '/~%7e%7E', canonicalPath: '/~%7e%7E' },
+    { path: '/a%2f..%2fb', canonicalPath: '/a%2f..%2fb' },
   ])(
     'signs the S3 canonical URI for $path',
     async ({ path, canonicalPath }) => {
@@ -114,6 +115,75 @@ describe('SigV4Signer S3 paths', () => {
     // Assess
     expect(signed.headers.get('authorization')).toBe(
       await expectedAuthorization(signed, '/folder/a%2520b', 'execute-api')
+    );
+  });
+
+  /**
+   * The expected values come from signing the same request with botocore's
+   * `S3SigV4Auth`, which signs the path exactly as it is sent.
+   */
+  it.each([
+    {
+      path: '/a%2Fb',
+      signature:
+        '800086160f6ba7c152fa359e13b7379b2ceef127d89234e2551d9adec3827544',
+    },
+    {
+      path: '/a%7Eb',
+      signature:
+        '877c651f111f64a9288bc2cc2ca8d0828efe3d8d1428ccc2bf562327ae970de9',
+    },
+    {
+      path: '/a%2f..%2fb',
+      signature:
+        'a532f3bdc086b07017b3e677e0f39686f70468aa814c91f141ee9ebd6ebc3a08',
+    },
+    {
+      path: '/%E2%98%83',
+      signature:
+        '917ea23d3999a3a9e5bb163fbe290387e9d6e32149f41a19e96f5e7d3695dd14',
+    },
+    {
+      path: '/a%25b',
+      signature:
+        'fe6c58c58c7f656e237dfd71bc0af5d41bf6dd006a4feda3d56308f18ccef28c',
+    },
+    {
+      path: '/folder//object/',
+      signature:
+        'de5a5aca8764a6bf20871a19d2bf3d73e71084b0bf860f5dd0bd07e3803edf43',
+    },
+  ])('signs $path as S3 receives it', async ({ path, signature }) => {
+    // Prepare
+    const signer = new SigV4Signer({
+      service: 's3',
+      region: 'us-east-1',
+      credentials,
+    });
+
+    // Act
+    const signed = await signer.sign(`https://example.com${path}`);
+
+    // Assess
+    expect(signed.headers.get('authorization')).toBe(
+      `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/20260102/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=${signature}`
+    );
+  });
+
+  it('signs a raw plus in the path as a plus for other services', async () => {
+    // Prepare
+    const signer = new SigV4Signer({
+      service: 'execute-api',
+      region: 'us-east-1',
+      credentials,
+    });
+
+    // Act
+    const signed = await signer.sign('https://example.com/a+b');
+
+    // Assess: botocore signs the canonical path `/a%2Bb` for this request
+    expect(signed.headers.get('authorization')).toBe(
+      `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/20260102/us-east-1/execute-api/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e83e179c2b576dbac2afbcc884d575e51e6c5158dddc1b412919a6dd8c9537c5`
     );
   });
 

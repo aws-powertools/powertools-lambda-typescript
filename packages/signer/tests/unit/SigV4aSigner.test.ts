@@ -56,9 +56,13 @@ describe('Class: SigV4aSigner', () => {
     ['-'],
     ['us--east-1'],
   ])('rejects invalid region sets %j', (...regionSet) => {
-    // Prepare & Act & Assess
-    expect(() => new SigV4aSigner({ service: 's3', regionSet })).toThrow(
-      SignerConfigError
+    // Prepare
+    const construct = () => new SigV4aSigner({ service: 's3', regionSet });
+
+    // Act & Assess
+    expect(construct).toThrow(SignerConfigError);
+    expect(construct).toThrow(
+      'Set `regionSet` to a non-empty array of AWS regions or wildcard patterns, for example ["us-east-1", "us-west-2"] or ["*"].'
     );
   });
 
@@ -269,6 +273,9 @@ describe('Class: SigV4aSigner', () => {
       signer.sign('https://example.com/object')
     ).rejects.toMatchObject({
       name: 'RequestSigningError',
+      message: expect.stringMatching(
+        /^Failed to sign the request\. This error was caused by: .+\.$/
+      ),
       cause: expect.any(Error),
     });
   });

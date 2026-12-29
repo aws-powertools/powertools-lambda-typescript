@@ -2,6 +2,8 @@ import { PowertoolsFunctions } from './PowertoolsFunctions.js';
 import { search } from './search.js';
 import type { JMESPathParsingOptions, JSONObject } from './types.js';
 
+const powertoolsFunctions = new PowertoolsFunctions();
+
 /**
  * Searches and extracts data using JMESPath
  *
@@ -52,37 +54,76 @@ import type { JMESPathParsingOptions, JSONObject } from './types.js';
  *
  * @param data - The JSON object to search
  * @param envelope - The JMESPath expression to use
- * @param options - The parsing options to use
+ * @param options - The parsing options to use, which default to the Powertools functions when `customFunctions` is not provided
  */
 const extractDataFromEnvelope = <T>(
   data: JSONObject,
   envelope: string,
   options?: JMESPathParsingOptions
 ): T => {
-  return search(
-    envelope,
-    data,
-    options || { customFunctions: new PowertoolsFunctions() }
-  ) as T;
+  return search(envelope, data, {
+    ...options,
+    customFunctions: options?.customFunctions ?? powertoolsFunctions,
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the caller declares the type of the data the envelope extracts
+  }) as T;
 };
 
+/**
+ * Extracts and deserializes the body of an API Gateway REST API request.
+ */
 const API_GATEWAY_REST = 'powertools_json(body)';
+/**
+ * Extracts and deserializes the body of an API Gateway HTTP API request.
+ */
 const API_GATEWAY_HTTP = 'powertools_json(body)';
+/**
+ * Extracts and deserializes the body of each message in an SQS event.
+ */
 const SQS = 'Records[*].powertools_json(body)';
+/**
+ * Extracts and deserializes the message of the first record in an SNS event.
+ */
 const SNS = 'Records[0].Sns.Message | powertools_json(@)';
+/**
+ * Extracts the `detail` of an EventBridge event.
+ */
 const EVENTBRIDGE = 'detail';
+/**
+ * Extracts the `detail` of a scheduled EventBridge (formerly CloudWatch Events) event.
+ */
 const CLOUDWATCH_EVENTS_SCHEDULED = 'detail';
+/**
+ * Decodes and deserializes the data of each record in a Kinesis Data Streams event.
+ */
 const KINESIS_DATA_STREAM =
   'Records[*].kinesis.powertools_json(powertools_base64(data))';
+/**
+ * Decompresses a CloudWatch Logs event and extracts its log events.
+ */
 const CLOUDWATCH_LOGS =
   'awslogs.powertools_base64_gzip(data) | powertools_json(@).logEvents[*]';
+/**
+ * Extracts the first S3 record from each message in an SQS event, for S3 notifications sent to SQS through SNS.
+ */
 const S3_SNS_SQS =
   'Records[*].powertools_json(body).powertools_json(Message).Records[0]';
+/**
+ * Extracts the first S3 record from each message in an SQS event, for S3 notifications sent to SQS.
+ */
 const S3_SQS = 'Records[*].powertools_json(body).Records[0]';
+/**
+ * Extracts the first S3 record from each record in a Firehose event, for S3 notifications sent to Firehose through SNS.
+ */
 const S3_SNS_KINESIS_FIREHOSE =
   'records[*].powertools_json(powertools_base64(data)).powertools_json(Message).Records[0]';
+/**
+ * Extracts the first S3 record from each record in a Firehose event, for S3 notifications sent to Firehose.
+ */
 const S3_KINESIS_FIREHOSE =
   'records[*].powertools_json(powertools_base64(data)).Records[0]';
+/**
+ * Extracts the `detail` of the S3 event in each message of an SQS event, for S3 notifications sent to SQS through EventBridge.
+ */
 const S3_EVENTBRIDGE_SQS = 'Records[*].powertools_json(body).detail';
 
 export {

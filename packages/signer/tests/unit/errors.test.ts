@@ -48,6 +48,35 @@ describe('Signer errors', () => {
     expect(error.cause).toBe(cause);
   });
 
+  it.each(['ended already.', 'really?', 'stop!'])(
+    'RequestSigningError does not add a period to the message %s',
+    (message) => {
+      // Prepare
+      const cause = new Error('underlying problem');
+
+      // Act
+      const error = new RequestSigningError(message, { cause });
+
+      // Assess
+      expect(error.message).toBe(
+        `${message} This error was caused by: underlying problem.`
+      );
+    }
+  );
+
+  it('RequestSigningError does not add a period to a cause message that ends with one', () => {
+    // Prepare
+    const cause = new Error('underlying problem.');
+
+    // Act
+    const error = new RequestSigningError('failed', { cause });
+
+    // Assess
+    expect(error.message).toBe(
+      'failed. This error was caused by: underlying problem.'
+    );
+  });
+
   it('RequestSigningError keeps the message as-is when there is no Error cause', () => {
     // Act
     const error = new RequestSigningError('failed');

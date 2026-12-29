@@ -67,6 +67,23 @@ describe('Class: Sha256', () => {
     expect(digest).toEqual(expected);
   });
 
+  it('accepts an ArrayBufferView that is not a Uint8Array', async () => {
+    // Prepare
+    const bytes = new TextEncoder().encode('xxabcxx');
+    const view = new DataView(bytes.buffer, 2, 3); // the 'abc' slice
+    const hash = new Sha256();
+    hash.update(view);
+
+    // Act
+    const digest = await hash.digest();
+
+    // Assess
+    const expected = new Uint8Array(
+      createHash('sha256').update('abc').digest()
+    );
+    expect(digest).toEqual(expected);
+  });
+
   it('exposes a no-op reset', () => {
     // Prepare
     const hash = new Sha256();

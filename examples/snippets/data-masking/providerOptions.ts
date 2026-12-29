@@ -1,0 +1,16 @@
+declare const data: Record<string, unknown>;
+
+import { DataMasking } from '@aws-lambda-powertools/data-masking';
+import { AWSEncryptionSDKProvider } from '@aws-lambda-powertools/data-masking/providers/kms';
+
+const provider = new AWSEncryptionSDKProvider({
+  keys: [process.env.KMS_KEY_ARN ?? ''],
+});
+const masker = new DataMasking({ provider });
+
+export const encrypted = await masker.encrypt(data, {
+  fields: ['customer.ssn'],
+  providerOptions: {
+    frameLength: 2048,
+  }, // (1)!
+});

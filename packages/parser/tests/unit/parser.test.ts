@@ -159,13 +159,67 @@ describe('Parser', () => {
     });
   });
 
+  it.each([true, false])(
+    'throws a parse error caused by the error a schema transform throws when safeParse is %s',
+    (safeParse) => {
+      // Prepare
+      const cause = new SyntaxError('cannot validate synchronously');
+      const schema = z.string().transform(() => {
+        throw cause;
+      });
+
+      // Act & Assess
+      expect(() => parse('data', undefined, schema, safeParse)).toThrow(
+        expect.objectContaining({
+          name: 'ParseError',
+          message: expect.stringContaining('Failed to parse schema'),
+          cause,
+        })
+      );
+    }
+  );
+
+  it.each([true, false])(
+    'throws a parse error caused by the non-Error value a schema transform throws when safeParse is %s',
+    (safeParse) => {
+      // Prepare
+      const cause = 'cannot validate synchronously';
+      const schema = z.string().transform(() => {
+        throw cause;
+      });
+
+      // Act & Assess
+      expect(() => parse('data', undefined, schema, safeParse)).toThrow(
+        expect.objectContaining({
+          name: 'ParseError',
+          message: expect.stringContaining('Failed to parse schema'),
+          cause,
+        })
+      );
+    }
+  );
+
   it('throws without leaking a rejection when a schema validates asynchronously', () => {
     // Prepare
-    // A transform that throws synchronously makes Zod fall back to async
-    // validation, so `~standard.validate` returns a rejected promise
-    const schema = z.string().transform(() => {
-      throw new Error('cannot validate synchronously');
-    });
+    const schema = z.string().refine(async () => true);
+
+    // Act & Assess
+    expect(() => parse('data', undefined, schema, true)).toThrow(
+      new ParseError(
+        'Schema validation returned a Promise: the schema is asynchronous or a transform threw an error'
+      )
+    );
+  });
+
+  it('throws when a schema without a synchronous entry point validates asynchronously', () => {
+    // Prepare
+    const schema: StandardSchemaV1<string, string> = {
+      '~standard': {
+        version: 1,
+        vendor: 'test',
+        validate: async (value) => ({ value: value as string }),
+      },
+    };
 
     // Act & Assess
     expect(() => parse('data', undefined, schema, true)).toThrow(

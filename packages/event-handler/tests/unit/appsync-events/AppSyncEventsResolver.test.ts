@@ -14,6 +14,49 @@ import {
   onSubscribeEventFactory,
 } from '../../helpers/factories.js';
 
+/**
+ * Copies a valid publish event so that a test can change one of its fields.
+ */
+const cloneEvent = () =>
+  structuredClone(onPublishEventFactory()) as Record<string, unknown>;
+
+/**
+ * Gets the object that holds the last key of the path in a copied event.
+ *
+ * @param event - The copied event to walk
+ * @param path - The keys leading to the field, from the root of the event
+ */
+const holderOf = (event: Record<string, unknown>, path: string[]) => {
+  let holder = event;
+  for (const key of path.slice(0, -1)) {
+    holder = holder[key] as Record<string, unknown>;
+  }
+  return holder;
+};
+
+/**
+ * Builds a publish event without the field at the given path.
+ *
+ * @param path - The keys leading to the field, from the root of the event
+ */
+const withoutField = (path: string[]): unknown => {
+  const event = cloneEvent();
+  delete holderOf(event, path)[path[path.length - 1]];
+  return event;
+};
+
+/**
+ * Builds a publish event with another value for the field at the given path.
+ *
+ * @param path - The keys leading to the field, from the root of the event
+ * @param value - The value to set the field to
+ */
+const withField = (path: string[], value: unknown): unknown => {
+  const event = cloneEvent();
+  holderOf(event, path)[path[path.length - 1]] = value;
+  return event;
+};
+
 describe('Class: AppSyncEventsResolver', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -590,4 +633,153 @@ describe('Class: AppSyncEventsResolver', () => {
     expect(console.warn).not.toHaveBeenCalled();
     expect(result).toEqual({ events: [undefined] });
   });
+
+  it.each([
+    { name: 'a string', event: 'not-an-event' },
+    { name: 'an array', event: [] },
+    { name: 'a number', event: 42 },
+  ])(
+    'logs a warning and returns early when the event is $name',
+    async ({ event }) => {
+      // Prepare
+      const app = new AppSyncEventsResolver({ logger: console });
+      app.onPublish('/*', () => 'handled');
+
+      // Act
+      const result = await app.resolve(event, context);
+
+      // Assess
+      expect(console.warn).toHaveBeenCalledWith(
+        'Received an event that is not compatible with this resolver'
+      );
+      expect(result).toBeUndefined();
+    }
+  );
+
+  it.each([
+    { name: 'identity is missing', event: withoutField(['identity']) },
+    { name: 'result is missing', event: withoutField(['result']) },
+    { name: 'request is not an object', event: withField(['request'], 'nope') },
+    {
+      name: 'the request headers are missing',
+      event: withoutField(['request', 'headers']),
+    },
+    {
+      name: 'the request domain name is missing',
+      event: withoutField(['request', 'domainName']),
+    },
+    { name: 'error is missing', event: withoutField(['error']) },
+    { name: 'prev is missing', event: withoutField(['prev']) },
+    { name: 'stash is not an object', event: withField(['stash'], null) },
+    { name: 'outErrors is not an array', event: withField(['outErrors'], {}) },
+    { name: 'events is missing', event: withoutField(['events']) },
+    { name: 'info is not an object', event: withField(['info'], null) },
+    {
+      name: 'the channel is not an object',
+      event: withField(['info', 'channel'], null),
+    },
+    {
+      name: 'the channel path is missing',
+      event: withoutField(['info', 'channel', 'path']),
+    },
+    {
+      name: 'the channel path is not a string',
+      event: withField(['info', 'channel', 'path'], 42),
+    },
+    {
+      name: 'the channel segments are missing',
+      event: withoutField(['info', 'channel', 'segments']),
+    },
+    {
+      name: 'the channel segments are not an array',
+      event: withField(['info', 'channel', 'segments'], 'request'),
+    },
+    {
+      name: 'one channel segment is not a string',
+      event: withField(['info', 'channel', 'segments'], ['request', 42]),
+    },
+    {
+      name: 'the channel namespace is not an object',
+      event: withField(['info', 'channelNamespace'], null),
+    },
+    {
+      name: 'the channel namespace name is missing',
+      event: withoutField(['info', 'channelNamespace', 'name']),
+    },
+    {
+      name: 'the channel namespace name is not a string',
+      event: withField(['info', 'channelNamespace', 'name'], 42),
+    },
+    {
+      name: 'the operation is missing',
+      event: withoutField(['info', 'operation']),
+    },
+    {
+      name: 'the operation is not a string',
+      event: withField(['info', 'operation'], 42),
+    },
+    {
+      name: 'the operation is not one AppSync sends',
+      event: withField(['info', 'operation'], 'UPDATE'),
+    },
+  ])('logs a warning and returns early when $name', async ({ event }) => {
+    // Prepare
+    const app = new AppSyncEventsResolver({ logger: console });
+    app.onPublish('/*', () => 'handled');
+
+    // Act
+    const result = await app.resolve(event, context);
+
+    // Assess
+    expect(console.warn).toHaveBeenCalledWith(
+      'Received an event that is not compatible with this resolver'
+    );
+    expect(result).toBeUndefined();
+  });
+
+  it('calls the onSubscribe handler for an event with the SUBSCRIBE operation', async () => {
+    // Prepare
+    const app = new AppSyncEventsResolver({ logger: console });
+    const handler = vi.fn();
+    app.onSubscribe('/request/channel', handler);
+
+    // Act
+    await app.resolve(withField(['info', 'operation'], 'SUBSCRIBE'), context);
+
+    // Assess
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { name: 'is not an object', events: [{ id: '1', payload: 'a' }, 'nope'] },
+    {
+      name: 'has no payload',
+      events: [{ id: '1', payload: 'a' }, { id: '2' }],
+    },
+    {
+      name: 'has no id',
+      events: [{ id: '1', payload: 'a' }, { payload: 'b' }],
+    },
+    {
+      name: 'has an id that is not a string',
+      events: [
+        { id: '1', payload: 'a' },
+        { id: 2, payload: 'b' },
+      ],
+    },
+  ])(
+    'does not call the onPublish handler when one event $name',
+    async ({ events }) => {
+      // Prepare
+      const app = new AppSyncEventsResolver({ logger: console });
+      const handler = vi.fn();
+      app.onPublish('/request/channel', handler);
+
+      // Act
+      await app.resolve(withField(['events'], events), context);
+
+      // Assess
+      expect(handler).not.toHaveBeenCalled();
+    }
+  );
 });

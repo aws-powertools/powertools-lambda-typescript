@@ -1,4 +1,13 @@
 /**
+ * Ends a sentence with a period unless it already ends with punctuation.
+ *
+ * @param sentence - The sentence to terminate.
+ * @internal
+ */
+const endSentence = (sentence: string): string =>
+  /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+
+/**
  * Base error for all errors thrown by the signer utility.
  *
  * Generally this error should not be thrown directly; prefer the more specific
@@ -36,7 +45,7 @@ class RequestSigningError extends SignerError {
   public constructor(message: string, options?: ErrorOptions) {
     const errorMessage =
       options?.cause instanceof Error
-        ? `${message}. This error was caused by: ${options.cause.message}.`
+        ? `${endSentence(message)} This error was caused by: ${endSentence(options.cause.message)}`
         : message;
     super(errorMessage, options);
     this.name = 'RequestSigningError';

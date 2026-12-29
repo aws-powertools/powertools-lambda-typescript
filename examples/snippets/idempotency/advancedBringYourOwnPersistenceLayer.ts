@@ -1,7 +1,6 @@
 import {
   IdempotencyItemAlreadyExistsError,
   IdempotencyItemNotFoundError,
-  IdempotencyRecordStatus,
 } from '@aws-lambda-powertools/idempotency';
 import {
   BasePersistenceLayer,
@@ -46,6 +45,7 @@ class CustomPersistenceLayer extends BasePersistenceLayer {
         inProgressExpiryTimestamp: item.in_progress_expiration,
         payloadHash: item.validation,
         responseData: item.data ? JSON.parse(item.data) : undefined,
+        owner: item.owner,
       });
     } catch (error) {
       throw new IdempotencyItemNotFoundError('Item not found in store', {
@@ -67,33 +67,24 @@ class CustomPersistenceLayer extends BasePersistenceLayer {
       item.validation = record.payloadHash;
     }
 
-    const ttl = record.expiryTimestamp
-      ? Math.floor(new Date(record.expiryTimestamp * 1000).getTime() / 1000) -
-        Math.floor(Date.now() / 1000)
-      : this.getExpiresAfterSeconds();
+    if (record.owner !== undefined) {
+      item.owner = record.owner;
+    }
 
-    let existingItem: ProviderItem | undefined;
     try {
-      existingItem = await (await this.#getClient()).put(
+      await (await this.#getClient()).put(
         this.#collectionName,
         record.idempotencyKey,
         item,
-        {
-          ttl,
-        }
+        { ttl: this.#getTtl(record) }
       );
     } catch (error) {
       if (error instanceof ProviderItemAlreadyExists) {
-        if (
-          existingItem &&
-          existingItem.status !== IdempotencyRecordStatus.INPROGRESS &&
-          (existingItem.in_progress_expiration || 0) < Date.now()
-        ) {
-          throw new IdempotencyItemAlreadyExistsError(
-            `Failed to put record for already existing idempotency key: ${record.idempotencyKey}`
-          );
-        }
+        throw new IdempotencyItemAlreadyExistsError(
+          `Failed to put record for already existing idempotency key: ${record.idempotencyKey}`
+        );
       }
+      throw error;
     }
   }
 
@@ -110,8 +101,19 @@ class CustomPersistenceLayer extends BasePersistenceLayer {
     await (await this.#getClient()).update(
       this.#collectionName,
       record.idempotencyKey,
-      value
+      value,
+      { ttl: this.#getTtl(record) }
     );
+  }
+
+  #getTtl(record: IdempotencyRecord): number {
+    const now = Date.now();
+    const expiry = record.expiryTimestamp
+      ? record.expiryTimestamp * 1000
+      : now + this.getExpiresAfterSeconds() * 1000;
+    const deadline = record.inProgressExpiryTimestamp ?? expiry;
+
+    return Math.max(1, Math.ceil((Math.min(expiry, deadline) - now) / 1000));
   }
 
   async #getClient(): Promise<ProviderClient> {

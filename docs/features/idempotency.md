@@ -926,7 +926,7 @@ Below an example implementation of a custom persistence layer backed by a generi
 
 === "CustomPersistenceLayer"
 
-    ```typescript hl_lines="9 18 27 34 57 100"
+    ```typescript hl_lines="8 17 26 33 57 91"
     --8<-- "examples/snippets/idempotency/advancedBringYourOwnPersistenceLayer.ts"
     ```
 
@@ -945,7 +945,11 @@ Below an example implementation of a custom persistence layer backed by a generi
 ???+ danger
     Pay attention to the documentation for each - you may need to perform additional checks inside these methods to ensure the idempotency guarantees remain intact.
 
-    For example, the `_putRecord()` method needs to throw an error if a non-expired record already exists in the data store with a matching key.
+    For example, the `_putRecord()` method decides whether your function runs:
+
+    * Throw an `IdempotencyItemAlreadyExistsError` if a non-expired record already exists in the data store with a matching key.
+    * Let any other error surface. When the method returns without an error, your function runs.
+    * Treat an `INPROGRESS` record as expired after its `inProgressExpiryTimestamp`, so that an invocation that [timed out](#lambda-timeouts) can be retried. The example stores the record with a TTL that ends at that time, and extends it when it saves the result.
 
 ???+ tip "Overriding the public methods"
     The protected methods above are the recommended extension points for a custom storage implementation. Subclasses that implement only these hooks need no further changes to keep the record identity guarantees of the base class.

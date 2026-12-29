@@ -26,4 +26,5 @@ export type ProviderItem = {
   in_progress_expiration?: number;
   status: IdempotencyRecordStatusValue;
   data: string;
+  owner?: string;
 };

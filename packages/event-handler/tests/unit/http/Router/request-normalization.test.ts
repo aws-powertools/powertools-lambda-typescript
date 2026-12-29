@@ -307,14 +307,13 @@ describe.each([
   });
 });
 
-describe.each([
-  { version: 'V1', createEvent: createTestEvent },
-  { version: 'ALB', createEvent: createTestALBEvent },
-])('Structured request URLs ($version)', ({ createEvent }) => {
+describe('Structured request URLs (V1)', () => {
   it('preserves repeated query values and their encoding', async () => {
     // Prepare
     const app = new Router();
-    const event = createEvent('/test', 'GET', { Host: 'api.example.com' });
+    const event = createTestEvent('/test', 'GET', {
+      Host: 'api.example.com',
+    });
     event.queryStringParameters = {
       tag: 'second',
       space: 'a b',
@@ -338,7 +337,112 @@ describe.each([
     // Prepare
     const app = new Router();
     const handler = vi.fn(() => ({ ok: true }));
-    const event = createEvent('//other.example/test', 'GET', {
+    const event = createTestEvent('//other.example/test', 'GET', {
+      Host: 'api.example.com',
+    });
+    app.get('/test', handler);
+
+    // Act
+    const result = await app.resolve(event, context);
+
+    // Assess
+    expect(result.statusCode).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe('Structured request URLs (ALB)', () => {
+  it.each([
+    {
+      mode: 'single-value query parameters',
+      queryStringParameters: {
+        'filter%5Bname%5D': 'red%20shoes',
+        reserved: 'a%26b%3Dc%23d%2Be',
+        space: 'red+shoes',
+        empty: '',
+      },
+      multiValueQueryStringParameters: undefined,
+      expected:
+        'filter%5Bname%5D=red%20shoes&reserved=a%26b%3Dc%23d%2Be&space=red+shoes&empty=',
+    },
+    {
+      mode: 'multi-value query parameters',
+      queryStringParameters: {
+        tag: 'ignored',
+        fallback: 'single%20value',
+        'filter%5Bname%5D': 'ignored',
+      },
+      multiValueQueryStringParameters: {
+        tag: ['first%20value', 'second%2Bvalue', ''],
+        fallback: [],
+        missing: undefined,
+        'filter%5Bname%5D': ['red%20shoes'],
+      },
+      expected:
+        'fallback=single%20value&tag=first%20value&tag=second%2Bvalue&tag=&filter%5Bname%5D=red%20shoes',
+    },
+  ])(
+    'preserves encoded names and values from $mode',
+    async ({
+      queryStringParameters,
+      multiValueQueryStringParameters,
+      expected,
+    }) => {
+      // Prepare
+      const app = new Router();
+      const event = createTestALBEvent('/test', 'GET', {
+        Host: 'api.example.com',
+      });
+      event.queryStringParameters = queryStringParameters;
+      event.multiValueQueryStringParameters = multiValueQueryStringParameters;
+      app.get('/test', ({ req }) => ({ url: req.url }));
+
+      // Act
+      const result = await app.resolve(event, context);
+
+      // Assess
+      expect(JSON.parse(result.body ?? '')).toEqual({
+        url: `https://api.example.com/test?${expected}`,
+      });
+    }
+  );
+
+  it('decodes query names and values once when the handler reads them', async () => {
+    // Prepare
+    const app = new Router();
+    const event = createTestALBEvent('/search', 'GET', {
+      Host: 'api.example.com',
+    });
+    event.queryStringParameters = {
+      q: 'red%20shoes',
+      email: 'a%2Bb%40x.com',
+      'filter%5Bname%5D': 'boots',
+    };
+    app.get('/search', ({ req }) => {
+      const { searchParams } = new URL(req.url);
+      return {
+        q: searchParams.get('q'),
+        email: searchParams.get('email'),
+        filter: searchParams.get('filter[name]'),
+      };
+    });
+
+    // Act
+    const result = await app.resolve(event, context);
+
+    // Assess
+    expect(JSON.parse(result.body ?? '')).toEqual({
+      q: 'red shoes',
+      email: 'a+b@x.com',
+      filter: 'boots',
+    });
+  });
+
+  it('does not route a path starting with two slashes', async () => {
+    // Prepare
+    const app = new Router();
+    const handler = vi.fn(() => ({ ok: true }));
+    const event = createTestALBEvent('//other.example/test', 'GET', {
       Host: 'api.example.com',
     });
     app.get('/test', handler);

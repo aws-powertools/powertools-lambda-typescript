@@ -253,6 +253,11 @@ type MSKEvent = {
   };
 };
 
+/**
+ * Describes a generated Protocol Buffers message class that can decode serialized data.
+ *
+ * @typeParam T - The type of the decoded message
+ */
 type ProtobufMessage<T = unknown> = {
   decode(reader: Reader | Uint8Array, length?: number): T;
 };

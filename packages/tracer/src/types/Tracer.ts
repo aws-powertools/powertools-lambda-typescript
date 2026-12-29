@@ -8,12 +8,10 @@ import type { ConfigServiceInterface } from './ConfigServiceInterface.js';
  * Usage:
  * @example
  * ```typescript
- * const customConfigService: ConfigServiceInterface;
  * const tracerOptions: TracerOptions = {
- *   enabled?: true,
- *   serviceName?: 'serverlessAirline',
- *   captureHTTPsRequests?: true,
- *   customConfigService?: customConfigService, // Only needed for advanced uses
+ *   enabled: true,
+ *   serviceName: 'serverlessAirline',
+ *   captureHTTPsRequests: true,
  * };
  *
  * const tracer = new Tracer(tracerOptions);
@@ -79,12 +77,12 @@ type CaptureLambdaHandlerOptions = {
  * const tracer = new Tracer();
  *
  * class Lambda implements LambdaInterface {
- *   ⁣@tracer.captureMethod({ subSegmentName: 'gettingChargeId', captureResponse: false })
+ *   @tracer.captureMethod({ subSegmentName: 'gettingChargeId', captureResponse: false })
  *   private getChargeId(): string {
  *     return 'foo bar';
  *   }
  *
- *   ⁣@tracer.captureLambdaHandler({ captureResponse: false })
+ *   @tracer.captureLambdaHandler({ captureResponse: false })
  *   public async handler(_event: any, _context: any): Promise<void> {
  *     this.getChargeId();
  *   }
@@ -102,17 +100,31 @@ type CaptureMethodOptions = {
   captureResponse?: boolean;
 };
 
+/**
+ * Represents any class method.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type AnyClassMethod = (...args: any[]) => any;
+/**
+ * Represents any class.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type AnyClass = new (...args: any[]) => any;
 
+/**
+ * Describes the decorator returned by {@link Tracer.captureMethod | `Tracer.captureMethod()`}.
+ *
+ * @typeParam T - The class that the decorated method belongs to
+ */
 type MethodDecorator<T extends AnyClass> = (
   target: InstanceType<T>,
   propertyKey: string | symbol,
   descriptor: TypedPropertyDescriptor<AnyClassMethod>
 ) => void;
 
+/**
+ * Describes the {@link Tracer | `Tracer`} class.
+ */
 interface TracerInterface {
   addErrorAsMetadata(error: Error, remote?: boolean): void;
   addResponseAsMetadata(data?: unknown, methodName?: string): void;

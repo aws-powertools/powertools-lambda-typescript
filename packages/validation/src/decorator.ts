@@ -33,7 +33,7 @@ import { validate } from './validate.js';
  * };
  *
  * class Lambda {
- *   ⁣@validator({
+ *   @validator({
  *     inboundSchema,
  *     outboundSchema,
  *   })
@@ -55,7 +55,7 @@ import { validate } from './validate.js';
  * import { validator } from '@aws-lambda-powertools/validation/decorator';
  *
  * class Lambda {
- *   ⁣@validator({
+ *   @validator({
  *     inboundSchema: {
  *       type: 'number',
  *     },
@@ -78,7 +78,7 @@ import { validate } from './validate.js';
  * import { validate } from '@aws-lambda-powertools/validation';
  *
  * const formats = {
- *   ageRange: (value: number) => return value >= 0 && value <= 120,
+ *   ageRange: (value: number) => value >= 0 && value <= 120,
  * };
  *
  * const definitionSchema = {
@@ -114,7 +114,7 @@ import { validate } from './validate.js';
  * };
  *
  * class Lambda {
- *   ⁣@validator({
+ *   @validator({
  *     inboundSchema: schema,
  *     externalRefs: [definitionSchema],
  *     formats,

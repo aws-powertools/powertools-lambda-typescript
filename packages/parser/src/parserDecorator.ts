@@ -13,7 +13,7 @@ import type { ParserOutput } from './types/parser.js';
  * ```typescript
  * import { z } from 'zod';
  * import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
- * import type { SqSEvent } from '@aws-lambda-powertools/parser/types;
+ * import type { Context } from 'aws-lambda';
  * import { parser } from '@aws-lambda-powertools/parser';
  * import { SqsEnvelope } from '@aws-lambda-powertools/parser/envelopes';
  *
@@ -24,12 +24,11 @@ import type { ParserOutput } from './types/parser.js';
  *
  * class Lambda implements LambdaInterface {
  *
- *   @parser({ envelope: SqsEnvelope, schema: OrderSchema })
- *   public async handler(event: Order, _context: Context): Promise<unknown> {
- *   // sqs event is parsed and the payload is extracted and parsed
- *   // apply business logic to your Order event
- *   const res = processOrder(event);
- *   return res;
+ *   @parser({ envelope: SqsEnvelope, schema: Order })
+ *   public async handler(event: z.infer<typeof Order>[], _context: Context): Promise<unknown> {
+ *     // the SQS event is parsed, and each record's body is extracted and parsed
+ *     // apply business logic to your orders
+ *     return processOrders(event);
  *   }
  * }
  *
@@ -42,7 +41,7 @@ import type { ParserOutput } from './types/parser.js';
  * ```typescript
  *
  * import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
- * import type { SqSEvent, ParsedResult } from '@aws-lambda-powertools/parser/types;
+ * import type { ParsedResult } from '@aws-lambda-powertools/parser/types';
  * import { z } from 'zod';
  * import { parser } from '@aws-lambda-powertools/parser';
  * import { SqsEnvelope } from '@aws-lambda-powertools/parser/envelopes';
@@ -51,14 +50,14 @@ import type { ParserOutput } from './types/parser.js';
  * const Order = z.object({
  *   orderId: z.string(),
  *   description: z.string(),
- * }
+ * });
  *
  * class Lambda implements LambdaInterface {
  *
- *   @parser({ envelope: SqsEnvelope, schema: OrderSchema,  safeParse: true })
- *   public async handler(event: ParsedResult<Order>, _context: unknown): Promise<unknown> {
+ *   @parser({ envelope: SqsEnvelope, schema: Order, safeParse: true })
+ *   public async handler(event: ParsedResult<unknown, z.infer<typeof Order>[]>, _context: unknown): Promise<unknown> {
  *     if (event.success) {
- *      // event.data is the parsed event object of type Order
+ *      // event.data is the list of parsed orders
  *     } else {
  *      // event.error is the error object, you can inspect and recover
  *      // event.originalEvent is the original event that failed to parse

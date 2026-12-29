@@ -254,10 +254,10 @@ describe('Class: SigV4Signer', () => {
       const signer = new SigV4Signer({
         service: 'execute-api',
         credentials: {
-          // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid to force a signing failure
-          accessKeyId: undefined as any,
-          // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid to force a signing failure
-          secretAccessKey: undefined as any,
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to force a signing failure
+          accessKeyId: undefined as unknown as string,
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to force a signing failure
+          secretAccessKey: undefined as unknown as string,
         },
       });
 
@@ -434,12 +434,12 @@ describe('Class: SigV4Signer', () => {
       const signer = new SigV4Signer({ service: 'execute-api' });
       // Force the internal buffering (clone().arrayBuffer()) to reject, as it
       // would for a non-replayable streaming body.
+      const unreadableClone = {
+        arrayBuffer: () => Promise.reject(new Error('stream cannot be read')),
+      };
       const cloneSpy = vi.spyOn(Request.prototype, 'clone').mockImplementation(
-        () =>
-          ({
-            arrayBuffer: () =>
-              Promise.reject(new Error('stream cannot be read')),
-          }) as unknown as Request
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: partial Request whose only method the code under test calls is arrayBuffer
+        () => unreadableClone as unknown as Request
       );
 
       // Act & Assess

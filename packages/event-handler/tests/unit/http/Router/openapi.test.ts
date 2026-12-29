@@ -896,6 +896,7 @@ describe('Class: Router - OpenAPI', () => {
       // A router rejects this path at registration, so pass the route straight to the document
       // function; the cast stands in for a JavaScript caller that skips the leading slash
       const routes = [
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test a path without a leading slash
         { method: 'GET' as const, path: '__proto__' as `/${string}` },
       ];
 

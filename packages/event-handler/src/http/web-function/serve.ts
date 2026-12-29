@@ -8,7 +8,6 @@ import {
 } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type streamWeb from 'node:stream/web';
 import { InvokeStore, InvokeStoreBase } from '@aws/lambda-invoke-store';
 import {
   enableInvokeStore,
@@ -49,6 +48,7 @@ class RequestScopedStore extends InvokeStoreBase {
   }
 
   public get<T = unknown>(key: string | symbol): T | undefined {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the store holds `unknown` values, and the `InvokeStoreBase` signature lets the caller name the type it wrote under this key
     return this.#storage.getStore()?.[key] as T | undefined;
   }
 
@@ -178,12 +178,10 @@ const writeWebResponse = async (
   }
 
   try {
-    await pipeline(
-      Readable.fromWeb(response.body as streamWeb.ReadableStream),
-      res
-    );
+    await pipeline(Readable.fromWeb(response.body), res);
   } catch (error) {
     if (
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a `catch` binding is `unknown`, and narrowing it would add branches for errors without a `code`, which already fall through to the rethrow
       (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE'
     ) {
       return;

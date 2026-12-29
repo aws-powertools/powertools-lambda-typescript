@@ -154,7 +154,7 @@ class RouteHandlerRegistry {
         );
       }
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps routes under the widest schema types, and a route narrowed to `TReq`, `TResBody` and `TRes` cannot be assigned to it because handler parameters are contravariant
-      this.#staticRoutes.set(route.id, route as unknown as Route);
+      this.#staticRoutes.set(route.id, route as Route);
     }
   }
   /**

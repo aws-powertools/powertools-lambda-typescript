@@ -2,13 +2,10 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type {
   Env,
   HandlerResponse,
-  Headers,
   Middleware,
   ReqSchema,
   ResSchema,
   TypedRequestContext,
-  ValidatedRequest,
-  ValidatedResponse,
   ValidationConfig,
 } from '../../types/http.js';
 import {
@@ -36,10 +33,12 @@ export const validate = <
   const resSchemas = config?.res;
 
   return async ({ reqCtx, next }) => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the router hands middleware the untyped context, and this middleware is what adds the `valid` property that `TReq` and `TRes` describe
     const typedReqCtx = reqCtx as TypedRequestContext<TEnv, TReq, TRes>;
     typedReqCtx.valid = {
-      ...(reqSchemas && { req: {} as ValidatedRequest<TReq> }),
-      ...(resSchemas && { res: {} as ValidatedResponse<TRes> }),
+      ...(reqSchemas && { req: {} }),
+      ...(resSchemas && { res: {} }),
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the type of `valid` is conditional on `TReq` and `TRes`, which TypeScript can't resolve here; the empty objects are filled in once validation passes
     } as TypedRequestContext<TEnv, TReq, TRes>['valid'];
 
     if (reqSchemas) {
@@ -49,10 +48,7 @@ export const validate = <
     await next();
 
     if (resSchemas) {
-      await validateResponseData<TEnv, TResBody, TRes>(
-        typedReqCtx as TypedRequestContext<TEnv, ReqSchema, TRes>,
-        resSchemas
-      );
+      await validateResponseData<TEnv, TResBody, TRes>(typedReqCtx, resSchemas);
     }
   };
 };
@@ -98,9 +94,10 @@ async function validateRequestData<TEnv extends Env, TReq extends ReqSchema>(
     );
   }
 
-  const validated = result.value as Record<string, unknown>;
-  const mutableReq = (typedReqCtx.valid as { req: Record<string, unknown> })
-    .req;
+  const validated = result.value;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `validate` sets `valid.req` before calling this function when there are request schemas, but the conditional type of `valid` hides it while `TReq` is generic
+  const mutableValid = typedReqCtx.valid as { req: Record<string, unknown> };
+  const mutableReq = mutableValid.req;
   if (reqSchemas.body) mutableReq.body = validated.body;
   if (reqSchemas.headers) mutableReq.headers = validated.headers;
   if (reqSchemas.path) mutableReq.path = validated.path;
@@ -143,11 +140,11 @@ async function validateResponseData<
     );
   }
 
-  const validated = result.value as Record<string, unknown>;
+  const validated = result.value;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `validate` sets `valid.res` before calling this function when there are response schemas, but the conditional type of `valid` hides it while `TRes` is generic
   const mutableValid = typedReqCtx.valid as { res: Record<string, unknown> };
   if (resSchemas.body) mutableValid.res.body = validated.body;
-  if (resSchemas.headers)
-    mutableValid.res.headers = validated.headers as Headers;
+  if (resSchemas.headers) mutableValid.res.headers = validated.headers;
 }
 
 /**
@@ -170,12 +167,15 @@ function extractQuery(req: Request): Record<string, string | string[]> {
 
 function createObjectSchema(
   entries: [string, StandardSchemaV1][]
-): StandardSchemaV1 {
+): StandardSchemaV1<unknown, Record<string, unknown>> {
   return {
     '~standard': {
       version: 1,
       vendor: 'powertools',
-      validate: async (data): Promise<StandardSchemaV1.Result<unknown>> => {
+      validate: async (
+        data
+      ): Promise<StandardSchemaV1.Result<Record<string, unknown>>> => {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: Standard Schema types the input as `unknown`, and both callers in this module pass an object built with `Object.fromEntries`
         const dataObj = data as Record<string, unknown>;
         const validated: Record<string, unknown> = {};
         const allIssues: StandardSchemaV1.Issue[] = [];

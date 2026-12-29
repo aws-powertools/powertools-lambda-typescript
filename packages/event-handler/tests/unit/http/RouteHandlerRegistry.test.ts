@@ -5,13 +5,12 @@ import {
 } from '../../../src/http/index.js';
 import { Route } from '../../../src/http/Route.js';
 import { RouteHandlerRegistry } from '../../../src/http/RouteHandlerRegistry.js';
-import type { Path } from '../../../src/types/http.js';
 
 describe('Class: RouteHandlerRegistry', () => {
   it.each([
     { path: '/test', resolvePath: '/test', type: 'static' },
     { path: '/users/:id', resolvePath: '/users/123', type: 'dynamic' },
-  ])(
+  ] as const)(
     'logs a warning when registering a duplicate $type route',
     ({ path, resolvePath }) => {
       // Prepare
@@ -21,10 +20,10 @@ describe('Class: RouteHandlerRegistry', () => {
       const method = HttpVerbs.GET;
 
       // Act
-      const route1 = new Route(method, path as Path, handler1);
+      const route1 = new Route(method, path, handler1);
       registry.register(route1);
 
-      const route2 = new Route(method, path as Path, handler2);
+      const route2 = new Route(method, path, handler2);
       registry.register(route2);
 
       // Assess
@@ -32,7 +31,7 @@ describe('Class: RouteHandlerRegistry', () => {
         `Handler for method: ${method} and path: ${path} already exists. The previous handler will be replaced.`
       );
 
-      const result = registry.resolve(method, resolvePath as Path);
+      const result = registry.resolve(method, resolvePath);
       expect(result).not.toBeNull();
       expect(result?.handler).toBe(handler2);
     }
@@ -48,14 +47,14 @@ describe('Class: RouteHandlerRegistry', () => {
       path: '/users/:id:name',
       description: 'consecutive parameters without separator',
     },
-  ])(
+  ] as const)(
     "doesn't register routes with invalid path pattern: $description",
     ({ path }) => {
       // Prepare
       const registry = new RouteHandlerRegistry({ logger: console });
       const handler = async () => ({ message: 'test' });
 
-      const route = new Route(HttpVerbs.GET, path as Path, handler);
+      const route = new Route(HttpVerbs.GET, path, handler);
 
       // Act
       registry.register(route);

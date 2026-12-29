@@ -798,9 +798,7 @@ const handlerResultToWebResponse = (
 
   if (isBinaryResult(response)) {
     const body =
-      response instanceof Readable
-        ? Readable.toWeb(response)
-        : response;
+      response instanceof Readable ? Readable.toWeb(response) : response;
 
     const binaryResponse = new Response(body, {
       status: statusCode,

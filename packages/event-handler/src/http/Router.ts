@@ -1,6 +1,5 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type streamWeb from 'node:stream/web';
 import type {
   GenericLogger,
   JSONValue,
@@ -539,10 +538,10 @@ class Router<TEnv extends Env = Env> {
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: the method is uppercased to match the keys the registry is built with; a method outside `HttpVerbs` matches no route and falls through to the 404 handler
       const method = req.method.toUpperCase() as HttpMethod;
       const rawPath = new URL(req.url).pathname;
-      const path = (
-        rawPath === '/' ? rawPath : stripTrailingSlashes(rawPath)
-        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a URL pathname always starts with `/`, but stripping its trailing slashes loses the template literal type
-      ) as Path;
+      const trimmedPath =
+        rawPath === '/' ? rawPath : stripTrailingSlashes(rawPath);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a URL pathname always starts with `/`, but stripping its trailing slashes loses the template literal type
+      const path = trimmedPath as Path;
 
       const route =
         source.responseType !== 'WebFunction' && isRewrittenEventPath(source)
@@ -765,10 +764,7 @@ class Router<TEnv extends Env = Env> {
     });
 
     if (resolvedResponse.res.body) {
-      const nodeStream = Readable.fromWeb(
-        // biome-ignore lint/nursery/noUnsafeTypeAssertion: `Response.body` is typed with the DOM `ReadableStream`, while `Readable.fromWeb` takes the structurally identical one from `node:stream/web`
-        resolvedResponse.res.body as streamWeb.ReadableStream
-      );
+      const nodeStream = Readable.fromWeb(resolvedResponse.res.body);
       await pipeline(nodeStream, resStream);
     } else {
       resStream.write('');

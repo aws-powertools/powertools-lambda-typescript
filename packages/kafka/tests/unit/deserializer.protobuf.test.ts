@@ -15,6 +15,7 @@ describe('Protobuf deserialiser: ', () => {
   it('throws when protobuf serialise fails', () => {
     // Prepare
     const data = 'COkHEgZMYXB0b3AZUrgehes/j0A=';
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the deserialization error
     const invalidType = {} as ProtobufMessage<Message>;
     const schemaMetadata = {
       dataFormat: 'PROTOBUF',

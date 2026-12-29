@@ -220,6 +220,7 @@ const validate = <T = unknown>(params: ValidateParams): T => {
   const trimmedEnvelope = envelope?.trim();
   const dataToValidate = trimmedEnvelope
     ? extractDataFromEnvelope(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public ValidateParams type accepts any payload, but the envelope search takes a JSON object
         payload as Record<string, unknown>,
         trimmedEnvelope
       )
@@ -232,6 +233,7 @@ const validate = <T = unknown>(params: ValidateParams): T => {
     });
   }
 
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Ajv checked the data against the schema, but the compiler can't relate the schema to the caller's T
   return dataToValidate as T;
 };
 

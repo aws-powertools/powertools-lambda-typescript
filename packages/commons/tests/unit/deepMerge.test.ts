@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { describe, expect, it } from 'vitest';
 import { deepMerge } from '../../src/deepMerge.js';
 
@@ -610,7 +611,8 @@ describe('Function: deepMerge', () => {
       const source = { a: [{ x: 1 }, { y: 2 }] };
 
       // Act
-      const result = deepMerge({}, source) as typeof source;
+      const result = deepMerge<Partial<typeof source>>({}, source);
+      assert(result.a);
       result.a[0].x = 999;
 
       // Assess

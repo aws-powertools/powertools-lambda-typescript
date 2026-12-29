@@ -1,15 +1,7 @@
 import context from '@aws-lambda-powertools/testing-utils/context';
 import type { Context } from 'aws-lambda';
 import middy from 'middy5';
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type Mock,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogLevel, UncaughtErrorLogMessage } from '../../src/constants.js';
 import { Logger } from '../../src/Logger.js';
 import { injectLambdaContext } from '../../src/middleware/middy.js';
@@ -381,9 +373,9 @@ describe('Buffer logs', () => {
         })
       );
       // If debug is called after info, it means it was buffered and then flushed
-      expect(console.debug).toHaveBeenCalledAfter(console.info as Mock);
+      expect(console.debug).toHaveBeenCalledAfter(vi.mocked(console.info));
       // If error is called after debug, it means the buffer was flushed before the error log
-      expect(console.debug).toHaveBeenCalledBefore(console.error as Mock);
+      expect(console.debug).toHaveBeenCalledBefore(vi.mocked(console.error));
     }
   );
 

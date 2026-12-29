@@ -1,3 +1,4 @@
+import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import {
   IdempotencyRecordStatus,
   PERSISTENCE_ATTRIBUTE_KEY_MAPPINGS,
@@ -13,6 +14,7 @@ import type {
   CacheClientSetOptions,
   CachePersistenceOptions,
 } from '../types/CachePersistence.js';
+import type { IdempotencyRecordStatusValue } from '../types/IdempotencyRecord.js';
 import { BasePersistenceLayer } from './BasePersistenceLayer.js';
 import { IdempotencyRecord } from './IdempotencyRecord.js';
 
@@ -140,25 +142,32 @@ class CachePersistenceLayer extends BasePersistenceLayer {
       );
     }
     try {
-      const item = JSON.parse(
+      const item: Record<string, unknown> = JSON.parse(
         typeof response === 'string'
           ? response
           : new TextDecoder().decode(response)
       );
       return new IdempotencyRecord({
         idempotencyKey: idempotencyKey,
-        status: item[this.#statusAttr],
-        expiryTimestamp: item[this.#expiryAttr],
-        inProgressExpiryTimestamp: item[this.#inProgressExpiryAttr],
-        responseData: item[this.#dataAttr],
-        payloadHash: item[this.#validationKeyAttr],
-        owner: item[this.#ownerAttr],
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the record status here
+        status: item[this.#statusAttr] as IdempotencyRecordStatusValue,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the expiry timestamp here
+        expiryTimestamp: item[this.#expiryAttr] as number | undefined,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the in-progress expiry timestamp here
+        inProgressExpiryTimestamp: item[this.#inProgressExpiryAttr] as
+          | number
+          | undefined,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the JSON response data here
+        responseData: item[this.#dataAttr] as JSONValue,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the payload hash here
+        payloadHash: item[this.#validationKeyAttr] as string | undefined,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: we wrote this item with #encodeRecord, which stores the record owner here
+        owner: item[this.#ownerAttr] as string | undefined,
       });
     } catch (error) {
       throw new IdempotencyPersistenceConsistencyError(
         'Idempotency persistency consistency error, needs to be removed',
-        // biome-ignore lint/nursery/noUnsafeTypeAssertion: passing the error as options drops it as the cause, fixing it would change the runtime behavior
-        error as Error
+        { cause: error }
       );
     }
   }

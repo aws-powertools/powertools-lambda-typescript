@@ -20,7 +20,7 @@ import { appendVaryHeader } from './commons.js';
  * - Response is not already encoded or chunked
  * - Request method is not HEAD
  * - Content length exceeds the threshold
- * - Content type is compressible, as listed in {@link COMPRESSIBLE_CONTENT_TYPES | `COMPRESSIBLE_CONTENT_TYPES`}
+ * - Content type is compressible, as listed in `COMPRESSIBLE_CONTENT_TYPES`
  * - Cache-Control header doesn't contain no-transform
  * - Response has a body
  * - The client prefers the encoding over no encoding at all, by its `Accept-Encoding` quality values
@@ -177,7 +177,7 @@ const acceptsEncoding = (
  * Checks whether the response's content type is one worth compressing.
  *
  * Only text and text-based structured types, as listed in
- * {@link COMPRESSIBLE_CONTENT_TYPES | `COMPRESSIBLE_CONTENT_TYPES`}, are compressed.
+ * `COMPRESSIBLE_CONTENT_TYPES`, are compressed.
  * A response without a content type isn't, since its body could be anything.
  *
  * @param contentType - The value of the response's Content-Type header

@@ -1,3 +1,6 @@
+/**
+ * Configures the {@link getStringFromEnv | `getStringFromEnv()`} function.
+ */
 type GetStringFromEnvOptions = {
   /**
    * The key of the environment variable.
@@ -15,6 +18,9 @@ type GetStringFromEnvOptions = {
   errorMessage?: string;
 };
 
+/**
+ * Configures the {@link getNumberFromEnv | `getNumberFromEnv()`} function.
+ */
 type GetNumberFromEnvOptions = {
   /**
    * The key of the environment variable.
@@ -32,6 +38,9 @@ type GetNumberFromEnvOptions = {
   errorMessage?: string;
 };
 
+/**
+ * Configures the {@link getBooleanFromEnv | `getBooleanFromEnv()`} function.
+ */
 type GetBooleanFromEnvOptions = {
   /**
    * The key of the environment variable.

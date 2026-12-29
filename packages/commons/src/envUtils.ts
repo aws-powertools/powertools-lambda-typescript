@@ -381,7 +381,7 @@ const isRequestXRaySampled = (): boolean => {
  * Safe because it's only used to read and write the boolean stored under
  * {@link INVOKE_STORE_OPT_IN_KEY}, which no other code owns.
  */
-const invokeStoreOptIn = globalThis as Record<symbol, unknown>;
+const invokeStoreOptIn: Record<symbol, unknown> = globalThis;
 
 /**
  * Opt the current process into keeping invocation-scoped state in the Lambda
@@ -412,7 +412,7 @@ const enableInvokeStore = (): void => {
  *   ending in `-lambda-web`. The Web Functions runtime always backs the
  *   `InvokeStore` with an `AsyncLocalStorage` and runs every HTTP request in its
  *   own context, but doesn't set `AWS_LAMBDA_MAX_CONCURRENCY`
- * - {@link enableInvokeStore | `enableInvokeStore()`} was called
+ * - `enableInvokeStore()` was called
  */
 const shouldUseInvokeStore = (): boolean => {
   const maxConcurrency = getStringFromEnv({

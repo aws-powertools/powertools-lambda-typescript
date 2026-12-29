@@ -183,6 +183,9 @@ interface DynamoDBGetMultipleOptionsTransformNone
   transform?: never;
 }
 
+/**
+ * Configures the {@link DynamoDBProvider.getMultiple | `DynamoDBProvider.getMultiple()`} method.
+ */
 type DynamoDBGetMultipleOptions =
   | DynamoDBGetMultipleOptionsTransformJson
   | DynamoDBGetMultipleOptionsTransformBinary

@@ -146,7 +146,7 @@ class Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.resolver({ fieldName: 'getPost' })
+   *   @app.resolver({ fieldName: 'getPost' })
    *   async handleGetPost(payload) {
    *     // your business logic here
    *     return payload;
@@ -237,7 +237,7 @@ class Router {
     * const app = new AppSyncGraphQLResolver();
     *
     * class Lambda {
-    *   ⁣@app.onQuery('getPost')
+    *   @app.onQuery('getPost')
     *   async handleGetPost(payload) {
     *     // your business logic here
     *     return payload;
@@ -317,7 +317,7 @@ class Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.onMutation('createPost')
+   *   @app.onMutation('createPost')
    *   async handleCreatePost(payload) {
    *     // your business logic here
    *     return payload;
@@ -484,19 +484,19 @@ class Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.batchResolver({ fieldName: 'getPosts' })
+   *   @app.batchResolver({ fieldName: 'getPosts' })
    *   async handleGetPosts(events) {
    *     // Process batch of events
    *     return events.map(event => ({ id: event.arguments.id, data: 'processed' }));
    *   }
    *
-   *   ⁣@app.batchResolver({ fieldName: 'getPost', aggregate: false })
+   *   @app.batchResolver({ fieldName: 'getPost', aggregate: false })
    *   async handleGetPost(args, { event, context }) {
    *     // Process individual request
    *     return { id: args.id, data: 'processed' };
    *   }
    *
-   *   ⁣@app.batchResolver({ fieldName: 'getPost', aggregate: false, throwOnError: true })
+   *   @app.batchResolver({ fieldName: 'getPost', aggregate: false, throwOnError: true })
    *   async handleGetPostStrict(args, { event, context }) {
    *     // Process individual request with strict error handling
    *     return { id: args.id, data: 'processed' };
@@ -662,19 +662,19 @@ class Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.onBatchQuery('getPosts')
+   *   @app.onBatchQuery('getPosts')
    *   async handleGetPosts(events: AppSyncResolverEvent<{ id: number }>[]) {
    *     // Process batch of events
    *     return events.map(event => ({ id: event.arguments.id, data: 'processed' }));
    *   }
    *
-   *   ⁣@app.onBatchQuery('getPost', { aggregate: false })
+   *   @app.onBatchQuery('getPost', { aggregate: false })
    *   async handleGetPost(args, { event, context }) {
    *     // Process individual request
    *     return { id: args.id, data: 'processed' };
    *   }
    *
-   *   ⁣@app.onBatchQuery('getPost', { aggregate: false, throwOnError: true })
+   *   @app.onBatchQuery('getPost', { aggregate: false, throwOnError: true })
    *   async handleGetPostStrict(args, { event, context }) {
    *     // Process individual request with strict error handling
    *     return { id: args.id, data: 'processed' };
@@ -857,19 +857,19 @@ class Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.onBatchMutation('createPosts')
+   *   @app.onBatchMutation('createPosts')
    *   async handleCreatePosts(events: AppSyncResolverEvent<{ id: number }>[]) {
    *     // Process batch of events
    *     return events.map(event => ({ id: event.arguments.id, status: 'created' }));
    *   }
    *
-   *   ⁣@app.onBatchMutation('createPost', { aggregate: false })
+   *   @app.onBatchMutation('createPost', { aggregate: false })
    *   async handleCreatePost(args, { event, context }) {
    *     // Process individual request
    *     return { id: args.id, status: 'created' };
    *   }
    *
-   *   ⁣@app.onBatchMutation('createPost', { aggregate: false, throwOnError: true })
+   *   @app.onBatchMutation('createPost', { aggregate: false, throwOnError: true })
    *   async handleCreatePostStrict(args, { event, context }) {
    *     // Process individual request with strict error handling
    *     return { id: args.id, status: 'created' };
@@ -1008,7 +1008,7 @@ class Router {
    * const app = new AppSyncGraphQLResolver();
    *
    * class Lambda {
-   *   ⁣@app.exceptionHandler(AssertionError)
+   *   @app.exceptionHandler(AssertionError)
    *   async handleAssertionError(error: AssertionError) {
    *     return {
    *       error: {
@@ -1018,7 +1018,7 @@ class Router {
    *     };
    *   }
    *
-   *   ⁣@app.onQuery('getUser')
+   *   @app.onQuery('getUser')
    *   async getUser() {
    *     throw new AssertionError({
    *       message: 'This is an assertion Error',

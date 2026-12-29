@@ -5,6 +5,10 @@
 - [Reporting bugs and requesting features](#reporting-bugs-and-requesting-features)
     - [What we look for when reviewing an RFC](#what-we-look-for-when-reviewing-an-rfc)
 - [Finding contributions to work on](#finding-contributions-to-work-on)
+- [Architecture](#architecture)
+    - [How packages relate](#how-packages-relate)
+    - [How customers use a utility](#how-customers-use-a-utility)
+    - [Build outputs](#build-outputs)
 - [Contributing via pull requests](#contributing-via-pull-requests)
     - [Dev setup](#dev-setup)
     - [Coding standards](#coding-standards)
@@ -56,6 +60,39 @@ Issues still labelled for triage are being scoped, so comment before picking one
 [GitHub Discussions](https://github.com/aws-powertools/powertools-lambda-typescript/discussions) is where questions and design proposals get debated — answering a question there is as valuable as a code change.
 
 Documentation is always open: look for places that could use a clearer example or a diagram, and keep in mind a diverse audience that often reads English as a second language.
+
+## Architecture
+
+Each utility lives in its own workspace under `packages/` and ships as its own npm package in the `@aws-lambda-powertools/*` scope, so customers install only the utilities they use.
+The packages run in-process inside the customer's Lambda function, with the function's own permissions. There is no agent or service to operate.
+The CDK app in `layers/` bundles every published package into a Lambda layer, so a new package reaches the layer without changes there.
+Workspaces marked `private` in their `package.json` never ship: `examples/snippets` holds the code the documentation includes, and `packages/testing` holds the shared test helpers and the end-to-end test infrastructure.
+
+```mermaid
+graph TD
+    Function[Customer's Lambda function] --> Utilities[Utility packages]
+    Utilities -. optional peer dependency .-> Utilities
+    Utilities --> Commons["@aws-lambda-powertools/commons"]
+    Utilities --> Outputs[stdout, AWS X-Ray, AWS services]
+```
+
+### How packages relate
+
+`packages/commons` holds the code that more than one package needs, such as the `Utility` base class, environment variable helpers, the user agent middleware for AWS SDK clients, and shared types. Every other package depends on it.
+A package can also use another utility, for example to evaluate JMESPath expressions. When that integration isn't core to the package, the other utility is an optional peer dependency, and the integration only turns on when the customer installs it.
+Large third-party libraries, such as AWS SDK clients, schema libraries, and `@middy/core`, are optional peer dependencies for the same reason.
+All packages share one version number and are released together. See the package layout rules in [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
+
+### How customers use a utility
+
+Most utilities offer up to three ways to use them: a Middy.js middleware, a class method decorator, and direct calls to the class or to a wrapper function.
+A change in behavior usually has to land in every way the utility supports, and the tests have to cover each of them.
+
+### Build outputs
+
+Each package compiles twice with `tsc`, to ESM in `lib/esm` and to CommonJS in `lib/cjs`.
+The `exports` map in the package's `package.json` points each entry point at both builds.
+[`MAINTAINERS.md`](MAINTAINERS.md#releasing-a-new-version) describes how a version reaches npm and the Lambda layer.
 
 ## Contributing via pull requests
 
@@ -198,7 +235,7 @@ For more information see the [Code of Conduct FAQ](https://aws.github.io/code-of
 
 ## Security issue notifications
 
-If you discover a potential security issue in this project we ask that you notify AWS/Amazon Security via our [vulnerability reporting page](http://aws.amazon.com/security/vulnerability-reporting/). Please do **not** create a public GitHub issue.
+If you discover a potential security issue in this project we ask that you notify AWS/Amazon Security via our [vulnerability reporting page](http://aws.amazon.com/security/vulnerability-reporting/). Please do **not** create a public GitHub issue. [SECURITY.md](SECURITY.md) describes how we respond to a report.
 
 ## Licensing
 

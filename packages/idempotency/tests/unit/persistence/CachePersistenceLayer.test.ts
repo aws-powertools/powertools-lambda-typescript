@@ -621,6 +621,19 @@ describe('Class: CachePersistenceLayerTestClass', () => {
         IdempotencyPersistenceConsistencyError
       );
     });
+
+    it('sets the parsing error as the cause when record is invalid JSON', async () => {
+      // Prepare
+      client.get.mockResolvedValue('invalid-json');
+
+      // Act & Assess
+      await expect(persistenceLayer._getRecord(dummyKey)).rejects.toMatchObject(
+        {
+          name: 'IdempotencyPersistenceConsistencyError',
+          cause: expect.any(SyntaxError),
+        }
+      );
+    });
   });
 
   describe('Method: _updateRecord', () => {

@@ -42,7 +42,7 @@ if (isTruthy(truthyValue)) {
 }
 ```
 
-You can find a full list of type utilities available [in the API docs](https://docs.aws.amazon.com/powertools/typescript/latest/api/modules/_aws-lambda-powertools_commons.typeUtils.html). Many of these utilities also double as type guards, which you can use to narrow down the type of an object or value.
+You can find a full list of type utilities available [in the source code](https://github.com/aws-powertools/powertools-lambda-typescript/blob/main/packages/commons/src/typeUtils.ts). Many of these utilities also double as type guards, which you can use to narrow down the type of an object or value.
 
 ### Base64 utils
 

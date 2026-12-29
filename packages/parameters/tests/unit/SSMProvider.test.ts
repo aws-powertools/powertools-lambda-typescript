@@ -10,7 +10,7 @@ import {
 } from '@aws-sdk/client-ssm';
 import { toBase64 } from '@smithy/util-base64';
 import { mockClient } from 'aws-sdk-client-mock';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExpirableValue } from '../../src/base/ExpirableValue.js';
 import { CacheKeyKind } from '../../src/constants.js';
 import { SetParameterError } from '../../src/errors.js';
@@ -41,6 +41,10 @@ describe('Class: SSMProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env = { ...ENVIRONMENT_VARIABLES };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   describe('Method: constructor', () => {
@@ -404,6 +408,35 @@ describe('Class: SSMProvider', () => {
       });
       expect(client.commandCalls(GetParameterCommand)).toHaveLength(1);
       expect(client.commandCalls(GetParametersCommand)).toHaveLength(1);
+    });
+
+    it('caches the decrypted and the plain parameters for the number of seconds in POWERTOOLS_PARAMETERS_MAX_AGE', async () => {
+      // Prepare
+      vi.useFakeTimers();
+      process.env.POWERTOOLS_PARAMETERS_MAX_AGE = '60';
+      const client = mockSdk();
+      const provider = new SSMProvider();
+      const parameters = {
+        '/secret': { decrypt: true },
+        '/plain': {},
+      };
+      await provider.getParametersByName(parameters);
+
+      // Act
+      vi.advanceTimersByTime(59_000);
+      await provider.getParametersByName(parameters);
+      const decryptedWhileFresh = client.commandCalls(GetParameterCommand);
+      const plainWhileFresh = client.commandCalls(GetParametersCommand);
+      vi.advanceTimersByTime(2000);
+      await provider.getParametersByName(parameters);
+      const decryptedOnceExpired = client.commandCalls(GetParameterCommand);
+      const plainOnceExpired = client.commandCalls(GetParametersCommand);
+
+      // Assess
+      expect(decryptedWhileFresh).toHaveLength(1);
+      expect(plainWhileFresh).toHaveLength(1);
+      expect(decryptedOnceExpired).toHaveLength(2);
+      expect(plainOnceExpired).toHaveLength(2);
     });
   });
 
@@ -787,7 +820,6 @@ describe('Class: SSMProvider', () => {
         vi.advanceTimersByTime(2000);
         await provider.getParametersByName({ '/foo': {} }, options);
         const callsOnceExpired = client.commandCalls(GetParametersCommand);
-        vi.useRealTimers();
 
         // Assess
         expect(callsWhileFresh).toHaveLength(1);
@@ -2126,7 +2158,6 @@ describe('Class: SSMProvider', () => {
       // Assess
       expect(provider._isCached('/foo/short', {})).toBe(false);
       expect(provider._isCached('/foo/long', { maxAge: 60 })).toBe(true);
-      vi.useRealTimers();
     });
 
     it('returns a parameter named __proto__ as an own property', () => {

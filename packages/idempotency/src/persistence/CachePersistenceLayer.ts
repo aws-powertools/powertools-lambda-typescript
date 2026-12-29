@@ -114,9 +114,15 @@ class CachePersistenceLayer extends BasePersistenceLayer {
    * Note: it is essential that the idempotency key is not empty, as that would indicate the Lambda
    * handler has not been invoked or the key was not properly set.
    *
+   * The record of a durable execution is deleted only while the stored record still belongs to
+   * that execution, see {@link CachePersistenceLayer.#throwIfOwnedByAnotherExecution | `#throwIfOwnedByAnotherExecution()`}
+   * for what that check does and does not guarantee.
+   *
    * @param record
    */
   protected async _deleteRecord(record: IdempotencyRecord): Promise<void> {
+    await this.#throwIfOwnedByAnotherExecution(record, 'delete');
+
     await this.#client.del([record.idempotencyKey]);
   }
 
@@ -165,7 +171,18 @@ class CachePersistenceLayer extends BasePersistenceLayer {
     }
   }
 
+  /**
+   * Writes a record over the one stored under its idempotency key, keeping its time to live.
+   *
+   * The record of a durable execution is written only while the stored record still belongs to
+   * that execution, see {@link CachePersistenceLayer.#throwIfOwnedByAnotherExecution | `#throwIfOwnedByAnotherExecution()`}
+   * for what that check does and does not guarantee.
+   *
+   * @param record - The record to write
+   */
   protected async _updateRecord(record: IdempotencyRecord): Promise<void> {
+    await this.#throwIfOwnedByAnotherExecution(record, 'update');
+
     // The TTL must be set again: a plain SET would drop the existing one.
     await this.#client.set(
       record.idempotencyKey,
@@ -196,6 +213,55 @@ class CachePersistenceLayer extends BasePersistenceLayer {
     }
 
     return JSON.stringify(item);
+  }
+
+  /**
+   * Throws when the record stored under the key of a durable execution belongs to another one.
+   *
+   * A record that expired while its durable execution was still running can be taken over by
+   * another execution, whose record the first one must leave alone. The write goes ahead when
+   * the key holds no record, when the stored record has no owner, for example because it was
+   * written before the utility stored owners, or when its owner is the execution making the
+   * write. A stored value that cannot be parsed has no owner to compare with, so it is written
+   * as before. Records of regular invocations have no owner and are written without this check.
+   *
+   * The check is best-effort: the record is read and written with separate commands, since the
+   * supported clients cannot express a conditional write, so another execution can still take
+   * the record over in between and the write lands on its record. The DynamoDB persistence layer
+   * evaluates the same condition as part of the write itself.
+   *
+   * @param record - The record about to be written
+   * @param operation - The write the caller is about to make
+   */
+  async #throwIfOwnedByAnotherExecution(
+    record: IdempotencyRecord,
+    operation: 'delete' | 'update'
+  ): Promise<void> {
+    if (record.owner === undefined) return;
+
+    let storedRecord: IdempotencyRecord;
+    try {
+      storedRecord = await this._getRecord(record.idempotencyKey);
+    } catch (error) {
+      if (
+        error instanceof IdempotencyItemNotFoundError ||
+        error instanceof IdempotencyPersistenceConsistencyError
+      ) {
+        return;
+      }
+      throw error;
+    }
+
+    if (
+      storedRecord.owner === undefined ||
+      storedRecord.owner === record.owner
+    ) {
+      return;
+    }
+
+    throw new IdempotencyItemAlreadyExistsError(
+      `Failed to ${operation} record owned by another durable execution for idempotency key: ${record.idempotencyKey}`
+    );
   }
 
   /**

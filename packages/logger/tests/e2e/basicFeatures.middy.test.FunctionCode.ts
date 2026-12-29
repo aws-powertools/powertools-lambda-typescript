@@ -48,11 +48,7 @@ const testFunction = (
   });
 
   // Test feature 6: Error logging
-  try {
-    throw new Error(ERROR_MSG);
-  } catch (e) {
-    logger.error(ERROR_MSG, e as Error);
-  }
+  logger.error(ERROR_MSG, new Error(ERROR_MSG));
 
   // Test feature 7: Arbitrary object logging
   const obj: APIGatewayAuthorizerResult = {

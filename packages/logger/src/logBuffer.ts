@@ -16,7 +16,7 @@ export class SizedItem<V> {
     }
     this.value = value;
     this.logLevel = logLevel;
-    this.byteSize = Buffer.byteLength(value as unknown as string);
+    this.byteSize = Buffer.byteLength(value);
   }
 }
 

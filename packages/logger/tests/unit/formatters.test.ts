@@ -19,7 +19,6 @@ import {
 import type {
   CustomJsonReplacerFn,
   LogAttributes,
-  LogLevel,
 } from '../../src/types/Logger.js';
 import type { LogKey, UnformattedAttributes } from '../../src/types/logKeys.js';
 
@@ -86,8 +85,9 @@ class CustomFormatter extends LogFormatter {
     const { message, logLevel, timestamp } = attributes;
     const customAttributes = {
       message,
-      logLevel:
-        LogLevelThreshold[logLevel.toUpperCase() as Uppercase<LogLevel>],
+      logLevel: Object.entries(LogLevelThreshold).find(
+        ([name]) => name === logLevel.toUpperCase()
+      )?.[1],
       timestamp,
     };
     return new LogItem({ attributes: customAttributes }).addAttributes(

@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -382,12 +383,12 @@ describe('DataMasking.decrypt() - full payload', () => {
     const masker = new DataMasking({ provider });
 
     // Act
-    const error = (await masker
+    const error = await masker
       .decrypt(value)
-      .catch((reason: unknown) => reason)) as Error;
+      .catch((reason: unknown) => reason);
 
     // Assess
-    expect(error).toBeInstanceOf(DataMaskingUnsupportedTypeError);
+    assert(error instanceof DataMaskingUnsupportedTypeError);
     expect(error.message).toBe(
       `Cannot decrypt value of type ${type}; expected an encrypted string`
     );
@@ -470,12 +471,12 @@ describe('DataMasking.decrypt() - field level', () => {
       const masker = new DataMasking({ provider });
 
       // Act
-      const error = (await masker
+      const error = await masker
         .decrypt({ profile: value }, { fields: ['profile'] })
-        .catch((reason: unknown) => reason)) as Error;
+        .catch((reason: unknown) => reason);
 
       // Assess
-      expect(error).toBeInstanceOf(DataMaskingUnsupportedTypeError);
+      assert(error instanceof DataMaskingUnsupportedTypeError);
       expect(error.message).toBe(
         `Cannot decrypt value of type ${type} at 'profile'; expected an encrypted string`
       );
@@ -497,12 +498,12 @@ describe('DataMasking.decrypt() - field level', () => {
       const masker = new DataMasking({ provider });
 
       // Act
-      const error = (await masker
+      const error = await masker
         .decrypt({ profiles: [value] }, { fields: ['profiles[*]'] })
-        .catch((reason: unknown) => reason)) as Error;
+        .catch((reason: unknown) => reason);
 
       // Assess
-      expect(error).toBeInstanceOf(DataMaskingUnsupportedTypeError);
+      assert(error instanceof DataMaskingUnsupportedTypeError);
       expect(error.message).toBe(
         `Cannot decrypt value of type ${type} at 'profiles.0'; expected an encrypted string`
       );
@@ -638,12 +639,12 @@ describe('DataMasking.decrypt() - invalid plaintext', () => {
       const masker = new DataMasking({ provider });
 
       // Act
-      const error = (await masker
+      const error = await masker
         .decrypt(data, options)
-        .catch((reason: unknown) => reason)) as Error;
+        .catch((reason: unknown) => reason);
 
       // Assess
-      expect(error).toBeInstanceOf(DataMaskingEncryptionError);
+      assert(error instanceof DataMaskingEncryptionError);
       expect(error.message).not.toContain('SECRET-123');
       expect(error.cause).toBeUndefined();
     }

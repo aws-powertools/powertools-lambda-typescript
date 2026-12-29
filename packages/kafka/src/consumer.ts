@@ -174,19 +174,21 @@ const deserialize = ({
  * @param type - The type of deserializer to use. Supported types are: `json`, `avro`, `protobuf`, or `undefined`.
  *   If `undefined`, it defaults to deserializing as a primitive string.
  */
-const getDeserializer = async (type?: string) => {
+const getDeserializer = async (type?: string): Promise<Deserializer> => {
   if (!type) {
-    return deserializePrimitive as Deserializer;
+    return deserializePrimitive;
   }
   if (type === 'json') {
-    return deserializeJson as Deserializer;
+    return deserializeJson;
   }
   if (type === 'protobuf') {
     const { createDeserializer } = await import('./deserializer/protobuf.js');
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: each format's deserializer takes its own schema type, and deserialize only passes that type for the same format
     return (await createDeserializer()) as Deserializer;
   }
   if (type === 'avro') {
     const { createDeserializer } = await import('./deserializer/avro.js');
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: each format's deserializer takes its own schema type, and deserialize only passes that type for the same format
     return (await createDeserializer()) as Deserializer;
   }
   throw new KafkaConsumerDeserializationError(
@@ -336,14 +338,16 @@ const kafkaConsumer = <K, V>(
     }
     const deserializerKey = await getDeserializer(config?.key?.type);
     const deserializerValue = await getDeserializer(config?.value?.type);
-    const consumerRecords = kafkaRecords.map((record) =>
+    const deserializedRecords = kafkaRecords.map((record) =>
       deserializeRecord(record, deserializerKey, deserializerValue, config)
-    ) as unknown as ConsumerRecord<K, V>[];
+    );
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: key, value and headers are added as cached getters, and their types come from the K and V given by the caller
+    const records = deserializedRecords as unknown as ConsumerRecord<K, V>[];
 
     return handler(
       {
         ...event,
-        records: consumerRecords,
+        records,
       },
       context
     );

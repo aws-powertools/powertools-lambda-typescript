@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 import {
   captureJsonStdout,
   createPeerBarrier,
@@ -7,11 +15,11 @@ import {
 describe('handler utils', () => {
   describe('captureJsonStdout', () => {
     const originalWrite = process.stdout.write;
-    let forward: ReturnType<typeof vi.fn>;
+    let forward: Mock<() => boolean>;
 
     beforeEach(() => {
       forward = vi.fn(() => true);
-      process.stdout.write = forward as unknown as typeof process.stdout.write;
+      process.stdout.write = forward;
     });
 
     afterEach(() => {

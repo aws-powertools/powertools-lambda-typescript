@@ -50,7 +50,7 @@ When maintainers disagree, they discuss it in the open issue or pull request. If
 
 ### Roadmap
 
-We don't keep a separate roadmap document. Planned work lives in GitHub issues, where the issue type and area labels say what the work is, and the state labels say where it stands.
+We don't keep a separate roadmap document. Planned work lives in GitHub issues, and their status and metadata are the source of truth.
 Requests that don't fit our tenets are closed as not planned with an explanation, so the closed issues are the record of what we won't do.
 
 ### Continuity
@@ -68,18 +68,10 @@ Labels we actually use, and what applies them. Anything marked _manual_ is only 
 
 ### Issue lifecycle
 
-| Label                             | Usage                                                                 | Applied by                                        |
-| --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-| `triage`                          | Not yet triaged; remove it once you've validated the request or repro | Issue templates                                   |
-| `researching`                     | Still being discussed or refined; we'll update once we know more      | Manual                                            |
-| `need-more-information`           | Missing information before we can make a call                         | Manual                                            |
-| `need-customer-feedback`          | Needs more customer input before deciding or revisiting a decision    | Manual                                            |
-| `need-response`                   | Waiting on the author; opts the issue into org-level stale automation | Manual                                            |
-| `pending-close-response-required` | Went stale waiting for a response and will be closed unless it moves  | Organization-level automation                     |
-| `blocked`                         | Progress is blocked by an external dependency or reason               | Manual                                            |
-| `on-hold`                         | Parked and will be revisited in the future                            | Manual                                            |
-| `next-major-version`              | Deferred to the next major version                                    | Manual                                            |
-| `pending-release`                 | Merged and shipping in the next release                               | Organization-level automation, when the PR merges |
+| Label             | Usage                                                                 | Applied by                                        |
+| ----------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| `triage`          | Not yet triaged; remove it once you've validated the request or repro | Issue templates                                   |
+| `pending-release` | Merged and shipping in the next release                               | Organization-level automation, when the PR merges |
 
 ### Type and area
 
@@ -108,7 +100,7 @@ Area labels flag which part of the library an item belongs to: `logger`, `metric
 
 ## Triaging issues and pull requests
 
-Remove `triage` once you can confirm a request is valid or a bug reproduces, then set a state label from the table above if one applies — an item with no state label is one whose scope is clear and that nothing is blocking. Give priority to the original author for implementation, unless the task is sensitive enough that it's better handled by maintainers.
+Remove `triage` once you can confirm a request is valid or a bug reproduces. Give priority to the original author for implementation, unless the task is sensitive enough that it's better handled by maintainers.
 
 Not everything needs a label: close an issue as **duplicate** when it repeats an existing one, and as **not planned** when we won't work on it. The close reason is what customers see, and it keeps the label list to what's actionable.
 

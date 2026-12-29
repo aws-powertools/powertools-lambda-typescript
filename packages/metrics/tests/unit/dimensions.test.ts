@@ -575,6 +575,7 @@ describe('Working with dimensions', () => {
 
     // Act & Assess
     metrics
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
       .addDimension(name as string, value as string)
       .addMetric('test', MetricUnit.Count, 1);
 
@@ -614,7 +615,8 @@ describe('Working with dimensions', () => {
       metrics
         .addDimensions({
           validDimension: 'valid',
-          [name as string]: value as string,
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+          [name]: value as string,
         })
         .addMetric('test', MetricUnit.Count, 1)
         .publishStoredMetrics();
@@ -702,7 +704,8 @@ describe('Working with dimensions', () => {
       metrics
         .setDefaultDimensions({
           validDimension: 'valid',
-          [name as string]: value as string,
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+          [name]: value as string,
         })
         .addMetric('test', MetricUnit.Count, 1)
         .publishStoredMetrics();

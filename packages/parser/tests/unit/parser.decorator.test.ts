@@ -1,4 +1,5 @@
 import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
+import context from '@aws-lambda-powertools/testing-utils/context';
 import type { Context } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -163,7 +164,7 @@ describe('Decorator: parser', () => {
 
     // Act
     // @ts-expect-error - extended schema
-    const result = await lambda.handler(event, {} as Context);
+    const result = await lambda.handler(event, context);
 
     // Assess
     expect(result).toEqual(event);
@@ -177,7 +178,7 @@ describe('Decorator: parser', () => {
     const result = await lambda.handlerWithParserCallsAnotherMethod(
       // @ts-expect-error - extended schema
       event,
-      {} as Context
+      context
     );
 
     expect(result).toEqual(event.detail);
@@ -187,8 +188,9 @@ describe('Decorator: parser', () => {
     // Act & Assess
     expect(
       await lambda.handlerWithSchemaAndSafeParse(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
         { foo: 'bar' } as unknown as ParsedResult<unknown, event>,
-        {} as Context
+        context
       )
     ).toEqual({
       error: expect.any(ParseError),
@@ -204,8 +206,9 @@ describe('Decorator: parser', () => {
 
     // Act
     const result = await lambda.harndlerWithEnvelopeAndSafeParse(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as ParsedResult<event, event>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -219,8 +222,9 @@ describe('Decorator: parser', () => {
     // Act & Assess
     expect(
       await lambda.harndlerWithEnvelopeAndSafeParse(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
         { foo: 'bar' } as unknown as ParsedResult<event, event>,
-        {} as Context
+        context
       )
     ).toEqual({
       error: expect.any(ParseError),
@@ -233,8 +237,9 @@ describe('Decorator: parser', () => {
     // Act & Assess
     expect(() =>
       lambda.handlerWithErrorHandlerReturningUndefined(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
         { foo: 'bar' } as unknown as z.infer<typeof schema>,
-        {} as Context
+        context
       )
     ).toThrow(ParseError);
   });
@@ -242,8 +247,9 @@ describe('Decorator: parser', () => {
   it('does not rethrow the error when errorHandler returns null', async () => {
     // Act
     const result = await lambda.handlerWithErrorHandlerReturningNull(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       { foo: 'bar' } as unknown as z.infer<typeof schema>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -253,8 +259,9 @@ describe('Decorator: parser', () => {
   it('calls the errorHandler when schema validation fails', async () => {
     // Act
     const result = await lambda.handlerWithErrorHandler(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       { foo: 'bar' } as unknown as z.infer<typeof schema>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -269,10 +276,7 @@ describe('Decorator: parser', () => {
     const event = { name: 'John', age: 30 };
 
     // Act
-    const result = await lambda.handlerWithErrorHandler(
-      event as unknown as z.infer<typeof schema>,
-      {} as Context
-    );
+    const result = await lambda.handlerWithErrorHandler(event, context);
 
     // Assess
     expect(result).toEqual(event);
@@ -281,7 +285,8 @@ describe('Decorator: parser', () => {
   it('rethrows the error when no errorHandler is provided and schema validation fails', () => {
     // Act & Assess
     expect(() =>
-      lambda.handler({ foo: 'bar' } as unknown as event, {} as Context)
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      lambda.handler({ foo: 'bar' } as unknown as event, context)
     ).toThrow(ParseError);
   });
 
@@ -291,8 +296,9 @@ describe('Decorator: parser', () => {
 
     // Act
     const result = await lambda.handlerWithEnvelopeAndErrorHandler(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as z.infer<typeof schema>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -308,8 +314,9 @@ describe('Decorator: parser', () => {
 
     // Act
     const result = await lambda.handlerWithErrorHandlerReceivingEvent(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       invalidEvent as unknown as z.infer<typeof schema>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -325,10 +332,7 @@ describe('Decorator: parser', () => {
 
     // Act & Assess
     await expect(
-      lambda.handlerThatThrowsNonParseError(
-        payload as unknown as z.infer<typeof schema>,
-        {} as Context
-      )
+      lambda.handlerThatThrowsNonParseError(payload, context)
     ).rejects.toThrow('handler failure');
     expect(nonParseErrorHandlerSpy).not.toHaveBeenCalled();
   });
@@ -339,10 +343,7 @@ describe('Decorator: parser', () => {
 
     // Act & Assess
     await expect(
-      lambda.handlerThatThrowsParseError(
-        payload as unknown as z.infer<typeof schema>,
-        {} as Context
-      )
+      lambda.handlerThatThrowsParseError(payload, context)
     ).rejects.toThrow('unrelated failure');
     expect(nonParseErrorHandlerSpy).not.toHaveBeenCalled();
   });
@@ -367,8 +368,9 @@ describe('Decorator: parser', () => {
     // Act & Assess
     expect(() =>
       asyncLambda.handler(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorated method parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
         { foo: 'bar' } as unknown as z.infer<typeof schema>,
-        {} as Context
+        context
       )
     ).toThrow(TypeError);
   });
@@ -388,7 +390,7 @@ describe('Decorator: parser', () => {
     const event = [makeEventBridgeWithMetadataRecord({ orderId: '42' })];
 
     // Act
-    const result = await lambda.handler(event, {} as Context, () => {});
+    const result = await lambda.handler(event, context, () => {});
 
     // Assess
     expect(result).toEqual([{ orderId: 42 }]);
@@ -417,7 +419,7 @@ describe('Decorator: parser', () => {
     const event = [makeEventBridgeWithMetadataRecord({})];
 
     // Act
-    const result = await lambda.handler(event, {} as Context, () => {});
+    const result = await lambda.handler(event, context, () => {});
 
     // Assess
     expect(result).toMatchObject({

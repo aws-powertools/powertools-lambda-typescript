@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import {
   KinesisDataStreamRecord,
   KinesisDataStreamSchema,
@@ -39,10 +40,9 @@ describe('Schema: Kinesis', () => {
     filename: 'firehose-put',
   });
 
-  const kinesisFirehoseSQSEvent = getTestEvent<KinesisFireHoseSqsEvent>({
-    eventsPath,
-    filename: 'firehose-sqs',
-  });
+  const kinesisFirehoseSQSEvent = getTestEvent<
+    z.input<typeof KinesisFirehoseSqsSchema>
+  >({ eventsPath, filename: 'firehose-sqs' });
 
   const kinesisStreamCloudWatchLogsEvent = getTestEvent<KinesisDataStreamEvent>(
     {
@@ -129,9 +129,7 @@ describe('Schema: Kinesis', () => {
       records: testEvent.records.map((record) => {
         return {
           ...record,
-          data: JSON.parse(
-            Buffer.from(record.data as unknown as string, 'base64').toString()
-          ),
+          data: JSON.parse(Buffer.from(record.data, 'base64').toString()),
         };
       }),
     };

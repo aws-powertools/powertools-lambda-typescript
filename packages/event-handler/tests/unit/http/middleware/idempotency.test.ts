@@ -462,7 +462,7 @@ describe('Idempotency Middleware', () => {
     app.post('/orders', [idempotency({ persistenceStore })], () => {
       calls++;
       return new Response(
-        Readable.toWeb(Readable.from([Buffer.from('built')])) as ReadableStream
+        Readable.toWeb(Readable.from([Buffer.from('built')]))
       );
     });
 

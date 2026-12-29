@@ -106,6 +106,7 @@ class AppSyncEventsResolver extends Router {
       return await this.handleOnPublish(event, context, options);
     }
     return await this.handleOnSubscribe(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the publish guard also validates the shape of `events`, so TypeScript cannot narrow the remaining branch to a subscribe event even though `operation` only has two values
       event as AppSyncEventsSubscribeEvent,
       context,
       options
@@ -132,10 +133,13 @@ class AppSyncEventsResolver extends Router {
     const { handler, aggregate } = routeHandlerOptions;
     if (aggregate) {
       try {
-        const events = await (handler as OnPublishHandlerAggregateFn).apply(
-          options?.scope ?? this,
-          [event.events, event, context]
-        );
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps `aggregate` as a runtime value, so the stored handler union cannot be discriminated by type; the `aggregate` flag was set when this handler was registered
+        const aggregateHandler = handler as OnPublishHandlerAggregateFn;
+        const events = await aggregateHandler.apply(options?.scope ?? this, [
+          event.events,
+          event,
+          context,
+        ]);
         if (this.warnOnLargePayload && Array.isArray(events)) {
           for (const item of events) {
             this.#warnIfEventTooLarge(path, item);
@@ -153,10 +157,13 @@ class AppSyncEventsResolver extends Router {
         event.events.map(async (message) => {
           const { id, payload } = message;
           try {
-            const result = await (handler as OnPublishHandlerFn).apply(
-              options?.scope ?? this,
-              [payload, event, context]
-            );
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps `aggregate` as a runtime value, so the stored handler union cannot be discriminated by type; reaching this branch means the route was registered without `aggregate`
+            const publishHandler = handler as OnPublishHandlerFn;
+            const result = await publishHandler.apply(options?.scope ?? this, [
+              payload,
+              event,
+              context,
+            ]);
             const response = {
               id,
               payload: result,
@@ -201,10 +208,9 @@ class AppSyncEventsResolver extends Router {
     }
     const { handler } = routeHandlerOptions;
     try {
-      await (handler as OnSubscribeHandler).apply(options?.scope ?? this, [
-        event,
-        context,
-      ]);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores `onPublish` and `onSubscribe` handlers under the same type, so only the registry this handler came from tells them apart
+      const subscribeHandler = handler as OnSubscribeHandler;
+      await subscribeHandler.apply(options?.scope ?? this, [event, context]);
     } catch (error) {
       this.logger.error(`An error occurred in handler ${path}`, error);
       if (error instanceof UnauthorizedException) throw error;

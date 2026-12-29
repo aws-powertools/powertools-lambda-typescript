@@ -28,6 +28,7 @@ class Store<T extends Record<string, unknown> = Record<string, unknown>>
   }
 
   get<K extends string & keyof T>(key: K): T[K] | undefined {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the backing map holds `unknown` values, and `set` is the only writer, so a key always holds the `T[K]` it was written with
     return this.#data.get(key) as T[K] | undefined;
   }
 

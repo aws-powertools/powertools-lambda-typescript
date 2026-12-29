@@ -27,9 +27,8 @@ describe('Schema: ConnectOutboundCampaigns', () => {
 
   it('throws if the event is missing required fields', () => {
     // Prepare
-    const event = structuredClone(
-      baseEvent
-    ) as Partial<ConnectOutboundCampaignsEvent>;
+    const event: Partial<ConnectOutboundCampaignsEvent> =
+      structuredClone(baseEvent);
     delete event.InvocationMetadata;
 
     // Act & Assess

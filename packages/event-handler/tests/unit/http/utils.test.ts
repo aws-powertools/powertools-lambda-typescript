@@ -1,8 +1,5 @@
-import type {
-  APIGatewayProxyEvent,
-  APIGatewayProxyResult,
-  Context,
-} from 'aws-lambda';
+import context from '@aws-lambda-powertools/testing-utils/context';
+import type { APIGatewayProxyResult } from 'aws-lambda';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   composeMiddleware,
@@ -18,11 +15,8 @@ import {
   validatePathPattern,
 } from '../../../src/http/utils.js';
 import { Store } from '../../../src/store/Store.js';
-import type {
-  Middleware,
-  Path,
-  RequestContext,
-} from '../../../src/types/http.js';
+import type { Middleware, RequestContext } from '../../../src/types/http.js';
+import { createTestEvent } from './helpers.js';
 
 describe('Path Utilities', () => {
   beforeEach(() => {
@@ -105,11 +99,11 @@ describe('Path Utilities', () => {
         expected: false,
         issues: ['Malformed parameter syntax. Use :paramName format.'],
       },
-    ])(
+    ] as const)(
       'should validate path "$path" correctly',
       ({ path, expected, issues }) => {
         // Act
-        const result = validatePathPattern(path as Path);
+        const result = validatePathPattern(path);
 
         // Assert
         expect(result.isValid).toBe(expected);
@@ -287,7 +281,7 @@ describe('Path Utilities', () => {
         ],
       },
       {
-        path: String.raw`/a/:id/(b)?[c]{1}*^$\d`,
+        path: '/a/:id/(b)?[c]{1}*^$\\d',
         expectedParams: ['id'],
         testMatches: [
           {
@@ -298,11 +292,11 @@ describe('Path Utilities', () => {
           { url: '/a/1/bc', shouldMatch: false, params: {} },
         ],
       },
-    ])(
+    ] as const)(
       'should compile path "$path" correctly',
       ({ path, expectedParams, testMatches }) => {
         // Act
-        const compiled = compilePath(path as Path);
+        const compiled = compilePath(path);
 
         // Assert
         expect(compiled.path).toBe(path);
@@ -484,8 +478,8 @@ describe('Path Utilities', () => {
       'requestContext',
       'isBase64Encoded',
     ])('should return false when required field %s is missing', (field) => {
-      const incompleteEvent = { ...baseValidEvent };
-      delete incompleteEvent[field as keyof typeof incompleteEvent];
+      const incompleteEvent: Record<string, unknown> = { ...baseValidEvent };
+      delete incompleteEvent[field];
       expect(isAPIGatewayProxyEventV1(incompleteEvent)).toBe(false);
     });
   });
@@ -650,8 +644,8 @@ describe('Path Utilities', () => {
       'requestContext',
       'isBase64Encoded',
     ])('should return false when required field %s is missing', (field) => {
-      const incompleteEvent = { ...baseValidEvent };
-      delete incompleteEvent[field as keyof typeof incompleteEvent];
+      const incompleteEvent: Record<string, unknown> = { ...baseValidEvent };
+      delete incompleteEvent[field];
       expect(isAPIGatewayProxyEventV2(incompleteEvent)).toBe(false);
     });
   });
@@ -822,8 +816,8 @@ describe('Path Utilities', () => {
     const mockOptions: RequestContext = {
       params: {},
       route: null,
-      event: {} as APIGatewayProxyEvent,
-      context: {} as Context,
+      event: createTestEvent('/', 'GET'),
+      context,
       responseType: 'ApiGatewayV1',
       req: new Request('https://example.com'),
       res: new Response(),
@@ -1006,9 +1000,9 @@ describe('Path Utilities', () => {
         expected: /\/admin(?:\/users$|\/groups$)/,
       },
       { path: /\/a\^b/, prefix: '/api', expected: /\/api\/a\^b/ },
-    ])('resolves prefixed path', ({ path, prefix, expected }) => {
+    ] as const)('resolves prefixed path', ({ path, prefix, expected }) => {
       // Prepare & Act
-      const resolvedPath = resolvePrefixedPath(path as Path, prefix as Path);
+      const resolvedPath = resolvePrefixedPath(path, prefix);
 
       // Assert
       expect(resolvedPath).toEqual(expected);

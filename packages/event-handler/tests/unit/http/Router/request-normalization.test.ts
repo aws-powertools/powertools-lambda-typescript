@@ -2,7 +2,6 @@ import context from '@aws-lambda-powertools/testing-utils/context';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Router } from '../../../../src/http/index.js';
-import type { Path } from '../../../../src/types/http.js';
 import {
   createTestALBEvent,
   createTestEvent,
@@ -293,10 +292,10 @@ describe.each([
     { path: '/files/a%2e%2e', route: '/files/:name', params: { name: 'a..' } },
     { path: '/admin/', route: '/admin', params: {} },
     { path: '/', route: '/', params: {} },
-  ])('routes $path as before', async ({ path, route, params }) => {
+  ] as const)('routes $path as before', async ({ path, route, params }) => {
     // Prepare
     const app = new Router();
-    app.get(route as Path, ({ params }) => ({ params }));
+    app.get(route, ({ params }) => ({ params }));
 
     // Act
     const result = await app.resolve(createEvent(path, 'GET'), context);

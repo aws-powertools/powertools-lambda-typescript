@@ -7,7 +7,8 @@ import {
   TestStack,
 } from '@aws-lambda-powertools/testing-utils';
 import { TestWebFunction } from '@aws-lambda-powertools/testing-utils/resources/web-function';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
+import { getJsonObject } from '../helpers/json.js';
 import {
   RESOURCE_NAME_PREFIX,
   STACK_OUTPUT_WEB_FUNCTION_URL,
@@ -66,7 +67,7 @@ describe.skipIf(
       async (method) => {
         // Act
         const response = await fetch(`${baseUrl}/methods`, { method });
-        const data = (await response.json()) as { method: string };
+        const data = await getJsonObject(response);
 
         // Assess
         expect(response.status).toBe(200);
@@ -204,10 +205,7 @@ describe.skipIf(
         body: image,
         headers: { 'Content-Type': 'image/png' },
       });
-      const data = (await response.json()) as {
-        contentType: string;
-        received: boolean;
-      };
+      const data = await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(200);
@@ -227,7 +225,7 @@ describe.skipIf(
     ])('returns $status for /errors/$path', async ({ path, status, error }) => {
       // Act
       const response = await fetch(`${baseUrl}/errors/${path}`);
-      const data = (await response.json()) as { error: string };
+      const data = await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(status);
@@ -265,7 +263,7 @@ describe.skipIf(
     it('replaces the response from a middleware', async () => {
       // Act
       const response = await fetch(`${baseUrl}/middleware`);
-      const data = (await response.json()) as { message: string };
+      const data = await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(200);
@@ -315,7 +313,7 @@ describe.skipIf(
       const response = await fetch(`${baseUrl}/compress/large`, {
         headers: { 'Accept-Encoding': 'gzip' },
       });
-      const data = (await response.json()) as { data: string };
+      const data = await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(200);
@@ -337,10 +335,10 @@ describe.skipIf(
 
     it('keeps request-scoped and shared store values', async () => {
       // Act
-      const [first, second] = (await Promise.all([
-        fetch(`${baseUrl}/store/both`).then((res) => res.json()),
-        fetch(`${baseUrl}/store/both`).then((res) => res.json()),
-      ])) as { requestId: string }[];
+      const [first, second] = await Promise.all([
+        fetch(`${baseUrl}/store/both`).then(getJsonObject),
+        fetch(`${baseUrl}/store/both`).then(getJsonObject),
+      ]);
 
       // Assess
       expect(first).toEqual({
@@ -428,13 +426,7 @@ describe.skipIf(
     it('uses the lambda-web-request-id header as the request ID', async () => {
       // Act
       const response = await fetch(`${baseUrl}/web-function/context`);
-      const data = (await response.json()) as {
-        awsRequestId: string;
-        webRequestId: string;
-        storeRequestId: string;
-        remainingTimeInMillis: number;
-        responseType: string;
-      };
+      const data = await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(200);
@@ -456,13 +448,7 @@ describe.skipIf(
               `${baseUrl}/web-function/isolation/${id}`
             );
             expect(response.status).toBe(200);
-            return (await response.json()) as {
-              id: string;
-              correlationId: string;
-              awsRequestId: string;
-              storeRequestId: string;
-              maxInFlight: number;
-            };
+            return await getJsonObject(response);
           })
         );
 
@@ -481,7 +467,7 @@ describe.skipIf(
         expect(
           new Set(results.map(({ awsRequestId }) => awsRequestId)).size
         ).toBe(ids.length);
-        overlapped = results.some(({ maxInFlight }) => maxInFlight > 1);
+        overlapped = results.some(({ maxInFlight }) => Number(maxInFlight) > 1);
       }
       expect(overlapped).toBe(true);
     }, 60_000);
@@ -489,10 +475,7 @@ describe.skipIf(
     it('adds the request ID to Logger output without a Lambda context', async () => {
       // Act
       const response = await fetch(`${baseUrl}/web-function/logger`);
-      const { webRequestId, logs } = (await response.json()) as {
-        webRequestId: string;
-        logs: Record<string, unknown>[];
-      };
+      const { webRequestId, logs } = await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(200);
@@ -514,14 +497,11 @@ describe.skipIf(
         headers: { 'X-Forwarded-For': spoofedIp },
       });
       const { webRequestId, xForwardedFor, emfBlobs } =
-        (await response.json()) as {
-          webRequestId: string;
-          xForwardedFor: string;
-          emfBlobs: Record<string, unknown>[];
-        };
+        await getJsonObject(response);
 
       // Assess
       expect(response.status).toBe(200);
+      assert(typeof xForwardedFor === 'string');
       const clientIp = xForwardedFor.split(',').at(-1)?.trim();
       expect(clientIp).not.toBe(spoofedIp);
       expect(emfBlobs).toEqual([

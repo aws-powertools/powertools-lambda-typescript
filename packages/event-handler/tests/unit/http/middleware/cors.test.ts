@@ -259,14 +259,14 @@ describe('CORS Middleware', () => {
     expect(result.headers?.['access-control-allow-origin']).toBeUndefined();
   });
 
-  it.each([
+  it.each<[string, Record<string, string>]>([
     [
       'handles OPTIONS preflight requests',
       { 'Access-Control-Request-Headers': 'Authorization' },
     ],
     [
       'handles OPTIONS preflight requests without Access-Control-Request-Headers',
-      {} as Record<string, string>,
+      {},
     ],
   ])('%s', async (_, additionalHeaders) => {
     // Prepare

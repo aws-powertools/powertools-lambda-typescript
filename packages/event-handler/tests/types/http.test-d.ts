@@ -359,12 +359,12 @@ describe('Response validation typing', () => {
     const app = new Router();
     const responseSchema = z.object({ id: z.string(), name: z.string() });
 
-    // @ts-expect-error - number is not assignable to string for id
     app.get(
       '/users/:id',
       () => {
         return { id: 123, name: 'John' };
       },
+      // @ts-expect-error - number is not assignable to string for id
       { validation: { res: { body: responseSchema } } }
     );
   });

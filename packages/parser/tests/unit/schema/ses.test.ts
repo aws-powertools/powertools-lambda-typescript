@@ -92,7 +92,6 @@ describe('Schema: SES', () => {
     const event = structuredClone(baseEvent);
     delete event.Records[0].ses.receipt.dkimVerdict;
 
-
     // Act
     const result = SesSchema.parse(event);
 

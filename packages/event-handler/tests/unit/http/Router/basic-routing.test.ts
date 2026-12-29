@@ -10,11 +10,7 @@ import {
   InvalidRoutePathError,
   Router,
 } from '../../../../src/http/index.js';
-import type {
-  HttpMethod,
-  Path,
-  RouteHandler,
-} from '../../../../src/types/http.js';
+import type { Path } from '../../../../src/types/http.js';
 import {
   createTestALBEvent,
   createTestALBMultiValueEvent,
@@ -170,18 +166,13 @@ describe.each([
     ['DELETE', 'delete'],
     ['HEAD', 'head'],
     ['OPTIONS', 'options'],
-  ];
+  ] as const;
   it.each(httpMethods)(
     'routes %s requests with object response',
     async (method, verb) => {
       // Prepare
       const app = new Router();
-      (
-        app[verb as Lowercase<HttpMethod>] as (
-          path: string,
-          handler: RouteHandler
-        ) => void
-      )('/test', async () => ({ result: `${verb}-test` }));
+      app[verb]('/test', async () => ({ result: `${verb}-test` }));
 
       // Act
       const actual = await app.resolve(createEvent('/test', method), context);
@@ -199,12 +190,7 @@ describe.each([
     async (method, verb) => {
       // Prepare
       const app = new Router();
-      (
-        app[verb as Lowercase<HttpMethod>] as (
-          path: string,
-          handler: RouteHandler
-        ) => void
-      )('/test', async () => [
+      app[verb]('/test', async () => [
         { id: 1, result: `${verb}-test-1` },
         { id: 2, result: `${verb}-test-2` },
       ]);
@@ -811,6 +797,7 @@ describe('Class: Router - ALB Support', () => {
     // Prepare
     const app = new Router();
     app.post('/test', async ({ req }) => {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: `json()` returns `unknown`, but a parsed JSON body is always a `JSONValue`, which is what the handler has to return
       const body = (await req.json()) as JSONValue;
       return { received: body };
     });
@@ -1108,6 +1095,7 @@ describe.each([
 
 describe('Class: Router - Route path validation', () => {
   // Plain JavaScript callers, or code that casts the path, get past the `Path` type
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation of paths
   const noSlash = (path: string) => path as Path;
   const handler = () => ({ ok: true });
 

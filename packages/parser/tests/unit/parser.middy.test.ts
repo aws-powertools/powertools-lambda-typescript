@@ -1,5 +1,6 @@
+import context from '@aws-lambda-powertools/testing-utils/context';
 import middy from '@middy/core';
-import type { Context, Handler } from 'aws-lambda';
+import type { Handler } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { EventBridgeEnvelope } from '../../src/envelopes/eventbridge.js';
@@ -46,8 +47,9 @@ describe('Middleware: parser', () => {
 
     // Act
     const result = await handlerWithSchemaAndEnvelope(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as string[],
-      {} as Context
+      context
     );
 
     // Assess
@@ -62,7 +64,8 @@ describe('Middleware: parser', () => {
     await expect(
       middy()
         .use(parser({ schema: z.string(), envelope: SqsEnvelope }))
-        .handler((event) => event)(event as unknown as string[], {} as Context)
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+        .handler((event) => event)(event as unknown as string[], context)
     ).rejects.toThrow();
   });
 
@@ -74,7 +77,8 @@ describe('Middleware: parser', () => {
 
     // Act & Assess
     await expect(
-      handlerWithSchemaAndEnvelope(event as unknown as string[], {} as Context)
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      handlerWithSchemaAndEnvelope(event as unknown as string[], context)
     ).rejects.toThrow();
   });
 
@@ -85,7 +89,7 @@ describe('Middleware: parser', () => {
     // Act
     const result = await middy()
       .use(parser({ schema: z.number() }))
-      .handler((event) => event)(event as unknown as number, {} as Context);
+      .handler((event) => event)(event, context);
 
     // Assess
     expect(result).toEqual(event);
@@ -98,8 +102,9 @@ describe('Middleware: parser', () => {
     // Act & Assess
     await expect(
       middy((event) => event).use(parser({ schema: z.number() }))(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
         event as unknown as number,
-        {} as Context
+        context
       )
     ).rejects.toThrow();
   });
@@ -112,8 +117,9 @@ describe('Middleware: parser', () => {
     const result = await middy()
       .use(parser({ schema: schema, safeParse: true }))
       .handler((event) => event)(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as ParsedResult<z.infer<typeof schema>>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -131,8 +137,9 @@ describe('Middleware: parser', () => {
     const result = await middy()
       .use(parser({ schema: z.string(), safeParse: true }))
       .handler((event) => event)(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as ParsedResult<string>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -159,8 +166,9 @@ describe('Middleware: parser', () => {
         })
       )
       .handler((event) => event)(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as ParsedResult<unknown, z.infer<typeof schema>>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -184,8 +192,9 @@ describe('Middleware: parser', () => {
         })
       )
       .handler((event) => event)(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as ParsedResult<unknown, string>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -209,7 +218,8 @@ describe('Middleware: parser', () => {
             errorHandler: (_error) => undefined,
           })
         )
-        .handler((event) => event)(event as unknown as number, {} as Context)
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+        .handler((event) => event)(event as unknown as number, context)
     ).rejects.toThrow(ParseError);
   });
 
@@ -225,7 +235,8 @@ describe('Middleware: parser', () => {
           errorHandler: (_error) => null,
         })
       )
-      .handler((event) => event)(event as unknown as number, {} as Context);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      .handler((event) => event)(event as unknown as number, context);
 
     // Assess
     expect(result).toBeNull();
@@ -246,7 +257,8 @@ describe('Middleware: parser', () => {
           }),
         })
       )
-      .handler((event) => event)(event as unknown as number, {} as Context);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      .handler((event) => event)(event as unknown as number, context);
 
     // Assess
     expect(result).toEqual({
@@ -268,7 +280,8 @@ describe('Middleware: parser', () => {
           }),
         })
       )
-      .handler((event) => event)({ Records: [] } as never, {} as Context);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      .handler((event) => event)({ Records: [] } as never, context);
 
     // Assess
     expect(result).toEqual({
@@ -292,10 +305,7 @@ describe('Middleware: parser', () => {
           }),
         })
       )
-      .handler((event) => event)(
-      event as unknown as z.infer<typeof schema>,
-      {} as Context
-    );
+      .handler((event) => event)(event, context);
 
     // Assess
     expect(result).toEqual(event);
@@ -309,7 +319,8 @@ describe('Middleware: parser', () => {
     await expect(
       middy()
         .use(parser({ schema: z.number() }))
-        .handler((event) => event)(event as unknown as number, {} as Context)
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+        .handler((event) => event)(event as unknown as number, context)
     ).rejects.toThrow(ParseError);
   });
 
@@ -330,8 +341,9 @@ describe('Middleware: parser', () => {
         })
       )
       .handler((event) => event)(
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
       event as unknown as z.infer<typeof schema>,
-      {} as Context
+      context
     );
 
     // Assess
@@ -349,7 +361,8 @@ describe('Middleware: parser', () => {
     // Act
     await middy()
       .use(parser({ schema: z.number(), errorHandler }))
-      .handler((event) => event)(event as unknown as number, {} as Context);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      .handler((event) => event)(event as unknown as number, context);
 
     // Assess
     expect(errorHandler).toHaveBeenCalledWith(expect.any(ParseError), event);
@@ -366,7 +379,7 @@ describe('Middleware: parser', () => {
         .use(parser({ schema: schema, errorHandler }))
         .handler(() => {
           throw new Error('handler failure');
-        })(event as unknown as z.infer<typeof schema>, {} as Context)
+        })(event, context)
     ).rejects.toThrow('handler failure');
     expect(errorHandler).not.toHaveBeenCalled();
   });
@@ -382,7 +395,7 @@ describe('Middleware: parser', () => {
         .use(parser({ schema: schema, errorHandler }))
         .handler(() => {
           throw new ParseError('unrelated failure');
-        })(event as unknown as z.infer<typeof schema>, {} as Context)
+        })(event, context)
     ).rejects.toThrow('unrelated failure');
     expect(errorHandler).not.toHaveBeenCalled();
   });
@@ -401,7 +414,8 @@ describe('Middleware: parser', () => {
             errorHandler: async (_error) => ({ errorHandled: true }),
           })
         )
-        .handler((event) => event)(event as unknown as number, {} as Context)
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+        .handler((event) => event)(event as unknown as number, context)
     ).rejects.toThrow(TypeError);
   });
 
@@ -425,7 +439,8 @@ describe('Middleware: parser', () => {
           }),
         })
       )
-      .handler((event) => event)(event as unknown as number, {} as Context);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the middleware handler parameter describes parsed data, while this invocation deliberately supplies the raw event to exercise parsing
+      .handler((event) => event)(event as unknown as number, context);
 
     // Assess
     expect(result).toEqual({
@@ -444,7 +459,7 @@ describe('Middleware: parser', () => {
     const event = [makeEventBridgeWithMetadataRecord({ orderId: '42' })];
 
     // Act
-    const result = await handler(event, {} as Context, () => {});
+    const result = await handler(event, context, () => {});
 
     // Assess
     expect(result).toEqual([{ orderId: 42 }]);
@@ -468,7 +483,7 @@ describe('Middleware: parser', () => {
     const event = [makeEventBridgeWithMetadataRecord({})];
 
     // Act
-    const result = await handler(event, {} as Context, () => {});
+    const result = await handler(event, context, () => {});
 
     // Assess
     expect(result).toMatchObject({

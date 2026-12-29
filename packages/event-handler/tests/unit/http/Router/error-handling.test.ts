@@ -1068,5 +1068,4 @@ describe.each([
     expect(result.statusCode).toBe(HttpStatusCodes.BAD_REQUEST);
     expect(console.error).not.toHaveBeenCalled();
   });
-
 });

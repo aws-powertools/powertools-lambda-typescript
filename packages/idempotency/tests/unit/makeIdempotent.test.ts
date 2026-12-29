@@ -117,15 +117,34 @@ const createGate = () => {
 };
 /**
  * An in-memory cache client, to exercise the records that a store actually holds.
+ *
+ * Keys are removed once their time to live elapses, as the cache does.
  */
 const createCacheClient = () => {
-  const items = new Map<string, string>();
+  const items = new Map<string, { value: string; expiresAt: number }>();
+  const read = (key: string) => {
+    const item = items.get(key);
+    if (item === undefined) return null;
+    if (item.expiresAt <= Date.now()) {
+      items.delete(key);
+      return null;
+    }
+
+    return item.value;
+  };
 
   return {
-    get: async (key: string) => items.get(key) ?? null,
-    set: async (key: string, value: unknown, options?: { NX?: boolean }) => {
-      if (options?.NX && items.has(key)) return null;
-      items.set(key, String(value));
+    get: async (key: string) => read(key),
+    set: async (
+      key: string,
+      value: unknown,
+      options?: { NX?: boolean; PX?: number }
+    ) => {
+      if (options?.NX && read(key) !== null) return null;
+      items.set(key, {
+        value: String(value),
+        expiresAt: Date.now() + (options?.PX ?? 0),
+      });
       return 'OK';
     },
     del: async (keys: string[]) => {
@@ -1819,6 +1838,69 @@ describe('Function: makeIdempotent', () => {
       endB.open();
       await expect(b).resolves.toEqual({ by: executionB });
       expect(item?.data).toEqual(marshall({ data: { by: executionB } }).data);
+      expect(started).toEqual([executionA, executionB]);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('another durable execution')
+      );
+    }
+  );
+
+  it.each([
+    { outcome: 'fails', failA: true, outcomeOfA: new Error('A failed') },
+    { outcome: 'succeeds', failA: false, outcomeOfA: { by: executionA } },
+  ])(
+    'keeps the cache record of the durable execution that took over an expired record when the previous owner $outcome',
+    async ({ failA, outcomeOfA }) => {
+      // Prepare
+      vi.useFakeTimers({ toFake: ['Date'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const warn = vi.spyOn(console, 'warn');
+      const executionC = executionA.replace(/a$/, 'c');
+      const endA = createGate();
+      const endB = createGate();
+      const started: string[] = [];
+      const handler = makeIdempotent(
+        async (_order: { id: string }, context: DurableTestContext) => {
+          const arn = String(context.executionContext?.durableExecutionArn);
+          started.push(arn);
+          if (arn === executionA) {
+            await endA.gate;
+            if (failA) throw new Error('A failed');
+          }
+          if (arn === executionB) await endB.gate;
+          return { by: arn };
+        },
+        {
+          persistenceStore: new CachePersistenceLayer({
+            client: createCacheClient(),
+          }),
+          config: new IdempotencyConfig({ expiresAfterSeconds: 60 }),
+        }
+      );
+      const order = { id: 'order-1' };
+      const run = (arn: string) =>
+        handler(order, createDurableContext(arn, 'ExecutionMode'));
+
+      // Act
+      const a = run(executionA).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(started).toEqual([executionA]));
+      // The record of execution A expires while its invocation is still running
+      vi.setSystemTime(Date.now() + 61_000);
+      const b = run(executionB);
+      await vi.waitFor(() => expect(started).toEqual([executionA, executionB]));
+      endA.open();
+
+      // Assess
+      await expect(a).resolves.toEqual(outcomeOfA);
+      await expect(run(executionC)).rejects.toThrow(
+        IdempotencyAlreadyInProgressError
+      );
+      endB.open();
+      await expect(b).resolves.toEqual({ by: executionB });
+      // The stored record is the one of execution B, with its result
+      await expect(run(executionC)).resolves.toEqual({ by: executionB });
       expect(started).toEqual([executionA, executionB]);
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         expect.stringContaining('another durable execution')

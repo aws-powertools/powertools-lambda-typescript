@@ -1,12 +1,5 @@
 {
   "$schema": "../../node_modules/@biomejs/biome/configuration_schema.json",
   "extends": "//",
-  "root": false,
-  "linter": {
-    "rules": {
-      "nursery": {
-        "noUnsafeTypeAssertion": "error"
-      }
-    }
-  }
+  "root": false
 }

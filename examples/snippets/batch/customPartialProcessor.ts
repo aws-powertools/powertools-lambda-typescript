@@ -77,7 +77,10 @@ class MyPartialProcessor extends BasePartialBatchProcessor {
 
       return this.successHandler(record, result);
     } catch (error) {
-      return this.failureHandler(record, error as Error);
+      return this.failureHandler(
+        record,
+        error instanceof Error ? error : new Error(String(error))
+      );
     }
   }
 }

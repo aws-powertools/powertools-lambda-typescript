@@ -23,9 +23,9 @@ app.use(async ({ reqCtx, next }) => {
 
 app.get('/profile', async (reqCtx) => {
   const userId = reqCtx.get('userId'); // (2)!
-  if (!userId) return { error: 'Not authenticated' };
+  if (typeof userId !== 'string') return { error: 'Not authenticated' };
 
-  const profile = await getUserProfile(userId as string);
+  const profile = await getUserProfile(userId);
   return { profile };
 });
 

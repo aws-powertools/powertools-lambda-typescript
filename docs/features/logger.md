@@ -499,7 +499,7 @@ The error will be logged with default key name `error`, but you can also pass yo
 
 === "handler.ts"
 
-    ```typescript hl_lines="13 20-22"
+    ```typescript hl_lines="14 22-24"
     --8<-- "examples/snippets/logger/logError.ts"
     ```
 

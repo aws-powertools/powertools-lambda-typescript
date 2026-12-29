@@ -143,7 +143,7 @@ export const handler = async (_event: unknown, context: Context) => {
   try {
     await app.resolve({}, context);
   } catch (error) {
-    if ((error as Error).name !== 'InvalidEventError') {
+    if (!(error instanceof Error) || error.name !== 'InvalidEventError') {
       throw error;
     }
   }

@@ -256,14 +256,15 @@ export const getPinnedVersion = (
   const versions = new Set(
     pinned.filter((entry) => entry.name === name).map((entry) => entry.version)
   );
-  if (versions.size !== 1) {
+  const [version] = versions;
+  if (version === undefined || versions.size !== 1) {
     throw new Error(
       `Expected exactly one version of ${name} in the lockfile, found ${
         versions.size === 0 ? 'none' : [...versions].join(', ')
       }`
     );
   }
-  return [...versions][0] as string;
+  return version;
 };
 
 const groupByName = (
@@ -348,8 +349,11 @@ export const buildOverrides = (
     if (direct.has(name)) {
       continue;
     }
-    if (new Set(entries.map((entry) => entry.version)).size === 1) {
-      overrides[name] = entries[0]?.version as string;
+    const [version, ...otherVersions] = new Set(
+      entries.map((entry) => entry.version)
+    );
+    if (version !== undefined && otherVersions.length === 0) {
+      overrides[name] = version;
       continue;
     }
     for (const entry of entries) {

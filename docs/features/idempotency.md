@@ -926,7 +926,7 @@ Below an example implementation of a custom persistence layer backed by a generi
 
 === "CustomPersistenceLayer"
 
-    ```typescript hl_lines="9 19 28 35 54 97"
+    ```typescript hl_lines="9 18 27 34 57 100"
     --8<-- "examples/snippets/idempotency/advancedBringYourOwnPersistenceLayer.ts"
     ```
 
@@ -962,7 +962,7 @@ You can set up a `responseHook` in the `IdempotentConfig` class to manipulate th
 
 === "Using an Idempotent Response Hook"
 
-    ```typescript hl_lines="16 19 27"
+    ```typescript hl_lines="17 21 30"
     --8<-- "examples/snippets/idempotency/workingWithResponseHook.ts"
     ```
 
@@ -1006,7 +1006,7 @@ When testing your Lambda function locally, you can use a local DynamoDB instance
 
 === "handler.test.ts"
 
-    ```typescript hl_lines="18"
+    ```typescript hl_lines="25"
     --8<-- "examples/snippets/idempotency/workingWithLocalDynamoDB.test.ts"
     ```
 

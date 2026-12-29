@@ -120,6 +120,7 @@ class ProviderService implements ProviderServiceInterface {
     addUserAgentMiddleware(service, 'tracer');
 
     // biome-ignore lint/suspicious/noExplicitAny: Type must be aliased as any because of this https://github.com/aws/aws-xray-sdk-node/issues/439#issuecomment-859715660
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: this method accepts any T, but the SDK only accepts clients with middlewareStack and config
     return captureAWSv3Client(service as any);
   }
 
@@ -205,6 +206,7 @@ class ProviderService implements ProviderServiceInterface {
      * @param message The message received from the `undici` channel
      */
     const onRequestStart = (message: unknown): void => {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: undici always publishes a RequestCreateMessage on the undici:request:create channel
       const { request } = message as DiagnosticsChannel.RequestCreateMessage;
       const method = request.method;
       if (method === 'CONNECT') return;
@@ -224,12 +226,12 @@ class ProviderService implements ProviderServiceInterface {
           `Root=${getXRayTraceIdFromEnv()};Parent=${subsegment.id};Sampled=${subsegment.notTraced ? '0' : '1'}`
         );
 
-        (subsegment as HttpSubsegment).http = {
+        subsegment.addAttribute('http', {
           request: {
             url: `${requestURL.protocol}//${requestURL.hostname}${requestURL.pathname}`,
             method,
           },
-        };
+        } satisfies HttpSubsegment['http']);
 
         ProviderService.#fetchSubsegments.set(request, subsegment);
       }
@@ -246,6 +248,7 @@ class ProviderService implements ProviderServiceInterface {
      */
     const onResponse = (message: unknown): void => {
       const { request, response } =
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: undici always publishes a RequestHeadersMessage on the undici:request:headers channel
         message as DiagnosticsChannel.RequestHeadersMessage;
 
       if (response.statusCode < 200) return;
@@ -293,6 +296,7 @@ class ProviderService implements ProviderServiceInterface {
      */
     const onError = (message: unknown): void => {
       const { request, error } =
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: undici always publishes a RequestErrorMessage on the undici:request:error channel
         message as DiagnosticsChannel.RequestErrorMessage;
 
       const subsegment = this.#takeFetchSubsegment(request);
@@ -391,6 +395,7 @@ class ProviderService implements ProviderServiceInterface {
   }
 
   public setLogger(logObj: unknown): void {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public setLogger method accepts unknown, and narrowing its parameter would be a breaking change
     setLogger(logObj as Logger);
   }
 

@@ -13,11 +13,7 @@ if (
 }
 
 import { Utility } from '@aws-lambda-powertools/commons';
-import type {
-  AsyncHandler,
-  HandlerMethodDecorator,
-  SyncHandler,
-} from '@aws-lambda-powertools/commons/types';
+import type { HandlerMethodDecorator } from '@aws-lambda-powertools/commons/types';
 import {
   getServiceName,
   getStringFromEnv,
@@ -345,6 +341,7 @@ class Tracer extends Utility implements TracerInterface {
         // This is needed because some aws-sdk clients like AWS.DynamoDB.DocumentDB don't comply with the same
         // instrumentation contract like most base clients.
         // For detailed explanation see: https://github.com/aws-powertools/powertools-lambda-typescript/issues/524#issuecomment-1024493662
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: T is unconstrained, and these clients keep the one to patch in an inner service property
         this.provider.captureAWSClient((service as T & { service: T }).service);
 
         return service;
@@ -444,6 +441,7 @@ class Tracer extends Utility implements TracerInterface {
                 tracerRef.addResponseAsMetadata(result, process.env._HANDLER);
               }
             } catch (error) {
+              // biome-ignore lint/nursery/noUnsafeTypeAssertion: a handler can throw any value, and checking for Error would stop recording the others
               tracerRef.addErrorAsMetadata(error as Error);
               throw error;
             } finally {
@@ -461,7 +459,7 @@ class Tracer extends Utility implements TracerInterface {
             return result;
           }
         );
-      } as SyncHandler<Handler> | AsyncHandler<Handler>;
+      };
 
       return descriptor;
     };
@@ -533,6 +531,7 @@ class Tracer extends Utility implements TracerInterface {
                 tracerRef.addResponseAsMetadata(result, methodName);
               }
             } catch (error) {
+              // biome-ignore lint/nursery/noUnsafeTypeAssertion: a method can throw any value, and checking for Error would stop recording the others
               tracerRef.addErrorAsMetadata(error as Error);
 
               throw error;

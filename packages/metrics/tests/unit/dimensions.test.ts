@@ -57,6 +57,21 @@ describe('Working with dimensions', () => {
     );
   });
 
+  it('includes additional dimension sets in the serialized output', () => {
+    // Prepare
+    const metrics = new Metrics({ namespace: DEFAULT_NAMESPACE });
+    metrics
+      .addDimension('environment', 'prod')
+      .addDimensions({ region: 'us-east-1' })
+      .addMetric('foo', MetricUnit.Count, 1);
+
+    // Act
+    const [{ Dimensions }] = metrics.serializeMetrics()._aws.CloudWatchMetrics;
+
+    // Assess
+    expect(Dimensions[1]).toEqual(['service', 'region']);
+  });
+
   it('adds default dimensions to the metric via constructor', () => {
     // Prepare
     const metrics = new Metrics({

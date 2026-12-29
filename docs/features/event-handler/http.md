@@ -250,7 +250,7 @@ You can validate any combination of `body`, `headers`, `path` parameters, and `q
     ```
 
     1. Query params are always strings — `z.coerce.number()` coerces and validates the value, typing it as `number`
-    2. Validated path parameters available via `reqCtx.valid.req.path`
+    2. Validated path parameters available via `reqCtx.valid.req.path`. They are always strings too, so coerce them the same way, e.g. `z.object({ todoId: z.coerce.number() })`
     3. `page` and `limit` are typed as `number` — no manual casting needed
     4. Validated headers available via `reqCtx.valid.req.headers`
     5. Headers are always strings — `z.coerce.number()` coerces and validates the value, typing it as `number`

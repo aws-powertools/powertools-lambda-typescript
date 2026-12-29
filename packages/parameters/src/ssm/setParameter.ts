@@ -31,7 +31,7 @@ import { SSMProvider } from './SSMProvider.js';
  *    value: 'my-value',
  *    overwrite: true,
  *  });
- *  console.log(Parameter version: ${version});
+ *  console.log(`Parameter version: ${version}`);
  * };
  * ```
  *

@@ -43,7 +43,7 @@ type InjectLambdaContextOptions = {
    */
   logEvent?: boolean;
   /**
-   * @deprecated Use {@link InjectLambdaContextOptions.resetKeys()}` instead.
+   * @deprecated Use {@link InjectLambdaContextOptions.resetKeys | `resetKeys`} instead.
    */
   clearState?: boolean;
   /**
@@ -96,8 +96,6 @@ type BaseConstructorOptions = {
   sampleRateValue?: number;
   /**
    * A custom config service that can be passed to the Logger constructor to extend the default behavior.
-   *
-   * See {@link ConfigServiceInterface} for more information.
    *
    * @deprecated Use the other Logger constructor options or `POWERTOOLS_*` environment variables instead.
    */
@@ -242,7 +240,13 @@ type ConstructorOptions = BaseConstructorOptions &
   LogBufferOption &
   CorrelationIdOption;
 
+/**
+ * Represents the first argument of the log methods: either the message, or an object with the message and other attributes.
+ */
 type LogItemMessage = string | LogAttributesWithMessage;
+/**
+ * Represents the other arguments of the log methods: either a single error or string, or any number of objects with attributes.
+ */
 type LogItemExtraInput = [Error | string] | LogAttributes[];
 
 /**

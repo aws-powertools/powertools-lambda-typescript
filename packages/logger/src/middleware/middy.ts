@@ -57,6 +57,7 @@ import type { InjectLambdaContextOptions } from '../types/Logger.js';
  * }).use(injectLambdaContext(logger, {
  *   resetKeys: true,
  * }));
+ * ```
  *
  * @param target - The Logger instance(s) to use for logging
  * @param options - Options for the middleware such as clearing state or resetting keys

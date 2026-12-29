@@ -658,6 +658,50 @@ describe('Class: Router - OpenAPI', () => {
       );
     });
 
+    it('names the route when a schema has no JSON Schema equivalent', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      app.get('/todos', () => [], {
+        validation: { req: { query: z.object({ limit: z.string() }) } },
+      });
+      app.get('/events', () => [], {
+        validation: { req: { query: z.object({ since: z.coerce.date() }) } },
+      });
+
+      // Act & Assess
+      expect(() => app.getOpenAPIDocument()).toThrow(
+        expect.objectContaining({
+          name: 'OpenAPISchemaConversionError',
+          message: expect.stringContaining(
+            "A schema from 'zod' in route GET /events can't be converted to JSON Schema (Error: Date cannot be represented in JSON Schema)"
+          ),
+          vendor: 'zod',
+          route: 'GET /events',
+          cause: new Error('Date cannot be represented in JSON Schema'),
+        })
+      );
+    });
+
+    it('describes a string that is converted to a date', () => {
+      // Prepare
+      const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });
+      const query = z.object({ since: z.string().pipe(z.coerce.date()) });
+      app.get('/events', () => [], { validation: { req: { query } } });
+
+      // Act
+      const document = app.getOpenAPIDocument();
+
+      // Assess
+      expect(document.paths['/events'].get.parameters).toEqual([
+        {
+          name: 'since',
+          in: 'query',
+          required: true,
+          schema: { type: 'string' },
+        },
+      ]);
+    });
+
     it('throws when two different schemas share a component name', () => {
       // Prepare
       const app = new Router({ openAPIDocumentFn: buildOpenAPIDocument });

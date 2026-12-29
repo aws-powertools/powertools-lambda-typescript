@@ -213,9 +213,7 @@ class ProviderService implements ProviderServiceInterface {
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: undici always publishes a RequestCreateMessage on the undici:request:create channel
       const { request } = message as DiagnosticsChannel.RequestCreateMessage;
       const method = request.method;
-      const { upgrade } = request as DiagnosticsChannel.Request & {
-        upgrade?: string;
-      };
+      const upgrade = 'upgrade' in request ? request.upgrade : undefined;
       if (method === 'CONNECT' || upgrade === 'websocket') return;
 
       const parentSubsegment = this.getSegment();

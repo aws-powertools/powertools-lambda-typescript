@@ -261,6 +261,7 @@ const subexpression = (children: Node[]): Node => ({
  */
 const slice = (start: JSONValue, end: JSONValue, step: JSONValue): Node => ({
   type: 'slice',
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: a slice stores its raw bounds as children, and the interpreter checks them before use
   children: [start as Node, end as Node, step as Node],
 });
 

@@ -522,6 +522,26 @@ class OpenAPIOperationIdConflictError extends Error {
   }
 }
 
+/**
+ * Signals that a schema can't be converted to JSON Schema, such as `z.coerce.date()` in Zod.
+ *
+ * Types without a JSON Schema equivalent must be converted from one that has it, such as a string. The error of the
+ * schema library, which doesn't know the route, is the `cause`.
+ */
+class OpenAPISchemaConversionError extends Error {
+  constructor(
+    public readonly vendor: string,
+    public readonly route: string,
+    cause: unknown
+  ) {
+    super(
+      `A schema from '${vendor}' in route ${route} can't be converted to JSON Schema (${String(cause)}). Use a type that JSON Schema can describe and convert it, for example 'z.string().pipe(z.coerce.date())' instead of 'z.coerce.date()' in Zod`,
+      { cause }
+    );
+    this.name = 'OpenAPISchemaConversionError';
+  }
+}
+
 export {
   BadRequestError,
   ConflictError,
@@ -538,6 +558,7 @@ export {
   OpenAPIDocumentFnNotSetError,
   OpenAPILocalReferenceError,
   OpenAPIOperationIdConflictError,
+  OpenAPISchemaConversionError,
   ParameterValidationError,
   RequestEntityTooLargeError,
   RequestTimeoutError,

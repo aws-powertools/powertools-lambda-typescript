@@ -355,12 +355,13 @@ class AppSyncGraphQLResolver extends Router {
     );
 
     if (aggregate) {
-      const response = await (
-        options.handler as BatchResolverAggregateHandlerFn
-      ).apply(resolveOptions?.scope ?? this, [
-        events,
-        { event: events, context },
-      ]);
+      const aggregateHandler =
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps `aggregate` as a runtime value, so the stored handler union cannot be discriminated by type; the `aggregate` flag was set when this handler was registered
+        options.handler as BatchResolverAggregateHandlerFn;
+      const response = await aggregateHandler.apply(
+        resolveOptions?.scope ?? this,
+        [events, { event: events, context }]
+      );
 
       if (!Array.isArray(response)) {
         throw new InvalidBatchResponseException(
@@ -371,6 +372,7 @@ class AppSyncGraphQLResolver extends Router {
       return response;
     }
 
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps `aggregate` as a runtime value, so the stored handler union cannot be discriminated by type; reaching this branch means the route was registered without `aggregate`
     const handler = options.handler as BatchResolverHandlerFn;
     const results: unknown[] = [];
 
@@ -429,10 +431,12 @@ class AppSyncGraphQLResolver extends Router {
       fieldName
     );
     if (resolverHandlerOptions) {
-      return (resolverHandlerOptions.handler as ResolverHandler).apply(
-        options?.scope ?? this,
-        [event.arguments, { event, context }]
-      );
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the resolver registry stores single and batch handlers under one type, so only the registry this handler came from tells them apart
+      const handler = resolverHandlerOptions.handler as ResolverHandler;
+      return handler.apply(options?.scope ?? this, [
+        event.arguments,
+        { event, context },
+      ]);
     }
 
     throw new ResolverNotFoundException(

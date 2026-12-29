@@ -9,6 +9,7 @@ nestedRouter.get('/info', ({ req }) => ({
 }));
 
 nestedRouter.post('/create', async ({ req }) => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `json()` returns `unknown`, but a parsed JSON body is always a `JSONValue`, which is what the handler has to return
   const body = (await req.json()) as JSONValue;
   return { nested: true, created: body };
 });

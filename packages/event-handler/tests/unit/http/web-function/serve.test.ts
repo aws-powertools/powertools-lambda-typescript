@@ -1,10 +1,18 @@
 import { once } from 'node:events';
 import { createServer, Server } from 'node:http';
-import { type AddressInfo, connect } from 'node:net';
+import { connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { InvokeStore, InvokeStoreBase } from '@aws/lambda-invoke-store';
 import { shouldUseInvokeStore } from '@aws-lambda-powertools/commons/utils/env';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { HttpStatusCodes, Router } from '../../../../src/http/index.js';
 import {
   createContext,
@@ -12,6 +20,7 @@ import {
   serve,
 } from '../../../../src/http/web-function/serve.js';
 import type { WebFunctionServeOptions } from '../../../../src/types/http.js';
+import { getJsonObject } from '../../../helpers/json.js';
 
 const INVOKE_STORE_OPT_IN_KEY = Symbol.for(
   'aws-lambda-powertools.commons.useInvokeStore'
@@ -31,7 +40,19 @@ const cleanUp = () => {
   for (const spy of spies.splice(0)) spy.mockRestore();
   vi.unstubAllEnvs();
   InvokeStore._testing?.reset();
-  delete (globalThis as Record<symbol, unknown>)[INVOKE_STORE_OPT_IN_KEY];
+  Reflect.deleteProperty(globalThis, INVOKE_STORE_OPT_IN_KEY);
+};
+
+/**
+ * Gets the port that a server listens on.
+ *
+ * @param server - The server, already listening on a TCP port
+ */
+const getPort = (server: Server): number => {
+  const address = server.address();
+  assert(address !== null && typeof address === 'object');
+
+  return address.port;
 };
 
 /**
@@ -41,7 +62,7 @@ const start = async (app: Router, options?: WebFunctionServeOptions) => {
   vi.stubEnv('AWS_LAMBDA_HTTP_ENDPOINT', '127.0.0.1:0');
   const server = await serve(app, { shutdown: false, ...options });
   servers.push(server);
-  const { port } = server.address() as AddressInfo;
+  const port = getPort(server);
   return `http://127.0.0.1:${port}`;
 };
 
@@ -71,10 +92,10 @@ const sendRaw = async (baseUrl: string, payload: string) => {
  * Captures the `SIGTERM` listener registered by `serve()` without installing it.
  */
 const captureShutdownListener = () => {
-  const listeners: (() => Promise<void>)[] = [];
+  const listeners: (() => unknown)[] = [];
   spies.push(
     vi.spyOn(process, 'once').mockImplementation((event, listener) => {
-      if (event === 'SIGTERM') listeners.push(listener as () => Promise<void>);
+      if (event === 'SIGTERM') listeners.push(listener);
       return process;
     })
   );
@@ -121,7 +142,9 @@ describe('Function: serve', () => {
     const listen = vi
       .spyOn(Server.prototype, 'listen')
       .mockImplementation(function (this: Server, ...args: unknown[]) {
-        (args.at(-1) as () => void)();
+        const onListening = args.at(-1);
+        assert(typeof onListening === 'function');
+        onListening();
         return this;
       });
     spies.push(listen);
@@ -143,7 +166,7 @@ describe('Function: serve', () => {
     servers.push(occupied);
     occupied.listen(0, '127.0.0.1');
     await once(occupied, 'listening');
-    const { port } = occupied.address() as AddressInfo;
+    const port = getPort(occupied);
     vi.stubEnv('AWS_LAMBDA_HTTP_ENDPOINT', `127.0.0.1:${port}`);
 
     // Act & Assess
@@ -460,7 +483,7 @@ describe('Function: serve', () => {
       const res = await fetch(`${baseUrl}/time`);
 
       // Assess
-      const { remaining } = (await res.json()) as { remaining: number };
+      const { remaining } = await getJsonObject(res);
       expect(remaining).toBeGreaterThanOrEqual(min);
       expect(remaining).toBeLessThanOrEqual(max);
     }
@@ -498,7 +521,7 @@ describe('Function: serve', () => {
       const res = await fetch(`${baseUrl}/id`);
 
       // Assess
-      const { awsRequestId } = (await res.json()) as { awsRequestId: string };
+      const { awsRequestId } = await getJsonObject(res);
       expect(awsRequestId).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
       );

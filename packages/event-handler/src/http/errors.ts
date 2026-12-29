@@ -39,7 +39,15 @@ const normalizeIssues = (
     path: issue.path && normalizeIssuePath(issue.path),
   }));
 
+/**
+ * Base class for errors that happen while matching a request to a route.
+ */
 class RouteMatchingError extends Error {
+  /**
+   * @param message - The error message
+   * @param path - The path of the request
+   * @param method - The HTTP method of the request
+   */
   constructor(
     message: string,
     public readonly path: string,
@@ -50,13 +58,27 @@ class RouteMatchingError extends Error {
   }
 }
 
+/**
+ * Signals that a path parameter in the request isn't valid, for example because it's empty.
+ */
 class ParameterValidationError extends RouteMatchingError {
+  /**
+   * @param issues - A description of each problem
+   */
   constructor(public readonly issues: string[]) {
     super(`Parameter validation failed: ${issues.join(', ')}`, '', '');
     this.name = 'ParameterValidationError';
   }
 }
 
+/**
+ * Base class for errors that become an HTTP response.
+ *
+ * When a route handler or middleware throws one of these errors and no error handler is registered for it, the router
+ * responds with its status code and a JSON body with the `statusCode`, `error`, `message`, and `details`, if any.
+ *
+ * Extend this class to create errors for other status codes.
+ */
 abstract class HttpError extends Error {
   abstract readonly statusCode: HttpStatusCode;
   abstract readonly errorType: string;
@@ -90,10 +112,18 @@ abstract class HttpError extends Error {
   }
 }
 
+/**
+ * Error for a malformed or invalid request, with status code 400 (Bad Request).
+ */
 class BadRequestError extends HttpError {
   readonly statusCode = HttpStatusCodes.BAD_REQUEST;
   readonly errorType = 'BadRequestError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -104,10 +134,18 @@ class BadRequestError extends HttpError {
   }
 }
 
+/**
+ * Error for a request with missing or invalid credentials, with status code 401 (Unauthorized).
+ */
 class UnauthorizedError extends HttpError {
   readonly statusCode = HttpStatusCodes.UNAUTHORIZED;
   readonly errorType = 'UnauthorizedError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -118,10 +156,18 @@ class UnauthorizedError extends HttpError {
   }
 }
 
+/**
+ * Error for a caller who isn't allowed to access the resource, with status code 403 (Forbidden).
+ */
 class ForbiddenError extends HttpError {
   readonly statusCode = HttpStatusCodes.FORBIDDEN;
   readonly errorType = 'ForbiddenError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -132,10 +178,18 @@ class ForbiddenError extends HttpError {
   }
 }
 
+/**
+ * Error for a route or resource that doesn't exist, with status code 404 (Not Found).
+ */
 class NotFoundError extends HttpError {
   readonly statusCode = HttpStatusCodes.NOT_FOUND;
   readonly errorType = 'NotFoundError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -146,10 +200,18 @@ class NotFoundError extends HttpError {
   }
 }
 
+/**
+ * Error for an HTTP method that the resource doesn't support, with status code 405 (Method Not Allowed).
+ */
 class MethodNotAllowedError extends HttpError {
   readonly statusCode = HttpStatusCodes.METHOD_NOT_ALLOWED;
   readonly errorType = 'MethodNotAllowedError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -160,10 +222,18 @@ class MethodNotAllowedError extends HttpError {
   }
 }
 
+/**
+ * Error for a request that took too long to arrive, with status code 408 (Request Timeout).
+ */
 class RequestTimeoutError extends HttpError {
   readonly statusCode = HttpStatusCodes.REQUEST_TIMEOUT;
   readonly errorType = 'RequestTimeoutError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -174,10 +244,18 @@ class RequestTimeoutError extends HttpError {
   }
 }
 
+/**
+ * Error for a request body that is too large, with status code 413 (Content Too Large).
+ */
 class RequestEntityTooLargeError extends HttpError {
   readonly statusCode = HttpStatusCodes.REQUEST_ENTITY_TOO_LARGE;
   readonly errorType = 'RequestEntityTooLargeError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -188,10 +266,18 @@ class RequestEntityTooLargeError extends HttpError {
   }
 }
 
+/**
+ * Error for a request that conflicts with the current state of the resource, with status code 409 (Conflict).
+ */
 class ConflictError extends HttpError {
   readonly statusCode = HttpStatusCodes.CONFLICT;
   readonly errorType = 'ConflictError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -202,10 +288,18 @@ class ConflictError extends HttpError {
   }
 }
 
+/**
+ * Error for a well-formed request with content that can't be processed, with status code 422 (Unprocessable Content).
+ */
 class UnprocessableContentError extends HttpError {
   readonly statusCode = HttpStatusCodes.UNPROCESSABLE_ENTITY;
   readonly errorType = 'UnprocessableContentError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -216,10 +310,18 @@ class UnprocessableContentError extends HttpError {
   }
 }
 
+/**
+ * Error for an unexpected failure on the server, with status code 500 (Internal Server Error).
+ */
 class InternalServerError extends HttpError {
   readonly statusCode = HttpStatusCodes.INTERNAL_SERVER_ERROR;
   readonly errorType = 'InternalServerError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -230,10 +332,18 @@ class InternalServerError extends HttpError {
   }
 }
 
+/**
+ * Error for a service that temporarily can't handle requests, with status code 503 (Service Unavailable).
+ */
 class ServiceUnavailableError extends HttpError {
   readonly statusCode = HttpStatusCodes.SERVICE_UNAVAILABLE;
   readonly errorType = 'ServiceUnavailableError';
 
+  /**
+   * @param message - The error message
+   * @param options - Options for the error, such as its `cause`
+   * @param details - More information to include in the response
+   */
   constructor(
     message?: string,
     options?: ErrorOptions,
@@ -244,10 +354,18 @@ class ServiceUnavailableError extends HttpError {
   }
 }
 
+/**
+ * Error for a request that doesn't match the validation schema of its route, with status code 422 (Unprocessable Entity).
+ */
 class RequestValidationError extends HttpError {
   readonly statusCode = HttpStatusCodes.UNPROCESSABLE_ENTITY;
   readonly errorType = 'RequestValidationError';
 
+  /**
+   * @param message - The error message
+   * @param issues - The issues reported by the schema, included in the response as `details.issues`
+   * @param options - Options for the error, such as its `cause`
+   */
   constructor(
     message?: string,
     issues?: StandardSchemaV1.FailureResult['issues'],
@@ -260,10 +378,18 @@ class RequestValidationError extends HttpError {
   }
 }
 
+/**
+ * Error for a handler response that doesn't match the validation schema of its route, with status code 500 (Internal Server Error).
+ */
 class ResponseValidationError extends HttpError {
   readonly statusCode = HttpStatusCodes.INTERNAL_SERVER_ERROR;
   readonly errorType = 'ResponseValidationError';
 
+  /**
+   * @param message - The error message
+   * @param issues - The issues reported by the schema, included in the response as `details.issues`
+   * @param options - Options for the error, such as its `cause`
+   */
   constructor(
     message?: string,
     issues?: StandardSchemaV1.FailureResult['issues'],

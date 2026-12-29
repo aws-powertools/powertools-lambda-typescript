@@ -12,10 +12,8 @@ import type {
  *
  * @example
  * ```ts
- * import {
- *   DynamoDBPersistenceLayer,
- *   idempotentLambdaHandler
- * } from '@aws-lambda-powertools/idempotency';
+ * import { idempotent } from '@aws-lambda-powertools/idempotency';
+ * import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
  * import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
  *
  * class MyLambdaFunction implements LambdaInterface {
@@ -24,22 +22,20 @@ import type {
  *     return "Hello World";
  *   }
  * }
- * export myLambdaHandler new MyLambdaFunction();
+ * const myLambdaHandler = new MyLambdaFunction();
  * export const handler = myLambdaHandler.handler.bind(myLambdaHandler);
  * ```
  *
- * Similar to decoratoring a handler you can use the decorator on any other function.
+ * Similar to decorating a handler you can use the decorator on any other function.
  * @example
  * ```ts
- * import {
- *   DynamoDBPersistenceLayer,
- *   idempotentFunction
- * } from '@aws-lambda-powertools/idempotency';
+ * import { idempotent } from '@aws-lambda-powertools/idempotency';
+ * import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
  * import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
  *
  * class MyClass implements LambdaInterface {
- *   public async handler(event: unknown, _context: unknown) {
- *     for(const record of event.records){
+ *   public async handler(event: { records: Record<string, unknown>[] }, _context: unknown) {
+ *     for (const record of event.records) {
  *       await this.process(record);
  *     }
  *   }

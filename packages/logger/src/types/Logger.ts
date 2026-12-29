@@ -240,7 +240,13 @@ type ConstructorOptions = BaseConstructorOptions &
   LogBufferOption &
   CorrelationIdOption;
 
+/**
+ * First argument of the log methods: either the message, or an object with the message and other attributes.
+ */
 type LogItemMessage = string | LogAttributesWithMessage;
+/**
+ * Other arguments of the log methods: either a single error or string, or any number of objects with attributes.
+ */
 type LogItemExtraInput = [Error | string] | LogAttributes[];
 
 /**

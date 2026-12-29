@@ -138,6 +138,28 @@ const unsupportedMethodRequest = (classified: ClassifiedEvent): Request => {
   return new Request(new URL(path, 'https://localhost/'));
 };
 
+/**
+ * Router for HTTP APIs, which matches each request to a route handler and converts what the handler returns into a response.
+ *
+ * It works with events from API Gateway REST and HTTP APIs, Application Load Balancer (ALB), and Lambda Function URLs.
+ *
+ * @example
+ * ```typescript
+ * import { Router } from '@aws-lambda-powertools/event-handler/http';
+ * import type { Context } from 'aws-lambda';
+ *
+ * const app = new Router();
+ *
+ * app.get('/todos/:todoId', async ({ params }) => {
+ *   return { id: params.todoId };
+ * });
+ *
+ * export const handler = async (event: unknown, context: Context) =>
+ *   app.resolve(event, context);
+ * ```
+ *
+ * @typeParam TEnv - The types of the request-scoped and shared stores
+ */
 class Router<TEnv extends Env = Env> {
   /**
    * @deprecated This property is deprecated and will be removed in a future major version, please use `requestContext.shared` instead.

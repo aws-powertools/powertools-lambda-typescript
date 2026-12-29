@@ -18,6 +18,9 @@ type OnPublishHandlerSyncFn = (
   context: Context
 ) => unknown;
 
+/**
+ * Events received by an `onPublish` handler that processes all events at once, i.e. with the `aggregate` option.
+ */
 type OnPublishAggregatePayload = Array<{
   payload: Anything;
   id: string;
@@ -38,18 +41,29 @@ type OnPublishHandlerSyncAggregateFn = (
   context: Context
 ) => unknown[];
 
+/**
+ * Results returned by an `onPublish` handler that processes all events at once, one for each event `id`.
+ *
+ * Each result has either the `payload` to publish or an `error`.
+ */
 type OnPublishAggregateOutput<T = unknown> = Array<{
   payload?: T;
   error?: string;
   id: string;
 }>;
 
+/**
+ * Result of processing one published event, with either the `payload` to publish or an `error`.
+ */
 type OnPublishEventPayload<T = unknown> = {
   payload?: T;
   error?: string;
   id: string;
 };
 
+/**
+ * Response sent to AppSync Events after processing published events.
+ */
 type OnPublishOutput<T = unknown> = {
   events: Array<OnPublishEventPayload<T>>;
 };

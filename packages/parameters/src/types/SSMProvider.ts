@@ -87,6 +87,9 @@ interface SSMGetOptionsTransformNone extends SSMGetOptionsBase {
   transform?: never;
 }
 
+/**
+ * Options for the {@link SSMProvider.get | `SSMProvider.get()`} method.
+ */
 type SSMGetOptions =
   | SSMGetOptionsTransformJson
   | SSMGetOptionsTransformBinary
@@ -97,6 +100,9 @@ type ParameterType = 'String' | 'StringList' | 'SecureString';
 
 type ParameterTier = 'Standard' | 'Advanced' | 'Intelligent-Tiering';
 
+/**
+ * Options for the {@link SSMProvider.set | `SSMProvider.set()`} method.
+ */
 type SSMSetOptions = {
   /**
    * The parameter value
@@ -198,6 +204,9 @@ interface SSMGetMultipleOptionsTransformNone extends SSMGetMultipleOptionsBase {
   transform?: never;
 }
 
+/**
+ * Options for the {@link SSMProvider.getMultiple | `SSMProvider.getMultiple()`} method.
+ */
 type SSMGetMultipleOptions =
   | SSMGetMultipleOptionsTransformJson
   | SSMGetMultipleOptionsTransformBinary

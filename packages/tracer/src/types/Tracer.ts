@@ -8,12 +8,10 @@ import type { ConfigServiceInterface } from './ConfigServiceInterface.js';
  * Usage:
  * @example
  * ```typescript
- * const customConfigService: ConfigServiceInterface;
  * const tracerOptions: TracerOptions = {
- *   enabled?: true,
- *   serviceName?: 'serverlessAirline',
- *   captureHTTPsRequests?: true,
- *   customConfigService?: customConfigService, // Only needed for advanced uses
+ *   enabled: true,
+ *   serviceName: 'serverlessAirline',
+ *   captureHTTPsRequests: true,
  * };
  *
  * const tracer = new Tracer(tracerOptions);
@@ -102,17 +100,31 @@ type CaptureMethodOptions = {
   captureResponse?: boolean;
 };
 
+/**
+ * Any class method.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type AnyClassMethod = (...args: any[]) => any;
+/**
+ * Any class.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: this is a generic type that is intentionally open
 type AnyClass = new (...args: any[]) => any;
 
+/**
+ * Decorator returned by {@link Tracer.captureMethod | `Tracer.captureMethod()`}.
+ *
+ * @typeParam T - The class that the decorated method belongs to
+ */
 type MethodDecorator<T extends AnyClass> = (
   target: InstanceType<T>,
   propertyKey: string | symbol,
   descriptor: TypedPropertyDescriptor<AnyClassMethod>
 ) => void;
 
+/**
+ * Interface for the {@link Tracer | `Tracer`} class.
+ */
 interface TracerInterface {
   addErrorAsMetadata(error: Error, remote?: boolean): void;
   addResponseAsMetadata(data?: unknown, methodName?: string): void;

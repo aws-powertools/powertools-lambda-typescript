@@ -177,6 +177,9 @@ type MetricDefinition = {
   StorageResolution?: MetricResolution;
 };
 
+/**
+ * Interface for the {@link Metrics | `Metrics`} class.
+ */
 interface MetricsInterface {
   /**
    * Add a dimension to metrics.

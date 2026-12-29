@@ -208,6 +208,11 @@ export const isALBEvent = (event: unknown): event is ALBEvent => {
   return isRecord(event.requestContext.elb);
 };
 
+/**
+ * Type guard to check if a string is an HTTP method supported by the router.
+ *
+ * @param method - The string to check, in uppercase
+ */
 export const isHttpMethod = (method: string): method is HttpMethod => {
   return Object.keys(HttpVerbs).includes(method);
 };
@@ -244,14 +249,6 @@ export const isBinaryResult = (
   );
 };
 
-/**
- * Type guard to check if the provided result is an API Gateway Proxy result.
- *
- * We use this function to ensure that the result is an object and has the
- * required properties without adding a dependency.
- *
- * @param result - The result to check
- */
 const PROXY_RESULT_KEYS = new Set([
   'statusCode',
   'body',
@@ -262,6 +259,14 @@ const PROXY_RESULT_KEYS = new Set([
   'statusDescription',
 ]);
 
+/**
+ * Type guard to check if the provided result is an API Gateway Proxy result.
+ *
+ * We use this function to ensure that the result is an object and has the
+ * required properties without adding a dependency.
+ *
+ * @param result - The result to check
+ */
 export const isExtendedAPIGatewayProxyResult = (
   result: unknown
 ): result is ExtendedAPIGatewayProxyResult => {

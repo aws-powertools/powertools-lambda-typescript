@@ -153,6 +153,9 @@ type ParseFunction = {
       : ParsedResult<unknown, InferOutput<T>>;
 };
 
+/**
+ * The inferred output of the schema, which is the type of the data after parsing.
+ */
 type InferOutput<Schema extends StandardSchemaV1> = NonNullable<
   Schema['~standard']['types']
 >['output'];

@@ -14,6 +14,9 @@ const KinesisDataStreamRecordPayload = z.object({
   data: Base64Encoded(z.any()),
 });
 
+/**
+ * Zod schema for a record inside a Kinesis Data Stream event.
+ */
 const KinesisDataStreamRecord = z.object({
   eventSource: z.literal('aws:kinesis'),
   eventVersion: z.string(),

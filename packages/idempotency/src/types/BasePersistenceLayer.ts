@@ -1,6 +1,13 @@
 import type { IdempotencyConfig } from '../IdempotencyConfig.js';
 import type { IdempotencyRecord } from '../persistence/IdempotencyRecord.js';
 
+/**
+ * Options for configuring a persistence layer.
+ *
+ * @property config - The idempotency configuration
+ * @property functionName - The name of the function, used as part of the idempotency key
+ * @property keyPrefix - The prefix of the idempotency key, instead of the default one based on the name of the Lambda function
+ */
 type BasePersistenceLayerOptions = {
   config: IdempotencyConfig;
   functionName?: string;
@@ -29,6 +36,9 @@ type PersistenceOperationOptions = {
   owner?: string;
 };
 
+/**
+ * Interface for the persistence layers that store idempotency records.
+ */
 interface BasePersistenceLayerInterface {
   configure(options?: BasePersistenceLayerOptions): void;
   isPayloadValidationEnabled(): boolean;

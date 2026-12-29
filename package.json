@@ -32,7 +32,7 @@
     "docs:docker:build": "docker build -t powertools-typescript/docs ./docs/",
     "docs:docker:run": "npm run docs:api && docker run --rm -it -p 8000:8000 -v ${PWD}:/docs powertools-typescript/docs",
     "docs:local:setup": "${PYTHON:-python$(cut -d. -f1,2 docs/.python-version)} -m venv --clear .venv && .venv/bin/pip install --require-hashes -r docs/requirements.txt",
-    "docs:local:run": "npm run docs:api && .venv/bin/mkdocs serve",
+    "docs:local:run": "npm run docs:api && .venv/bin/zensical serve",
     "docs:api": "doctypes build",
     "docs:api:check": "doctypes check --strict",
     "postpublish": "git restore .",

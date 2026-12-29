@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf site
-          mkdocs build
+          zensical build --strict
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:

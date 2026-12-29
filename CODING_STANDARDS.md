@@ -116,4 +116,4 @@ When unsure, copy the pattern of an existing test in the same package.
 
 ## Documentation
 
-Feature work updates the MkDocs site in `docs/features/<utility>.md`. Code examples are real TypeScript files in `examples/snippets/<utility>/`, included via `--8<--` snippet syntax — `examples/snippets` is a workspace that CI lints and type-checks, so every doc example must compile.
+Feature work updates the documentation site in `docs/features/<utility>.md`. Code examples are real TypeScript files in `examples/snippets/<utility>/`, included via `--8<--` snippet syntax — `examples/snippets` is a workspace that CI lints and type-checks, so every doc example must compile.

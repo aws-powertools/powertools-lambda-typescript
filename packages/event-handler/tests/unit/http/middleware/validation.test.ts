@@ -1,7 +1,8 @@
 import { setTimeout } from 'node:timers/promises';
+import { isRecord } from '@aws-lambda-powertools/commons/typeutils';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import * as v from 'valibot';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { assert, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   RequestValidationError,
@@ -9,6 +10,18 @@ import {
 } from '../../../../src/http/errors.js';
 import { HttpVerbs, Router } from '../../../../src/http/index.js';
 import { createTestEvent } from '../helpers.js';
+
+/**
+ * Gets the validated response parts that the validation middleware adds to the request context.
+ *
+ * @param reqCtx - The request context to read from
+ */
+const getValidatedResponse = (reqCtx: object): Record<string, unknown> => {
+  assert('valid' in reqCtx && isRecord(reqCtx.valid));
+  assert(isRecord(reqCtx.valid.res));
+
+  return reqCtx.valid.res;
+};
 
 describe('Router Validation Integration', () => {
   let app: Router;
@@ -334,14 +347,16 @@ describe('Router Validation Integration', () => {
 
   it('keeps __proto__ an own property of the query data', async () => {
     // Prepare
-    let captured: Record<string, unknown> | undefined;
+    let captured: unknown;
+    const plainObject: Record<string, unknown> = {};
     const querySchema = {
       '~standard': {
         version: 1,
         vendor: 'custom',
         validate: (value: unknown) => {
-          captured = value as Record<string, unknown>;
-          return { value: captured };
+          assert(isRecord(value));
+          captured = value;
+          return { value };
         },
       },
     } as const;
@@ -358,8 +373,9 @@ describe('Router Validation Integration', () => {
 
     // Assess
     expect(result.statusCode).toBe(200);
-    expect(Object.hasOwn(captured as object, '__proto__')).toBe(true);
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    assert(isRecord(captured));
+    expect(Object.hasOwn(captured, '__proto__')).toBe(true);
+    expect(plainObject.polluted).toBeUndefined();
   });
 
   it('validates and serializes a JSON object body in ExtendedAPIGatewayProxyResult', async () => {
@@ -471,8 +487,8 @@ describe('Router Validation Integration', () => {
     // Prepare
     const responseSchema = z.object({ id: z.string(), name: z.string() });
 
-    // @ts-expect-error TS2345 testing for validation failure
     app.get('/users/:id', () => ({ id: '123' }), {
+      // @ts-expect-error - testing for validation failure
       validation: { res: { body: responseSchema } },
     });
 
@@ -1108,10 +1124,7 @@ describe('Router Validation Integration', () => {
       let validatedKeys: string[] = [];
       app.use(async ({ reqCtx, next }) => {
         await next();
-        validatedKeys = Object.keys(
-          (reqCtx as unknown as { valid: { res: Record<string, unknown> } })
-            .valid.res
-        );
+        validatedKeys = Object.keys(getValidatedResponse(reqCtx));
       });
       app.get('/users', () => ({ id: '1' }), {
         validation: { res: validation },
@@ -1130,9 +1143,7 @@ describe('Router Validation Integration', () => {
     let validatedBody: unknown;
     app.use(async ({ reqCtx, next }) => {
       await next();
-      validatedBody = (
-        reqCtx as unknown as { valid: { res: { body: unknown } } }
-      ).valid.res.body;
+      validatedBody = getValidatedResponse(reqCtx).body;
     });
     app.get('/users', () => ({ id: '1' }), {
       validation: { res: { body: z.object({ id: z.string() }) } },
@@ -1168,7 +1179,7 @@ describe('Router Validation Integration', () => {
     // Prepare
     let cause: unknown;
     app.errorHandler(RequestValidationError, async (error) => {
-      cause = (error.cause as Error | undefined)?.message;
+      cause = error.cause;
       return { handled: true };
     });
     app.post('/users', () => ({ ok: true }), {
@@ -1183,14 +1194,15 @@ describe('Router Validation Integration', () => {
     await app.resolve(event, context);
 
     // Assess
-    expect(cause).toBe('Invalid JSON body');
+    assert(cause instanceof Error);
+    expect(cause.message).toBe('Invalid JSON body');
   });
 
   it('passes the invalid JSON response body cause to an error handler', async () => {
     // Prepare
     let cause: unknown;
     app.errorHandler(ResponseValidationError, async (error) => {
-      cause = (error.cause as Error | undefined)?.message;
+      cause = error.cause;
       return { handled: true };
     });
     app.get(
@@ -1206,7 +1218,8 @@ describe('Router Validation Integration', () => {
     await app.resolve(createTestEvent('/users', 'GET'), context);
 
     // Assess
-    expect(cause).toBe('Invalid JSON body');
+    assert(cause instanceof Error);
+    expect(cause.message).toBe('Invalid JSON body');
   });
 
   it('reports an invalid JSON request body as a request validation error', async () => {

@@ -122,6 +122,7 @@ class RouteHandlerRegistry {
       this.#regexRoutes.set(route.id, {
         ...route,
         ...compiled,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps routes under the widest schema types, and a route narrowed to `TReq`, `TResBody` and `TRes` cannot be assigned to it because handler parameters are contravariant
       } as DynamicRoute);
       return;
     }
@@ -129,6 +130,7 @@ class RouteHandlerRegistry {
       const dynamicRoute = {
         ...route,
         ...compiled,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps routes under the widest schema types, and a route narrowed to `TReq`, `TResBody` and `TRes` cannot be assigned to it because handler parameters are contravariant
       } as DynamicRoute;
       if (this.#dynamicRoutesSet.has(route.id)) {
         this.#logger.warn(
@@ -151,7 +153,8 @@ class RouteHandlerRegistry {
           `Handler for method: ${route.method} and path: ${route.path} already exists. The previous handler will be replaced.`
         );
       }
-      this.#staticRoutes.set(route.id, route as unknown as Route);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keeps routes under the widest schema types, and a route narrowed to `TReq`, `TResBody` and `TRes` cannot be assigned to it because handler parameters are contravariant
+      this.#staticRoutes.set(route.id, route as Route);
     }
   }
   /**
@@ -186,6 +189,7 @@ class RouteHandlerRegistry {
     const staticRoute = this.#staticRoutes.get(routeId);
     if (staticRoute != null) {
       return {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a stored route may carry a handler typed with validation schemas, which the untyped `RouteHandler` the resolver returns cannot represent because handler parameters are contravariant
         handler: staticRoute.handler as RouteHandler,
         route: `${method} ${getPathString(staticRoute.path)}`,
         rawParams: {},
@@ -220,7 +224,7 @@ class RouteHandlerRegistry {
     for (const route of routeHandlerRegistry.getRoutes()) {
       this.register(
         new Route(
-          route.method as HttpMethod,
+          route.method,
           resolvePrefixedPath(route.path, options?.prefix),
           route.handler,
           route.middleware,
@@ -256,6 +260,7 @@ class RouteHandlerRegistry {
     }
 
     return {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a stored route may carry a handler typed with validation schemas, which the untyped `RouteHandler` the resolver returns cannot represent because handler parameters are contravariant
       handler: route.handler as RouteHandler,
       route: `${method} ${getPathString(route.path)}`,
       params: processedParams,

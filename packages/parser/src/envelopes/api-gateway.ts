@@ -27,7 +27,7 @@ export const ApiGatewayEnvelope = {
       return getExtendedSchema(schema).parse(data).body;
     } catch (error) {
       throw new ParseError('Failed to parse API Gateway body', {
-        cause: error as Error,
+        cause: error,
       });
     }
   },

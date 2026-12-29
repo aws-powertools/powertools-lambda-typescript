@@ -36,6 +36,7 @@ describe('Class: Router - resolveRequest', () => {
     // Prepare
     const app = new Router();
     app.post('/echo', async ({ req }) => ({
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: `json()` returns `unknown`, but a parsed JSON body is always a `JSONValue`, which is what the handler has to return
       received: (await req.json()) as JSONValue,
     }));
 

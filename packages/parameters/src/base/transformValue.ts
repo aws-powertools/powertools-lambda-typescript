@@ -65,6 +65,7 @@ const transformValue = (
 
     // If the transform is `json` or `auto` and the key ends with `.json`, parse the value as JSON
     if (isJsonTransform || isAutoJsonTransform) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: successful JSON.parse output satisfies the JSONValue return contract
       return JSON.parse(valueToTransform) as JSONValue;
       // If the transform is `binary` or `auto` and the key ends with `.binary`, decode the value from base64
     }
@@ -76,6 +77,7 @@ const transformValue = (
     }
   } catch (error) {
     if (throwOnTransformError)
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: JSON.parse and the base64 decoder throw Error instances
       throw new TransformParameterError(transform, (error as Error).message);
 
     return;

@@ -138,10 +138,13 @@ const getParametersByName = <ExplicitUserProvidedType = undefined>(
     DEFAULT_PROVIDERS.ssm = new SSMProvider();
   }
 
-  return (DEFAULT_PROVIDERS.ssm as SSMProvider).getParametersByName(
-    parameters,
-    options
-  ) as Promise<SSMGetParametersByNameOutput<ExplicitUserProvidedType>>;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the shared registry exposes the base provider interface, while this key is initialized only with SSMProvider
+  const provider = DEFAULT_PROVIDERS.ssm as SSMProvider;
+  const result = provider.getParametersByName(parameters, options);
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic output is the public contract selected by the caller's explicit type for each returned parameter
+  return result as Promise<
+    SSMGetParametersByNameOutput<ExplicitUserProvidedType>
+  >;
 };
 
 export { getParametersByName };

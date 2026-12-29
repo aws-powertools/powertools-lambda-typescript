@@ -23,7 +23,7 @@ const getMissingConfigErrorName = async (): Promise<string> => {
     await getConfig('does-not-exist', { ...baseOptions, throwOnMissing: true });
     return 'no error thrown';
   } catch (error) {
-    return (error as Error).name;
+    return error instanceof Error ? error.name : 'UnknownError';
   }
 };
 

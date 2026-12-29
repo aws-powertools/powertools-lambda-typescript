@@ -27,7 +27,7 @@ export const VpcLatticeV2Envelope = {
       return getExtendedSchema(schema).parse(data).body;
     } catch (error) {
       throw new ParseError('Failed to parse VPC Lattice v2 body', {
-        cause: error as Error,
+        cause: error,
       });
     }
   },

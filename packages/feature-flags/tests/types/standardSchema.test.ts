@@ -163,10 +163,10 @@ describe('Type: Standard Schema evaluation', () => {
     // Prepare
     const flags = prepare();
     // Act
-    // @ts-expect-error The fallback must match the schema's input type.
     const result = flags.evaluate({
       name: 'settings',
       default: 10,
+      // @ts-expect-error The fallback must match the schema's input type.
       schema: settingsSchema,
     });
     // Assess

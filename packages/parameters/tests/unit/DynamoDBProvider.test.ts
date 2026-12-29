@@ -95,6 +95,7 @@ describe('Class: DynamoDBProvider', () => {
       const awsSdkV3Client = {};
       const options: DynamoDBProviderOptions = {
         tableName: 'test-table',
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid client exercises the constructor's fallback to the default SDK client
         awsSdkV3Client: awsSdkV3Client as DynamoDBClient,
       };
 
@@ -253,6 +254,7 @@ describe('Class: DynamoDBProvider', () => {
             id: 'override-name',
           }),
           ProjectionExpression: 'override-value',
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately supplies the excluded Key option to verify the provider overrides it
         } as unknown as GetItemCommandInput,
       });
 
@@ -522,6 +524,7 @@ describe('Class: DynamoDBProvider', () => {
           ConsistentRead: true,
           ProjectionExpression: 'sort, val',
           Limit: 10,
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately supplies excluded query options to verify the provider overrides them
         } as unknown as QueryCommandInput,
       });
 

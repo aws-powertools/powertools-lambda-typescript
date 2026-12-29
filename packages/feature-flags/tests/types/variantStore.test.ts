@@ -45,10 +45,10 @@ describe('Type: Variant evaluation', () => {
     // Act
     // @ts-expect-error Variant stores require a full Variant fallback.
     const primitive = flags.evaluate({ name: 'ui', default: false });
-    // @ts-expect-error Variant stores do not accept schemas.
     const schema = flags.evaluate({
       name: 'ui',
       default: fallback,
+      // @ts-expect-error Variant stores do not accept schemas.
       schema: settingsSchema,
     });
     // @ts-expect-error Every Variant batch fallback must be a Variant.

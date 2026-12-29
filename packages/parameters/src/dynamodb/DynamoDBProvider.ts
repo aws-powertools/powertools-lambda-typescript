@@ -230,7 +230,7 @@ import type {
  * For more usage examples, see [our documentation](https://docs.aws.amazon.com/powertools/typescript/latest/features/parameters/).
  */
 class DynamoDBProvider extends BaseProvider {
-  public declare client: DynamoDBClient;
+  declare public client: DynamoDBClient;
   protected keyAttr = 'id';
   protected sortAttr = 'sk';
   protected tableName: string;
@@ -238,6 +238,7 @@ class DynamoDBProvider extends BaseProvider {
 
   public constructor(config: DynamoDBProviderOptions) {
     super({
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the SDK constructor requires its concrete config type while BaseProvider intentionally accepts unknown client configuration
       awsSdkV3ClientPrototype: DynamoDBClient as new (
         config?: unknown
       ) => DynamoDBClient,
@@ -291,6 +292,7 @@ class DynamoDBProvider extends BaseProvider {
       InferredFromOptionsType
     >
   > {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic get return type is the public contract selected by the caller's explicit type and options
     return super.get(name, options) as Promise<
       GetMaybeUndefined<
         DynamoDBGetOutput<ExplicitUserProvidedType, InferredFromOptionsType>,
@@ -341,6 +343,7 @@ class DynamoDBProvider extends BaseProvider {
       >
     | undefined
   > {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic getMultiple return type is the public contract selected by the caller's explicit type and options
     return super.getMultiple(path, options) as Promise<
       | DynamoDBGetMultipleOutput<
           ExplicitUserProvidedType,

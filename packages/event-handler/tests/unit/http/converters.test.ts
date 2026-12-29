@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import {
   HttpVerbs,
   MULTI_VALUE_HEADERS_ALLOWLIST,
@@ -1077,11 +1077,9 @@ describe('Converters', () => {
         try {
           proxyEventToWebRequest(event);
         } catch (err) {
-          expect(err).toBeInstanceOf(InvalidHttpMethodError);
-          expect((err as Error).name).toBe('InvalidHttpMethodError');
-          expect((err as Error).message).toBe(
-            'HTTP method CONNECT is not supported.'
-          );
+          assert(err instanceof InvalidHttpMethodError);
+          expect(err.name).toBe('InvalidHttpMethodError');
+          expect(err.message).toBe('HTTP method CONNECT is not supported.');
         }
       }
     );

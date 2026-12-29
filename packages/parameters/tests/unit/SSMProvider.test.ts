@@ -104,6 +104,7 @@ describe('Class: SSMProvider', () => {
       // Prepare
       const awsSdkV3Client = {};
       const options: SSMProviderOptions = {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid client exercises the constructor's fallback to the default SDK client
         awsSdkV3Client: awsSdkV3Client as SSMClient,
       };
 
@@ -939,9 +940,9 @@ describe('Class: SSMProvider', () => {
       // Assess
       expect(error).toBeInstanceOf(GetParameterError);
       expect(error).not.toBeInstanceOf(ParameterNotFoundError);
-      expect((error as GetParameterError).cause).toBeInstanceOf(
-        ParameterNotFound
-      );
+      if (error instanceof GetParameterError) {
+        expect(error.cause).toBeInstanceOf(ParameterNotFound);
+      }
     });
 
     it('rethrows non not-found errors even when throwOnMissing is set', async () => {
@@ -1289,10 +1290,12 @@ describe('Class: SSMProvider', () => {
 
       // Assess
       expect(error).toBeInstanceOf(GetParameterError);
-      expect((error as GetParameterError).message).toBe(
-        'Failed to fetch parameters: /foo/bar, /foo/baz'
-      );
-      expect((error as GetParameterError).cause).toStrictEqual(cause);
+      if (error instanceof GetParameterError) {
+        expect(error.message).toBe(
+          'Failed to fetch parameters: /foo/bar, /foo/baz'
+        );
+        expect(error.cause).toStrictEqual(cause);
+      }
     });
 
     it('returns every name of the batch as an error when the request fails and throwOnError is false', async () => {

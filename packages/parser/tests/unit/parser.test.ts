@@ -217,6 +217,7 @@ describe('Parser', () => {
       '~standard': {
         version: 1,
         vendor: 'test',
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the test validator receives the string passed to parse and returns it as its declared output
         validate: async (value) => ({ value: value as string }),
       },
     };

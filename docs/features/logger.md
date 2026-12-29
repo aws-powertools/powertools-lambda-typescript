@@ -58,7 +58,7 @@ These settings will be used across all logs emitted:
 
 See all environment variables in the [Environment variables](../environment-variables.md) section.
 
-Check the source code to learn more about [Logger constructor options](https://github.com/aws-powertools/powertools-lambda-typescript/blob/main/packages/logger/src/types/Logger.ts){target="_blank"}.
+Check the API reference to learn more about [Logger constructor options](../api/logger/types.md#ConstructorOptions).
 
 #### Example using AWS Serverless Application Model (SAM)
 

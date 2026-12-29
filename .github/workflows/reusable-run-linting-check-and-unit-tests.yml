@@ -132,6 +132,8 @@ jobs:
       - *setup_dependencies
       - name: Run linting
         run: npm run lint:markdown
+      - name: Check API reference
+        run: npm run docs:api:check
   unit-tests-complete:
     # Single stable context (`run-unit-tests / unit-tests-complete`) that branch protection can
     # require, so that adding a Node.js version or a workspace to the `code-quality` matrix

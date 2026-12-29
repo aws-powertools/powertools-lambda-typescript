@@ -38,8 +38,9 @@ venv
 site
 .cache
 
-# Generated API documentation (from TypeDoc)
-/api
+# Generated API reference (from doctypes)
+/docs/api/**/*.md
+!/docs/api/index.md
 
 # Layer temp files
 tmp

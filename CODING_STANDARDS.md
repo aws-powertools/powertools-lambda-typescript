@@ -29,10 +29,13 @@ Match the existing style of the surrounding code. House conventions:
 - `async/await` for asynchronous code.
 - `for...of` for array iteration; `Object.entries` / `Object.keys` / `Object.values` for object iteration.
 - Specific types first, `unknown` when the type is genuinely unknown, `any` only when unavoidable.
-- Fix type errors at their source; a cast (`as Type`, and especially `as unknown as Type`) is a last resort for genuine boundaries, paired with a comment explaining why it's safe.
+- Fix type errors at their source; a cast (`as Type`, and especially `as unknown as Type`) is a last resort for genuine boundaries.
+- In both `src` and `tests`, justify a cast the compiler can't prove safe with `// biome-ignore lint/nursery/noUnsafeTypeAssertion: <reason>` on the line above. Packages that don't enable the rule yet report that comment as unused; keep it, the warning goes away once the rule is on.
 - `import type` / `export type` for type-only imports and exports.
 - `null` means the absence of a value; `undefined` means a value not yet set or initialized. Pick the one that matches the meaning.
 - Descriptive, spelled-out names; readability over cleverness.
+- Write new `src` code without inline comments. Put explanations that callers or maintainers need in the symbol's JSDoc, and the reason for a change in the commit message and PR description. Leave existing inline comments alone unless you're changing the code they describe.
+- Comments our tools read are the exception: `biome-ignore` and `@ts-expect-error`, both with a reason, and `v8 ignore`.
 - To suppress a type error, use `@ts-expect-error` with a reason (`@ts-ignore` is a lint error).
 - Biome organizes imports on save/commit; leave import ordering to it.
 

@@ -243,11 +243,9 @@ describe('Logger E2E tests, basic functionalities middy usage', () => {
         expect(filteredLogs).toHaveLength(1);
         const logObject = TestInvocationLogs.parseFunctionLog(filteredLogs[0]);
         // Check that the arbitrary object is logged correctly
-        expect(logObject).toHaveProperty(objectKey);
-        const arbitrary = logObject[objectKey] as APIGatewayAuthorizerResult;
-        expect(arbitrary.principalId).toBe(objectData);
-        expect(arbitrary.policyDocument).toEqual(
-          expect.objectContaining({
+        expect(logObject[objectKey]).toMatchObject({
+          principalId: objectData,
+          policyDocument: {
             Version: 'Version 1',
             Statement: [
               {
@@ -256,8 +254,8 @@ describe('Logger E2E tests, basic functionalities middy usage', () => {
                 Resource: '*',
               },
             ],
-          })
-        );
+          },
+        } satisfies APIGatewayAuthorizerResult);
       }
     });
   });

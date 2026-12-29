@@ -18,8 +18,8 @@ const logger = new Logger({
 
 logger.debug('a never buffered debug log');
 
-export const handlerManual = (event: unknown) => {
-  logger.addContext({} as Context); // we want only the cold start value
+export const handlerManual = (event: unknown, context: Context) => {
+  logger.addContext(context);
   logger.setCorrelationId(event, correlationPaths.EVENT_BRIDGE);
 
   logger.debug('a buffered debug log');

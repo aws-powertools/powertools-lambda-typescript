@@ -19,8 +19,9 @@
 const compareStringsByCodePoint = (left: string, right: string): number => {
   let index = 0;
   while (index < left.length && index < right.length) {
-    // The bounds above ensure both code points exist at this index.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the loop condition keeps the index within both strings, so codePointAt() never returns undefined
     const leftCodePoint = left.codePointAt(index) as number;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the loop condition keeps the index within both strings, so codePointAt() never returns undefined
     const rightCodePoint = right.codePointAt(index) as number;
     if (leftCodePoint !== rightCodePoint) {
       return leftCodePoint - rightCodePoint;

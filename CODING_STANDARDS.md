@@ -9,7 +9,6 @@ Reference for writing code and tests in this repo. Rules are grouped by concern;
 - Import across packages by package name (`import { myFunction } from '@aws-lambda-powertools/commons'`), with the dependency declared in the importing package's `package.json`. Relative paths stay within a package and always carry the `.js` extension (`from './utils.js'`).
 - Utilities and types shared by two or more packages belong in `@aws-lambda-powertools/commons`.
 - Sibling-package dependencies (including peerDependencies) are exact pins matching the current lockstep version (`"@aws-lambda-powertools/commons": "2.35.0"`), no range specifiers.
-- Third-party peerDependencies list every version that works (`"zod": "^3.25.0 || ^4.0.0"`), and the package also has the library as a devDependency with a different range (`"zod": "^4.6.7"`). Otherwise, Dependabot replaces the peer range with the latest version.
 
 ## Package anatomy
 

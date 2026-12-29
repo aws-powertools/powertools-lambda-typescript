@@ -236,7 +236,7 @@ class Metrics extends Utility implements MetricsInterface {
    *
    * A dimension is a key-value pair that is used to group metrics, and it is included in all metrics emitted after it is added.
    * Invalid dimensions are skipped and a warning is logged: the name and the value must be non empty strings, the name can be
-   * at most {@link MAX_DIMENSION_NAME_LENGTH | 255} characters and the value at most {@link MAX_DIMENSION_VALUE_LENGTH | 1,024},
+   * at most 255 characters and the value at most 1,024,
    * and the name cannot be `_aws`, which the EMF specification reserves for the metric directive.
    *
    * When calling the {@link Metrics.publishStoredMetrics | `publishStoredMetrics()`} method, the dimensions are cleared. This type of
@@ -996,6 +996,7 @@ class Metrics extends Utility implements MetricsInterface {
    *   metrics.addMetric('successfulBooking', MetricUnit.Count, 1);
    *   metrics.publishStoredMetrics();
    * };
+   * ```
    */
   public singleMetric(): Metrics {
     return new Metrics({

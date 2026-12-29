@@ -43,7 +43,7 @@ type InjectLambdaContextOptions = {
    */
   logEvent?: boolean;
   /**
-   * @deprecated Use {@link InjectLambdaContextOptions.resetKeys()}` instead.
+   * @deprecated Use {@link InjectLambdaContextOptions.resetKeys | `resetKeys`} instead.
    */
   clearState?: boolean;
   /**
@@ -96,8 +96,6 @@ type BaseConstructorOptions = {
   sampleRateValue?: number;
   /**
    * A custom config service that can be passed to the Logger constructor to extend the default behavior.
-   *
-   * See {@link ConfigServiceInterface} for more information.
    *
    * @deprecated Use the other Logger constructor options or `POWERTOOLS_*` environment variables instead.
    */

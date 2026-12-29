@@ -6,8 +6,8 @@ import type {
 } from './types/IdempotencyOptions.js';
 
 /**
- * Use this decorator to make your lambda handler itempotent.
- * You need to provide a peristance layer to store the idempotency information.
+ * Use this decorator to make your lambda handler idempotent.
+ * You need to provide a persistence layer to store the idempotency information.
  * At the moment we only support `DynamodbPersistenceLayer`.
  *
  * @example
@@ -44,8 +44,8 @@ import type {
  *     }
  *   }
  *
- *   ⁣@idemptent({ persistenceStore: new DynamoDBPersistenceLayer() })
- *   public async process(record: Record<stiring, unknown>) {
+ *   ⁣@idempotent({ persistenceStore: new DynamoDBPersistenceLayer() })
+ *   public async process(record: Record<string, unknown>) {
  *     // do some processing
  *   }
  * }

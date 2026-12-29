@@ -280,7 +280,7 @@ class Logger extends Utility implements LoggerInterface {
    * Add the current Lambda function's invocation context data to the powertoolLogData property of the instance.
    * This context data will be part of all printed log items.
    *
-   * The implementation signature also accepts the stored {@link LambdaFunctionContext} subset so that
+   * The implementation signature also accepts the stored `LambdaFunctionContext` subset so that
    * {@link Logger.createChild | `createChild()`} can propagate the parent's context without unsafe casts.
    * The public contract ({@link LoggerInterface.addContext}) remains `Context`.
    *

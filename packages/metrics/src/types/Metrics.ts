@@ -588,6 +588,7 @@ interface MetricsInterface {
    *   metrics.addMetric('successfulBooking', MetricUnit.Count, 1);
    *   metrics.publishStoredMetrics();
    * };
+   * ```
    */
   singleMetric(): MetricsInterface;
 }

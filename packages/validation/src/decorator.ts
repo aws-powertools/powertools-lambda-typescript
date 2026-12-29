@@ -78,7 +78,7 @@ import { validate } from './validate.js';
  * import { validate } from '@aws-lambda-powertools/validation';
  *
  * const formats = {
- *   ageRange: (value: number) => return value >= 0 && value <= 120,
+ *   ageRange: (value: number) => value >= 0 && value <= 120,
  * };
  *
  * const definitionSchema = {

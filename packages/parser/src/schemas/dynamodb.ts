@@ -49,6 +49,7 @@ const unmarshallDynamoDBTransform = <
   ) => {
     try {
       // @ts-expect-error
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the DynamoDB input schema validates an object whose unmarshalled output is a string-keyed record
       return unmarshallDynamoDB(image) as Record<string, unknown>;
     } catch {
       ctx.addIssue({

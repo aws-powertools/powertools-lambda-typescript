@@ -27,7 +27,8 @@ function invokeErrorHandler<TErrorHandlerReturn>(
   if (
     typeof result === 'object' &&
     result !== null &&
-    typeof (result as { then?: unknown }).then === 'function'
+    'then' in result &&
+    typeof result.then === 'function'
   ) {
     throw new TypeError(
       'errorHandler must return synchronously; async errorHandler functions are not supported'

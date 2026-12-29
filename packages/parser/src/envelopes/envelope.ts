@@ -26,7 +26,7 @@ const cacheBySchema = <F extends (schema: ZodType) => object>(build: F): F => {
     }
     return built;
   };
-  // Safe: each schema only ever gets back what `build` returned for it.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the cache preserves the generic builder's return type because each schema only receives the value built for it
   return getSchema as F;
 };
 

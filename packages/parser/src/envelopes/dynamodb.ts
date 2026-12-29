@@ -80,7 +80,7 @@ export const DynamoDBStreamEnvelope = {
             const image = key === 'NewImage' ? newImage : oldImage;
             if (image?.success === false) {
               issues.push(
-                ...(image.error as ZodError).issues.map((issue) => ({
+                ...image.error.issues.map((issue) => ({
                   ...issue,
                   path: ['Records', index, 'dynamodb', key, ...issue.path],
                 }))

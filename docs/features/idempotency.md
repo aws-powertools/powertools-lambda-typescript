@@ -781,7 +781,7 @@ With **`payloadValidationJmesPath`**, you can provide an additional JMESPath exp
     --8<-- "examples/snippets/idempotency/workingWithPayloadValidation.ts"
     ```
 
-In this example, the **`userId`** and **`productId`** keys are used as the payload to generate the idempotency key, as per **`eventKeyJmesPath`** parameter.
+In this example, the **`user`** and **`productId`** keys are used as the payload to generate the idempotency key, as per **`eventKeyJmesPath`** parameter.
 
 ???+ note
     If we try to send the same request but with a different amount, we will raise **`IdempotencyValidationError`**.
@@ -804,7 +804,9 @@ You can provide custom JMESPath functions for evaluating JMESPath expressions by
 
 If you want to enforce that an idempotency key is required, you can set **`throwOnNoIdempotencyKey`** to `true`.
 
-This means that we will raise **`IdempotencyKeyError`** if the evaluation of **`eventKeyJmesPath`** results in an empty subset.
+This means that we will throw an **`IdempotencyPersistenceLayerError`**, with an **`IdempotencyKeyError`** as its `cause`, if the evaluation of **`eventKeyJmesPath`** results in an empty subset.
+
+When the expression selects multiple values, like in the example below, the subset is empty only if all of them are missing.
 
 ???+ warning
     To prevent errors, transactions will not be treated as idempotent if **`throwOnNoIdempotencyKey`** is set to `false` and the evaluation of **`eventKeyJmesPath`** is an empty result. Therefore, no data will be fetched, stored, or deleted in the idempotency storage layer.
@@ -823,7 +825,7 @@ This means that we will raise **`IdempotencyKeyError`** if the evaluation of **`
 
 === "Failure Event"
 
-    ```json hl_lines="3 5"
+    ```json hl_lines="2-5"
     --8<-- "examples/snippets/idempotency/samples/workingWIthIdempotencyRequiredKeyError.json"
     ```
 

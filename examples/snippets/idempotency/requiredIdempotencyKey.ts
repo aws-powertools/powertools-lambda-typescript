@@ -8,7 +8,7 @@ const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'IdempotencyTable',
 });
 
-// Requires "user"."uid" and "orderId" to be present
+// Throws when both "user"."uid" and "orderId" are missing
 const config = new IdempotencyConfig({
   eventKeyJmesPath: '[user.uid, orderId]',
   throwOnNoIdempotencyKey: true,

@@ -105,21 +105,21 @@ const isOptionsWithDataIndexArgument = (
  * import { makeIdempotent } from '@aws-lambda-powertools/idempotency';
  * import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
  *
- * const processRecord = (record: Record<string, unknown>, userId: string): unknown => {
+ * const processRecord = (userId: string, record: Record<string, unknown>): unknown => {
  *   // your processing logic
  *   return result;
  * };
  *
  * const processIdempotently = makeIdempotent(processRecord, {
  *   persistenceStore: new DynamoDBPersistenceLayer({ tableName: 'idempotency-table' }),
- *   dataIndexArgument: 1, // hash the userId (second argument) instead of first (record)
+ *   dataIndexArgument: 1, // hash the record (second argument) instead of the userId (first)
  * });
  *
  * export const handler = async (event: { records: Record<string,unknown>[]; userId: string }) => {
  *  for (const record of event.records) {
  *    const userId = event.userId;
  *    // use the idempotent function
- *    const result = await processIdempotently(record, userId);
+ *    const result = await processIdempotently(userId, record);
  *    // ... do something with the result
  *   }
  * };

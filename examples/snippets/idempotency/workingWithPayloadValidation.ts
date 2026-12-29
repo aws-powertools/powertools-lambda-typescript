@@ -11,7 +11,7 @@ const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'idempotencyTableName',
 });
 const config = new IdempotencyConfig({
-  eventKeyJmesPath: '["userId", "productId"]',
+  eventKeyJmesPath: '["user", "productId"]',
   payloadValidationJmesPath: 'amount',
 });
 
@@ -30,7 +30,6 @@ const createSubscriptionPayment = makeIdempotent(
   },
   {
     persistenceStore,
-    dataIndexArgument: 1,
     config,
   }
 );

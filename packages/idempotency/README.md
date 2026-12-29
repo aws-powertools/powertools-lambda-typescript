@@ -58,7 +58,6 @@ import {makeIdempotent} from '@aws-lambda-powertools/idempotency';
 import {DynamoDBPersistenceLayer} from '@aws-lambda-powertools/idempotency/dynamodb';
 import type {Context, APIGatewayProxyEvent} from 'aws-lambda';
 
-``
 const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'idempotencyTableName',
 });
@@ -78,7 +77,7 @@ export const handler = makeIdempotent(myHandler, {
 You can also use the `makeIdempotent` function to wrap any other arbitrary function, not just Lambda handlers.
 
 ```ts
-import {makeIdempotent} from '@aws-lambda-powertools/idempotency';
+import {makeIdempotent, IdempotencyConfig} from '@aws-lambda-powertools/idempotency';
 import {DynamoDBPersistenceLayer} from '@aws-lambda-powertools/idempotency/dynamodb';
 import type {Context, SQSEvent, SQSRecord} from 'aws-lambda';
 
@@ -92,6 +91,8 @@ const processingFunction = async (payload: SQSRecord): Promise<void> => {
 
 const processIdempotently = makeIdempotent(processingFunction, {
   persistenceStore,
+  // other fields of the record, like `receiptHandle`, change when SQS delivers it again
+  config: new IdempotencyConfig({eventKeyJmesPath: 'messageId'}),
 });
 
 export const handler = async (
@@ -108,7 +109,7 @@ If your function has multiple arguments, you can use the `dataIndexArgument` opt
 used as the idempotency key.
 
 ```ts
-import {makeIdempotent} from '@aws-lambda-powertools/idempotency';
+import {makeIdempotent, IdempotencyConfig} from '@aws-lambda-powertools/idempotency';
 import {DynamoDBPersistenceLayer} from '@aws-lambda-powertools/idempotency/dynamodb';
 import type {Context, SQSEvent, SQSRecord} from 'aws-lambda';
 
@@ -116,14 +117,15 @@ const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'idempotencyTableName',
 });
 
-const processingFunction = async (payload: SQSRecord, customerId: string): Promise<void> => {
+const processingFunction = async (customerId: string, payload: SQSRecord): Promise<void> => {
   // your code goes here
 };
 
 const processIdempotently = makeIdempotent(processingFunction, {
   persistenceStore,
-  // this tells the utility to use the second argument (`customerId`) as the idempotency key
+  // this tells the utility to use the second argument (`payload`) for the idempotency key
   dataIndexArgument: 1,
+  config: new IdempotencyConfig({eventKeyJmesPath: 'messageId'}),
 });
 
 export const handler = async (
@@ -131,7 +133,7 @@ export const handler = async (
   _context: Context
 ): Promise<void> => {
   for (const record of event.Records) {
-    await processIdempotently(record, 'customer-123');
+    await processIdempotently('customer-123', record);
   }
 };
 ```
@@ -158,7 +160,7 @@ const myHandler = async (
 export const handler = makeIdempotent(myHandler, {
   persistenceStore,
   config: new IdempotencyConfig({
-    eventKeyJmesPath: 'requestContext.identity.user',
+    eventKeyJmesPath: '[requestContext.identity.user, body]',
   }),
 });
 ```
@@ -199,7 +201,7 @@ You can make any function idempotent, and safe to retry, by decorating it using 
 
 ```ts
 import {idempotent} from '@aws-lambda-powertools/idempotency';
-import {LambdaInterface} from '@aws-lambda-powertools/commons';
+import type {LambdaInterface} from '@aws-lambda-powertools/commons/types';
 import {DynamoDBPersistenceLayer} from '@aws-lambda-powertools/idempotency/dynamodb';
 import type {Context, APIGatewayProxyEvent} from 'aws-lambda';
 
@@ -207,8 +209,8 @@ const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'idempotencyTableName',
 });
 
-class MyHandler extends LambdaInterface {
-  @idempotent({persistenceStore: dynamoDBPersistenceLayer})
+class MyHandler implements LambdaInterface {
+  @idempotent({persistenceStore})
   public async handler(
     event: APIGatewayProxyEvent,
     context: Context
@@ -224,29 +226,31 @@ export const handler = handlerClass.handler.bind(handlerClass);
 Using the same decorator, you can also make any other arbitrary method idempotent.
 
 ```ts
-import {idempotent} from '@aws-lambda-powertools/idempotency';
-import {LambdaInterface} from '@aws-lambda-powertools/commons';
+import {idempotent, IdempotencyConfig} from '@aws-lambda-powertools/idempotency';
+import type {LambdaInterface} from '@aws-lambda-powertools/commons/types';
 import {DynamoDBPersistenceLayer} from '@aws-lambda-powertools/idempotency/dynamodb';
-import type {Context} from 'aws-lambda';
+import type {Context, SQSEvent, SQSRecord} from 'aws-lambda';
 
 const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'idempotencyTableName',
 });
 
-class MyHandler extends LambdaInterface {
-
+class MyHandler implements LambdaInterface {
   public async handler(
-    event: unknown,
+    event: SQSEvent,
     context: Context
   ): Promise<void> {
     for (const record of event.Records) {
-      await this.processIdempotently(record);
+      await this.process(record);
     }
   }
 
-  @idempotent({persistenceStore: dynamoDBPersistenceLayer})
-  private async process(record: unknown): Promise<void> {
-    // process each code idempotently
+  @idempotent({
+    persistenceStore,
+    config: new IdempotencyConfig({eventKeyJmesPath: 'messageId'}),
+  })
+  private async process(record: SQSRecord): Promise<void> {
+    // process each record idempotently
   }
 }
 
@@ -273,7 +277,7 @@ import {IdempotencyConfig} from '@aws-lambda-powertools/idempotency';
 import {makeHandlerIdempotent} from '@aws-lambda-powertools/idempotency/middleware';
 import {DynamoDBPersistenceLayer} from '@aws-lambda-powertools/idempotency/dynamodb';
 import middy from '@middy/core';
-import type {Context, APIGatewayProxyEvent} from 'aws-lambda';
+import type {Context, APIGatewayProxyEvent, APIGatewayProxyResult} from 'aws-lambda';
 
 const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'idempotencyTableName',
@@ -283,12 +287,15 @@ const config = new IdempotencyConfig({
   useLocalCache: false,
   expiresAfterSeconds: 3600,
   throwOnNoIdempotencyKey: false,
-  eventKeyJmesPath: 'headers.idempotency-key',
+  eventKeyJmesPath: 'headers."idempotency-key"',
 });
 
 export const handler = middy(
-  async (_event: APIGatewayProxyEvent, _context: Context): Promise<void> => {
+  async (_event: APIGatewayProxyEvent, _context: Context): Promise<APIGatewayProxyResult> => {
     // your code goes here
+
+    // the middleware can only replay a response that is not `undefined`
+    return {statusCode: 200, body: 'success'};
   }
 ).use(
   makeHandlerIdempotent({

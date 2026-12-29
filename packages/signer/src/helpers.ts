@@ -245,7 +245,7 @@ const toRequest = (signed: HttpRequest, original: Request): Request => {
     // Request resets referrer settings when init contains overrides.
     referrer: original.referrer,
     referrerPolicy: original.referrerPolicy,
-    // Smithy's body type is broader than fetch's; our adapter supplies only bytes.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Smithy's body type is broader than fetch's, but toHttpRequest only ever sets the buffered bytes
     body: signed.body as BodyInit | undefined,
   });
 };

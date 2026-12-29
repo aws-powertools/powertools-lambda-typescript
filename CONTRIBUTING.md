@@ -195,6 +195,10 @@ In CI these only run when a maintainer triggers [`run-e2e-tests.yml`](.github/wo
 
 You might find useful to run both the documentation website and the API reference locally while contributing:
 
+The API reference is generated from doc comments by [`doctypes`](https://github.com/dreamorosi/doctypes), and [`doctypes.config.ts`](doctypes.config.ts) lists its pages.
+When you add an export, run `npm run docs:api:check` to see whether it needs a description or a place in the config.
+The commands below generate the pages once, so run `npm run docs:api` again after you change a doc comment.
+
 #### Using Docker (recommended)
 
 1. Build the Docker image (only needed the first time):

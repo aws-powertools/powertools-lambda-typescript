@@ -24,7 +24,7 @@
     "pretty": true // Enable pretty formatting for output messages.
   },
   // Options base with no program of its own: every project extends this and lists its own
-  // files. Both empty arrays are needed for tsc and TypeDoc to accept a config with no inputs.
+  // files. Both empty arrays are needed for tsc to accept a config with no inputs.
   "include": [],
   "references": []
 }

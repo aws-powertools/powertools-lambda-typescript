@@ -1,4 +1,5 @@
 import { TEST_ARCHITECTURES } from '../constants.js';
+import { isValidArchitectureKey } from '../helpers.js';
 import { buildSharedCapacityProviderStack } from './sharedCapacityProviderStack.js';
 import { sweepOrphanedFunctionStacks } from './sweepOrphanedFunctionStacks.js';
 
@@ -18,7 +19,8 @@ import { sweepOrphanedFunctionStacks } from './sweepOrphanedFunctionStacks.js';
  */
 const destroyProviderStacks = async (): Promise<void> => {
   const results = await Promise.allSettled(
-    (Object.keys(TEST_ARCHITECTURES) as (keyof typeof TEST_ARCHITECTURES)[])
+    Object.keys(TEST_ARCHITECTURES)
+      .filter(isValidArchitectureKey)
       .map((architecture) => buildSharedCapacityProviderStack(architecture))
       .map(async (testStack) => {
         await testStack.destroy();

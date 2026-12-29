@@ -153,6 +153,7 @@ describe('Class: BatchProcessorSync', () => {
     // Act & Assess
     expect(() =>
       processPartialResponseSync(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
         event as unknown as { Records: BaseRecord[] },
         sqsRecordHandler,
         processor

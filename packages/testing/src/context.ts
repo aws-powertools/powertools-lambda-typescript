@@ -1,6 +1,6 @@
 import type { Context } from 'aws-lambda';
 
-export default {
+const context: Context = {
   callbackWaitsForEmptyEventLoop: true,
   functionVersion: '$LATEST',
   functionName: 'foo-bar-function',
@@ -15,4 +15,6 @@ export default {
   done: () => console.log('Done!'),
   fail: () => console.log('Failed!'),
   succeed: () => console.log('Succeeded!'),
-} as const as Context;
+};
+
+export default context;

@@ -48,7 +48,7 @@ const sweepOrphanedFunctionStacks = async (
 ): Promise<string[]> => {
   const nameToken = lmiFunctionStackTestName();
 
-  const orphaned: StackSummary[] = [];
+  const orphaned: (StackSummary & { StackName: string })[] = [];
   let nextToken: string | undefined;
   do {
     const page = await client.send(
@@ -59,7 +59,7 @@ const sweepOrphanedFunctionStacks = async (
     );
     for (const summary of page.StackSummaries ?? []) {
       if (summary.StackName?.includes(nameToken)) {
-        orphaned.push(summary);
+        orphaned.push({ ...summary, StackName: summary.StackName });
       }
     }
     nextToken = page.NextToken;
@@ -67,7 +67,7 @@ const sweepOrphanedFunctionStacks = async (
 
   const deleted = await Promise.all(
     orphaned.map(async (stack) => {
-      const stackName = stack.StackName as string;
+      const stackName = stack.StackName;
       await client.send(new DeleteStackCommand({ StackName: stackName }));
       await waitUntilStackDeleteComplete(
         { client, maxWaitTime: 600 },

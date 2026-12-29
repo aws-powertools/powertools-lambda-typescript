@@ -103,8 +103,7 @@ type EvaluationContext = Record<string, ContextValue>;
 
 /** Distinguishes a found flag and its value from a missing flag. */
 type StoreResult<Value = JSONValue> =
-  | { found: true; value: Value; enabled: boolean }
-  | { found: false };
+  { found: true; value: Value; enabled: boolean } | { found: false };
 
 /** Answers the value of a flag for a given evaluation context. */
 type Store<Value = JSONValue> = {
@@ -125,6 +124,12 @@ type Variant = {
   attributes: Record<string, ContextValue>;
 };
 
+export type { EnvelopeOptions, EnvelopeSearchFn } from './Envelope.js';
+export type {
+  EvaluateManyVariantOptions,
+  EvaluateManyVariantResult,
+  EvaluateVariantOptions,
+} from './VariantEvaluation.js';
 export type {
   ContextScalar,
   ContextValue,
@@ -141,9 +146,3 @@ export type {
   StoreResult,
   Variant,
 };
-export type { EnvelopeOptions, EnvelopeSearchFn } from './Envelope.js';
-export type {
-  EvaluateManyVariantOptions,
-  EvaluateManyVariantResult,
-  EvaluateVariantOptions,
-} from './VariantEvaluation.js';

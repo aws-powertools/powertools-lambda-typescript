@@ -346,13 +346,13 @@ abstract class LogFormatter {
     const { formatter, isUtcFallback } = this.#dateFormatterCache;
     const { year, month, day, hour, minute, second } = formatter
       .formatToParts(date)
-      .reduce(
+      .reduce<Partial<Record<Intl.DateTimeFormatPartTypes, string>>>(
         (acc, item) => {
           acc[item.type] = item.value;
 
           return acc;
         },
-        {} as Record<Intl.DateTimeFormatPartTypes, string>
+        {}
       );
     const datePart = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
     const offset = isUtcFallback ? 0 : -date.getTimezoneOffset();

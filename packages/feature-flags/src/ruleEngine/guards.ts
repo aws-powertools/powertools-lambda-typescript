@@ -1,5 +1,5 @@
 import { isRecord, isString } from '@aws-lambda-powertools/commons';
-import { TimeDays } from '../constants.js';
+import { IcuOnlyTimezones, TimeDays } from '../constants.js';
 import type {
   DatetimeRange,
   DaysOfWeek,
@@ -8,8 +8,15 @@ import type {
 } from '../types/RuleEngine.js';
 import { parseNaiveDatetime } from './datetime.js';
 
+const icuOnlyTimezones = new Set<string>(IcuOnlyTimezones);
+
 /**
  * Identifies invalid optional IANA zones without throwing or exposing values.
+ *
+ * `Intl` also accepts fixed offsets, the {@link IcuOnlyTimezones | `IcuOnlyTimezones`} and the
+ * `SystemV/` zones that tzdata removed, in any letter case. Schedules require named IANA zones,
+ * so these are rejected first.
+ *
  * @param timezone - Supply the optional document timezone
  * @internal
  */
@@ -17,8 +24,11 @@ const getTimezoneError = (timezone: unknown): string | null => {
   if (timezone === undefined) return null;
   if (!isString(timezone)) return 'TIMEZONE must be a string';
   try {
-    // Intl accepts fixed-offset identifiers, but schedules require named IANA zones.
-    if (/^[+-]/.test(timezone)) return 'TIMEZONE must be a valid IANA timezone';
+    if (
+      /^(?:[+-]|SystemV\/)/i.test(timezone) ||
+      icuOnlyTimezones.has(timezone.toUpperCase())
+    )
+      return 'TIMEZONE must be a valid IANA timezone';
     new Intl.DateTimeFormat('en-US', { timeZone: timezone });
     return null;
   } catch {

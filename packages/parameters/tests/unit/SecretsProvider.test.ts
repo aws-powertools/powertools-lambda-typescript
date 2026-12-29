@@ -85,6 +85,7 @@ describe('Class: SecretsProvider', () => {
       // Prepare
       const awsSdkV3Client = {};
       const options: SecretsProviderOptions = {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid client exercises the constructor's fallback to the default SDK client
         awsSdkV3Client: awsSdkV3Client as SecretsManagerClient,
       };
 
@@ -155,9 +156,9 @@ describe('Class: SecretsProvider', () => {
       // Assess
       expect(error).toBeInstanceOf(GetParameterError);
       expect(error).not.toBeInstanceOf(ParameterNotFoundError);
-      expect((error as GetParameterError).cause).toBeInstanceOf(
-        ResourceNotFoundException
-      );
+      if (error instanceof GetParameterError) {
+        expect(error.cause).toBeInstanceOf(ResourceNotFoundException);
+      }
     });
 
     it('gets the secret binary when called with only a name', async () => {
@@ -210,6 +211,7 @@ describe('Class: SecretsProvider', () => {
       await provider.get(secretName, {
         sdkOptions: {
           SecretId: 'test-secret',
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately supplies the excluded SecretId option to verify the provider overrides it
         } as unknown as GetSecretValueCommandInput,
       });
 

@@ -15,7 +15,7 @@ import { marshall } from '@aws-sdk/util-dynamodb';
 import { CfnOutput, Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import {
   Application,
-  type CfnHostedConfigurationVersion,
+  CfnHostedConfigurationVersion,
   ConfigurationContent,
   ConfigurationType,
   DeploymentStrategy,
@@ -290,9 +290,10 @@ class TestAppConfigWithProfiles extends Construct {
         }
       );
       // The default is RETAIN so this escape hatch is needed to override it
-      (
-        config.node.defaultChild as CfnHostedConfigurationVersion
-      ).applyRemovalPolicy(RemovalPolicy.DESTROY);
+      const defaultChild = config.node.defaultChild;
+      if (defaultChild instanceof CfnHostedConfigurationVersion) {
+        defaultChild.applyRemovalPolicy(RemovalPolicy.DESTROY);
+      }
       this.profiles.push(config);
     }
   }

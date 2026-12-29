@@ -113,6 +113,7 @@ describe('Class: AppConfigProvider', () => {
       const options: AppConfigProviderOptions = {
         application: 'MyApp',
         environment: 'MyAppProdEnv',
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid client exercises the constructor's fallback to the default SDK client
         awsSdkV3Client: awsSdkV3Client as AppConfigDataClient,
       };
 
@@ -442,12 +443,15 @@ describe('Class: AppConfigProvider', () => {
         environment: 'MyAppProdEnv',
       });
       const mockData = Uint8ArrayBlobAdapter.fromString('myAppConfiguration');
-      const foreignError = Object.assign(new Error('Token is no longer valid'), {
-        name: 'BadRequestException',
-        Details: {
-          InvalidParameters: { ConfigurationToken: { Problem: 'Expired' } },
-        },
-      });
+      const foreignError = Object.assign(
+        new Error('Token is no longer valid'),
+        {
+          name: 'BadRequestException',
+          Details: {
+            InvalidParameters: { ConfigurationToken: { Problem: 'Expired' } },
+          },
+        }
+      );
       client
         .on(StartConfigurationSessionCommand)
         .resolvesOnce({ InitialConfigurationToken: 'rejected-token' })

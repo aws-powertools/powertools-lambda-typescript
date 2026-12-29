@@ -140,10 +140,11 @@ import type {
  * @see https://docs.aws.amazon.com/powertools/typescript/latest/features/parameters/
  */
 class SecretsProvider extends BaseProvider {
-  public declare client: SecretsManagerClient;
+  declare public client: SecretsManagerClient;
 
   public constructor(config?: NonNullable<SecretsProviderOptions>) {
     super({
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the SDK constructor requires its concrete config type while BaseProvider intentionally accepts unknown client configuration
       awsSdkV3ClientPrototype: SecretsManagerClient as new (
         config?: unknown
       ) => SecretsManagerClient,
@@ -189,6 +190,7 @@ class SecretsProvider extends BaseProvider {
       InferredFromOptionsType
     >
   > {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the generic get return type is the public contract selected by the caller's explicit type and options
     return super.get(name, options) as Promise<
       GetMaybeUndefined<
         SecretsGetOutput<ExplicitUserProvidedType, InferredFromOptionsType>,

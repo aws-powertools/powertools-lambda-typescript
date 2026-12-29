@@ -1,5 +1,4 @@
 import { Readable } from 'node:stream';
-import type streamWeb from 'node:stream/web';
 import type {
   ALBEvent,
   ALBResult,
@@ -469,12 +468,9 @@ const webHeadersToApiGatewayHeaders = <T extends ResponseType>(
   ? V1Headers
   : { headers: Record<string, string>; cookies?: string[] } => {
   if (responseType === 'ApiGatewayV1') {
-    return webHeadersToApiGatewayV1Headers(
-      webHeaders
-    ) as T extends 'ApiGatewayV1'
-      ? V1Headers
-      : { headers: Record<string, string>; cookies?: string[] };
+    return webHeadersToApiGatewayV1Headers(webHeaders);
   }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: narrowing `responseType` away from `ApiGatewayV1` doesn't tell TypeScript which branch of the conditional return type applies, and this branch returns exactly the V2 shape
   return webHeadersToApiGatewayV2Headers(webHeaders) as T extends 'ApiGatewayV1'
     ? V1Headers
     : { headers: Record<string, string>; cookies?: string[] };
@@ -679,17 +675,18 @@ const webResponseToProxyResult = <T extends ResponseType>(
 ): Promise<ResponseTypeMap[T]> => {
   const isBase64Encoded = options?.isBase64Encoded ?? false;
   if (responseType === 'ApiGatewayV1') {
-    return webResponseToProxyResultV1(response, isBase64Encoded) as Promise<
-      ResponseTypeMap[T]
-    >;
+    return webResponseToProxyResultV1(response, isBase64Encoded);
   }
   if (responseType === 'ALB') {
-    return webResponseToALBResult(
+    const albResult = webResponseToALBResult(
       response,
       isBase64Encoded,
       options?.multiValueHeaders
-    ) as Promise<ResponseTypeMap[T]>;
+    );
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: TypeScript doesn't resolve `ResponseTypeMap[T]` from the narrowed `responseType`, and `ResponseTypeMap['ALB']` is exactly what this branch returns
+    return albResult as Promise<ResponseTypeMap[T]>;
   }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: TypeScript doesn't resolve `ResponseTypeMap[T]` from the narrowed `responseType`, and `ResponseTypeMap['ApiGatewayV2']` is exactly what this branch returns
   return webResponseToProxyResultV2(response, isBase64Encoded) as Promise<
     ResponseTypeMap[T]
   >;
@@ -802,7 +799,7 @@ const handlerResultToWebResponse = (
   if (isBinaryResult(response)) {
     const body =
       response instanceof Readable
-        ? (Readable.toWeb(response) as ReadableStream)
+        ? Readable.toWeb(response)
         : response;
 
     const binaryResponse = new Response(body, {
@@ -831,7 +828,7 @@ const handlerResultToWebResponse = (
       // Web Response requires a null body for statuses such as 204 and 304.
       body = null;
     } else if (isNodeReadableStream(response.body)) {
-      body = Readable.toWeb(response.body) as ReadableStream;
+      body = Readable.toWeb(response.body);
       isStreamed = true;
     } else if (typeof response.body === 'string') {
       // a base64 body is decoded so the Response carries the raw bytes
@@ -873,7 +870,7 @@ const bodyToNodeStream = (body: ExtendedAPIGatewayProxyResultBody) => {
     return body;
   }
   if (isWebReadableStream(body)) {
-    return Readable.fromWeb(body as streamWeb.ReadableStream);
+    return Readable.fromWeb(body);
   }
   if (body instanceof ArrayBuffer) {
     return Readable.from(Buffer.from(body));

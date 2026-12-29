@@ -202,7 +202,7 @@ class Router {
       this.onPublishRegistry.register({
         path,
         handler,
-        aggregate: (options?.aggregate ?? false) as T,
+        aggregate: options?.aggregate ?? false,
       });
       return;
     }
@@ -212,7 +212,7 @@ class Router {
       this.onPublishRegistry.register({
         path,
         handler: descriptor?.value,
-        aggregate: (routeOptions?.aggregate ?? false) as T,
+        aggregate: routeOptions?.aggregate ?? false,
       });
       return descriptor;
     };

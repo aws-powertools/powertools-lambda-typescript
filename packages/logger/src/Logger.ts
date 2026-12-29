@@ -150,8 +150,11 @@ class Logger extends Utility implements LoggerInterface {
   /**
    * Standard attributes managed by Powertools that will be logged in all log items.
    */
-  private readonly powertoolsLogData: PowertoolsLogData = <PowertoolsLogData>{
+  private readonly powertoolsLogData: PowertoolsLogData = {
     sampleRateValue: 0,
+    awsRegion: '',
+    environment: '',
+    serviceName: this.defaultServiceName,
   };
   /**
    * Store for managing temporary and persistent log attributes.
@@ -496,6 +499,7 @@ class Logger extends Utility implements LoggerInterface {
     options?: InjectLambdaContextOptions
   ): HandlerMethodDecorator {
     return (_target, _propertyKey, descriptor) => {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: Method descriptors have a handler, but TypedPropertyDescriptor also covers accessors without a value.
       const originalMethod = descriptor.value as
         | SyncHandler<Handler>
         | AsyncHandler<Handler>;
@@ -1000,6 +1004,7 @@ class Logger extends Utility implements LoggerInterface {
    * log item's keys and values in the desired way.
    */
   private getLogFormatter(): LogFormatter {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: setOptions installs the supplied or default formatter before flushing the constructor's buffered logs.
     return this.logFormatter as LogFormatter;
   }
 
@@ -1011,14 +1016,15 @@ class Logger extends Utility implements LoggerInterface {
    * @param logLevel - The log level to get the name of
    */
   private getLogLevelNameFromNumber(logLevel: number): Uppercase<LogLevel> {
-    let found: Uppercase<LogLevel> | undefined;
+    let found: string | undefined;
     for (const [key, value] of Object.entries(LogLevelThreshold)) {
       if (value === logLevel) {
-        found = key as Uppercase<LogLevel>;
+        found = key;
         break;
       }
     }
 
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Logger passes thresholds from LogLevelThreshold, but Object.entries widens the matching key to string.
     return found as Uppercase<LogLevel>;
   }
 
@@ -1126,12 +1132,10 @@ class Logger extends Utility implements LoggerInterface {
     const consoleMethod =
       logLevel === LogLevelThreshold.CRITICAL
         ? 'error'
-        : (this.getLogLevelNameFromNumber(logLevel).toLowerCase() as keyof Omit<
-            LogFunction,
-            'critical'
-          >);
+        : this.getLogLevelNameFromNumber(logLevel).toLowerCase();
 
-    this.console[consoleMethod](
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: After CRITICAL maps to error, printable levels name console methods but toLowerCase returns string.
+    this.console[consoleMethod as keyof Omit<LogFunction, 'critical'>](
       JSON.stringify(
         log.getAttributes(),
         this.getJsonReplacer(),
@@ -1170,12 +1174,14 @@ class Logger extends Utility implements LoggerInterface {
           logLevel
         );
       } catch (error) {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: Keep the thrown value and its message intact, including for errors from custom formatters.
+        const bufferError = error as Error;
         this.printLog(
           LogLevelThreshold.WARN,
           this.createAndPopulateLogItem(
             LogLevelThreshold.WARN,
-            `Unable to buffer log: ${(error as Error).message}`,
-            [error as Error]
+            `Unable to buffer log: ${bufferError.message}`,
+            [bufferError]
           )
         );
 
@@ -1551,8 +1557,11 @@ class Logger extends Utility implements LoggerInterface {
     for (const item of buffer) {
       const consoleMethod = this.getLogLevelNameFromNumber(
         item.logLevel
-      ).toLowerCase() as keyof Omit<LogFunction, 'critical'>;
-      this.console[consoleMethod](item.value);
+      ).toLowerCase();
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: Buffered levels correspond to console methods, but toLowerCase returns string.
+      this.console[consoleMethod as keyof Omit<LogFunction, 'critical'>](
+        item.value
+      );
     }
     if (buffer.hasEvictedLog) {
       this.printLog(

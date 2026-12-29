@@ -41,7 +41,7 @@ const applyEnvelope = (
       `Envelope '${envelope}' did not select a Flag Document`
     );
   }
-  // Search functions return unknown; the rule engine validates the selected document at the JSON boundary.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: search functions return unknown, and the rule engine rejects a selected document that isn't JSON
   return result as JSONValue;
 };
 

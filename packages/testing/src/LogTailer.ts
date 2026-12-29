@@ -156,10 +156,7 @@ class LogTailer {
 
     let parsed: ParsedLog;
     try {
-      parsed =
-        typeof message === 'string'
-          ? JSON.parse(message)
-          : (message as ParsedLog);
+      parsed = typeof message === 'string' ? JSON.parse(message) : message;
     } catch {
       parsed = {};
     }

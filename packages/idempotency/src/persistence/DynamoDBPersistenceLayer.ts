@@ -26,6 +26,15 @@ import { BasePersistenceLayer } from './BasePersistenceLayer.js';
 import { IdempotencyRecord } from './IdempotencyRecord.js';
 
 /**
+ * Condition of the writes made after the function ends.
+ *
+ * A record that expired while its durable execution was still running can be taken
+ * over by another execution, whose record the first one must leave alone. A record
+ * without an owner, or one already removed, is written as before.
+ */
+const OWNER_CONDITION = 'attribute_not_exists(#owner) OR #owner = :owner';
+
+/**
  * DynamoDB persistence layer for idempotency records.
  *
  * This class uses the AWS SDK for JavaScript v3 to write and read idempotency records from DynamoDB.
@@ -107,12 +116,21 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
   }
 
   protected async _deleteRecord(record: IdempotencyRecord): Promise<void> {
-    await this.client.send(
-      new DeleteItemCommand({
-        TableName: this.tableName,
-        Key: this.getKey(record.idempotencyKey),
-      })
-    );
+    try {
+      await this.client.send(
+        new DeleteItemCommand({
+          TableName: this.tableName,
+          Key: this.getKey(record.idempotencyKey),
+          ...(record.owner !== undefined && {
+            ConditionExpression: OWNER_CONDITION,
+            ExpressionAttributeNames: { '#owner': this.ownerAttr },
+            ExpressionAttributeValues: marshall({ ':owner': record.owner }),
+          }),
+        })
+      );
+    } catch (error) {
+      throw this.toOwnerMismatchError(error, 'delete', record);
+    }
   }
 
   protected async _getRecord(
@@ -283,15 +301,53 @@ class DynamoDBPersistenceLayer extends BasePersistenceLayer {
       expressionAttributeValues[':validation_key'] = record.payloadHash;
     }
 
-    await this.client.send(
-      new UpdateItemCommand({
-        TableName: this.tableName,
-        Key: this.getKey(record.idempotencyKey),
-        UpdateExpression: `SET ${updateExpressionFields.join(', ')}`,
-        ExpressionAttributeNames: expressionAttributeNames,
-        ExpressionAttributeValues: marshall(expressionAttributeValues),
-      })
-    );
+    if (record.owner !== undefined) {
+      expressionAttributeNames['#owner'] = this.ownerAttr;
+      expressionAttributeValues[':owner'] = record.owner;
+    }
+
+    try {
+      await this.client.send(
+        new UpdateItemCommand({
+          TableName: this.tableName,
+          Key: this.getKey(record.idempotencyKey),
+          UpdateExpression: `SET ${updateExpressionFields.join(', ')}`,
+          ExpressionAttributeNames: expressionAttributeNames,
+          ExpressionAttributeValues: marshall(expressionAttributeValues),
+          ...(record.owner !== undefined && {
+            ConditionExpression: OWNER_CONDITION,
+          }),
+        })
+      );
+    } catch (error) {
+      throw this.toOwnerMismatchError(error, 'update', record);
+    }
+  }
+
+  /**
+   * Convert the failed owner condition of a write into an `IdempotencyItemAlreadyExistsError`.
+   *
+   * Any other error is returned as is.
+   *
+   * @param error - the error thrown by the write
+   * @param operation - the write that failed
+   * @param record - the record that was being written
+   */
+  private toOwnerMismatchError(
+    error: unknown,
+    operation: 'delete' | 'update',
+    record: IdempotencyRecord
+  ): unknown {
+    if (
+      error instanceof Error &&
+      error.name === 'ConditionalCheckFailedException'
+    ) {
+      return new IdempotencyItemAlreadyExistsError(
+        `Failed to ${operation} record owned by another durable execution for idempotency key: ${record.idempotencyKey}`
+      );
+    }
+
+    return error;
   }
 
   /**

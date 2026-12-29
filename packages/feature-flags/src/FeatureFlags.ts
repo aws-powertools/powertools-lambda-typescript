@@ -201,7 +201,7 @@ class FeatureFlags<Value = JSONValue> {
     const { flags, context = {}, schemas = {} } = options;
     validateContext(context);
     const names = Object.keys(flags);
-    const fallbacks: [string, JSONValue][] = [];
+    const fallbacks: [string, unknown][] = [];
     for (const name of names) {
       if (this.#variantStore) validateVariantFallback(name, flags[name]);
       const schema =
@@ -331,7 +331,7 @@ const validateWithSchema = async (
   source: 'fallback' | 'result',
   value: unknown,
   schema: StandardSchemaV1
-): Promise<JSONValue> => {
+): Promise<unknown> => {
   let result: StandardSchemaV1.Result<unknown>;
   try {
     result = await schema['~standard'].validate(value);
@@ -345,7 +345,7 @@ const validateWithSchema = async (
     throw new FlagResultValidationError(name, source, []);
   }
   // Schemas own the validated value contract; public overloads expose their output type.
-  return result.value as JSONValue;
+  return result.value;
 };
 
 /**

@@ -68,10 +68,17 @@ Labels we actually use, and what applies them. Anything marked _manual_ is only 
 
 ### Issue lifecycle
 
-| Label             | Usage                                                                 | Applied by                                        |
-| ----------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-| `triage`          | Not yet triaged; remove it once you've validated the request or repro | Issue templates                                   |
-| `pending-release` | Merged and shipping in the next release                               | Organization-level automation, when the PR merges |
+| Label                             | Usage                                                                 | Applied by                                        |
+| --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| `triage`                          | Not yet triaged; remove it once you've validated the request or repro | Issue templates                                   |
+| `need-more-information`           | Missing information before we can make a call                         | Manual                                            |
+| `need-customer-feedback`          | Needs more customer input before deciding or revisiting a decision    | Manual                                            |
+| `need-response`                   | Waiting on the author; opts the issue into org-level stale automation | Manual                                            |
+| `pending-close-response-required` | Went stale waiting for a response and will be closed unless it moves  | Organization-level automation                     |
+| `blocked`                         | Progress is blocked by an external dependency or reason               | Manual                                            |
+| `on-hold`                         | Parked and will be revisited in the future                            | Manual                                            |
+| `next-major-version`              | Deferred to the next major version                                    | Manual                                            |
+| `pending-release`                 | Merged and shipping in the next release                               | Organization-level automation, when the PR merges |
 
 ### Type and area
 
@@ -100,7 +107,7 @@ Area labels flag which part of the library an item belongs to: `logger`, `metric
 
 ## Triaging issues and pull requests
 
-Remove `triage` once you can confirm a request is valid or a bug reproduces. Give priority to the original author for implementation, unless the task is sensitive enough that it's better handled by maintainers.
+Remove `triage` once you can confirm a request is valid or a bug reproduces, and add a label from the table above if one applies. Give priority to the original author for implementation, unless the task is sensitive enough that it's better handled by maintainers.
 
 Not everything needs a label: close an issue as **duplicate** when it repeats an existing one, and as **not planned** when we won't work on it. The close reason is what customers see, and it keeps the label list to what's actionable.
 

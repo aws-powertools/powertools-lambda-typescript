@@ -207,6 +207,7 @@ async function sequence<T1 = unknown, T2 = unknown>(
     return inv2.return();
   });
 
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Promise.all returns Awaited<T1> and Awaited<T2>, which can't be matched to the generics
   return Promise.all([invocation1, invocation2]) as Promise<[T1, T2]>;
 }
 
@@ -217,6 +218,7 @@ export {
   generateTestUniqueName,
   getArchitectureKey,
   getRuntimeKey,
+  isValidArchitectureKey,
   isValidRuntimeKey,
   sequence,
 };

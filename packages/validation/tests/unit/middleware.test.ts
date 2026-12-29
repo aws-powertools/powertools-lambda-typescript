@@ -1,7 +1,7 @@
 import { SQS } from '@aws-lambda-powertools/jmespath/envelopes';
+import context from '@aws-lambda-powertools/testing-utils/context';
 import middy from '@middy/core';
 import { Ajv } from 'ajv';
-import type { Context } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
 import {
   SchemaCompilationError,
@@ -41,7 +41,7 @@ describe('Middleware: validator', () => {
     );
 
     // Act
-    const result = await handler({ inputValue: 10 }, {} as Context);
+    const result = await handler({ inputValue: 10 }, context);
 
     // Assess
     expect(result).toEqual({ outputValue: 10 });
@@ -58,7 +58,7 @@ describe('Middleware: validator', () => {
     const event = { Records: [{ body: JSON.stringify({ inputValue: 10 }) }] };
 
     // Act
-    const result = await handler(event, {} as Context);
+    const result = await handler(event, context);
 
     // Assess
     expect(result).toEqual([{ inputValue: 10 }]);
@@ -69,9 +69,7 @@ describe('Middleware: validator', () => {
     const handler = middy(baseHandler).use(validator({ inboundSchema }));
 
     // Act & Assess
-    await expect(
-      handler({ inputValue: 'invalid' }, {} as Context)
-    ).rejects.toThrow(
+    await expect(handler({ inputValue: 'invalid' }, context)).rejects.toThrow(
       new SchemaValidationError('Inbound schema validation failed', {
         cause: [
           expect.objectContaining({
@@ -89,7 +87,7 @@ describe('Middleware: validator', () => {
     }).use(validator({ outboundSchema }));
 
     // Act & Assess
-    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+    await expect(handler({ inputValue: 10 }, context)).rejects.toThrow(
       new SchemaValidationError('Outbound schema validation failed', {
         cause: [
           expect.objectContaining({
@@ -106,7 +104,7 @@ describe('Middleware: validator', () => {
     const handler = middy(baseHandler).use(validator({ inboundSchema: false }));
 
     // Act & Assess
-    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+    await expect(handler({ inputValue: 10 }, context)).rejects.toThrow(
       new SchemaValidationError('Inbound schema validation failed', {
         cause: [expect.objectContaining({ keyword: 'false schema' })],
       })
@@ -120,7 +118,7 @@ describe('Middleware: validator', () => {
     );
 
     // Act & Assess
-    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+    await expect(handler({ inputValue: 10 }, context)).rejects.toThrow(
       new SchemaValidationError('Outbound schema validation failed', {
         cause: [expect.objectContaining({ keyword: 'false schema' })],
       })
@@ -134,7 +132,7 @@ describe('Middleware: validator', () => {
     );
 
     // Act & Assess
-    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+    await expect(handler({ inputValue: 10 }, context)).rejects.toThrow(
       SchemaCompilationError
     );
   });
@@ -146,7 +144,7 @@ describe('Middleware: validator', () => {
     );
 
     // Act & Assess
-    await expect(handler({ inputValue: 10 }, {} as Context)).rejects.toThrow(
+    await expect(handler({ inputValue: 10 }, context)).rejects.toThrow(
       SchemaCompilationError
     );
   });
@@ -156,7 +154,7 @@ describe('Middleware: validator', () => {
     const handler = middy(baseHandler).use(validator({}));
 
     // Act
-    const result = await handler({ inputValue: 'bar' }, {} as Context);
+    const result = await handler({ inputValue: 'bar' }, context);
 
     // Assess
     expect(result).toEqual({ outputValue: 'bar' });
@@ -190,8 +188,8 @@ describe('Middleware: validator', () => {
     );
 
     // Act
-    const firstResult = await handler({ inputValue: 10 }, {} as Context);
-    const secondResult = await handler({ inputValue: 20 }, {} as Context);
+    const firstResult = await handler({ inputValue: 10 }, context);
+    const secondResult = await handler({ inputValue: 20 }, context);
 
     // Assess
     expect(firstResult).toEqual({ outputValue: 10 });

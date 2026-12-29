@@ -171,6 +171,9 @@ describe('Schedule and modulo validation', () => {
     '',
     '+01:00',
     '-05:00',
+    'cst',
+    'SystemV/AST4',
+    'systemv/est5edt',
     42,
     true,
     null,
@@ -200,35 +203,81 @@ describe('Schedule and modulo validation', () => {
     }
   );
 
-  it.each(['Europe/Copenhagen', 'America/New_York', 'UTC', 'Asia/Kathmandu'])(
-    'accepts IANA timezone %s for all three schedules',
-    (timezone) => {
-      // Prepare
-      const document = conditionDocument([
-        {
-          action: 'SCHEDULE_BETWEEN_TIME_RANGE',
-          key: 'CURRENT_TIME',
-          value: { START: '10:11', END: '10:59', TIMEZONE: timezone },
-        },
-        {
-          action: 'SCHEDULE_BETWEEN_DATETIME_RANGE',
-          key: 'CURRENT_DATETIME',
-          value: { START: '2026-06-01', END: '2026-06-02', TIMEZONE: timezone },
-        },
-        {
-          action: 'SCHEDULE_BETWEEN_DAYS_OF_WEEK',
-          key: 'CURRENT_DAY_OF_WEEK',
-          value: { DAYS: ['SUNDAY'], TIMEZONE: timezone },
-        },
-      ]);
-      // Act
-      const result = validate(document);
-      // Assess
-      expect(result.my_feature.rules.scheduled.conditions).toEqual(
-        document.my_feature.rules.scheduled.conditions
-      );
-    }
-  );
+  it.each([
+    'ACT',
+    'AET',
+    'AGT',
+    'ART',
+    'AST',
+    'BET',
+    'BST',
+    'CAT',
+    'CNT',
+    'CST',
+    'CTT',
+    'EAT',
+    'ECT',
+    'IET',
+    'IST',
+    'JST',
+    'MIT',
+    'NET',
+    'NST',
+    'PLT',
+    'PNT',
+    'PRT',
+    'PST',
+    'SST',
+    'VST',
+  ])('rejects %s, which ICU resolves but IANA does not define', (timezone) => {
+    // Prepare
+    const document = conditionDocument([
+      {
+        action: 'SCHEDULE_BETWEEN_TIME_RANGE',
+        key: 'CURRENT_TIME',
+        value: { START: '10:11', END: '10:59', TIMEZONE: timezone },
+      },
+    ]);
+    // Act
+    const act = () => validate(document);
+    // Assess
+    expect(act).toThrow(SchemaValidationError);
+    expect(act).toThrow('TIMEZONE must be a valid IANA timezone');
+  });
+
+  it.each([
+    'Europe/Copenhagen',
+    'America/New_York',
+    'UTC',
+    'Asia/Kathmandu',
+    'Asia/Calcutta',
+    'EST',
+  ])('accepts IANA timezone %s for all three schedules', (timezone) => {
+    // Prepare
+    const document = conditionDocument([
+      {
+        action: 'SCHEDULE_BETWEEN_TIME_RANGE',
+        key: 'CURRENT_TIME',
+        value: { START: '10:11', END: '10:59', TIMEZONE: timezone },
+      },
+      {
+        action: 'SCHEDULE_BETWEEN_DATETIME_RANGE',
+        key: 'CURRENT_DATETIME',
+        value: { START: '2026-06-01', END: '2026-06-02', TIMEZONE: timezone },
+      },
+      {
+        action: 'SCHEDULE_BETWEEN_DAYS_OF_WEEK',
+        key: 'CURRENT_DAY_OF_WEEK',
+        value: { DAYS: ['SUNDAY'], TIMEZONE: timezone },
+      },
+    ]);
+    // Act
+    const result = validate(document);
+    // Assess
+    expect(result.my_feature.rules.scheduled.conditions).toEqual(
+      document.my_feature.rules.scheduled.conditions
+    );
+  });
 
   it.each<JSONValue>([
     {},

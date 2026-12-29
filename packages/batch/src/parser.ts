@@ -24,6 +24,7 @@ const extendedSchemaCache = new WeakMap<
  * @param schema - The schema to make optional
  */
 const optionalSchema = (schema: unknown): unknown =>
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the vendor check established that this is a Zod schema, which cannot be typed as one without depending on Zod
   (schema as { optional: () => unknown }).optional();
 
 /**
@@ -173,7 +174,8 @@ const validateRecord = async (
   try {
     const result = parse(record, undefined, schema, true);
     return result.success
-      ? { data: result.data as EventSourceDataClassTypes }
+      ? // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public config accepts any StandardSchemaV1, so the output type of the customer's schema is unknown here
+        { data: result.data as EventSourceDataClassTypes }
       : { error: result.error };
   } catch (error) {
     return { error: toError(error) };
@@ -202,9 +204,9 @@ const parseWithErrorHandling = async (
   }
   const { cause } = outcome.error;
   const errorMessage = Array.isArray(cause)
-    ? (cause as ReadonlyArray<StandardSchemaV1.Issue>)
+    ? cause
         .map(
-          (issue) =>
+          (issue: StandardSchemaV1.Issue) =>
             `${issue.path?.map(pathSegmentKey).join('.')}: ${issue.message}`
         )
         .join('; ')

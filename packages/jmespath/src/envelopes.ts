@@ -64,6 +64,7 @@ const extractDataFromEnvelope = <T>(
   return search(envelope, data, {
     ...options,
     customFunctions: options?.customFunctions ?? powertoolsFunctions,
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the caller declares the type of the data the envelope extracts
   }) as T;
 };
 

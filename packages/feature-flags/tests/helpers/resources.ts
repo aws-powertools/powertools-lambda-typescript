@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { randomUUID } from 'node:crypto';
 import {
   concatenateResourceName,
@@ -8,7 +9,7 @@ import type { TestNodejsFunction } from '@aws-lambda-powertools/testing-utils/re
 import { Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import {
   Application,
-  type CfnHostedConfigurationVersion,
+  CfnHostedConfigurationVersion,
   ConfigurationContent,
   ConfigurationType,
   DeploymentStrategy,
@@ -28,7 +29,9 @@ import { Construct } from 'constructs';
  * where we run the end-to-end tests. All the ARNs point to extension version `2.0.18836`,
  * the same ones used by the Parameters AppConfig Agent end-to-end tests.
  */
-const appConfigAgentLayerArns = {
+const appConfigAgentLayerArns: Partial<
+  Record<string, Record<'x86_64' | 'arm64', string>>
+> = {
   'us-east-1': {
     x86_64:
       'arn:aws:lambda:us-east-1:027255383542:layer:AWS-AppConfig-Extension:328',
@@ -41,7 +44,7 @@ const appConfigAgentLayerArns = {
     arm64:
       'arn:aws:lambda:eu-west-1:434848589818:layer:AWS-AppConfig-Extension-Arm64:243',
   },
-} satisfies Record<string, Record<'x86_64' | 'arm64', string>>;
+};
 
 /**
  * Import the AppConfig Agent Lambda extension layer for the current region and architecture.
@@ -50,12 +53,9 @@ const appConfigAgentLayerArns = {
  */
 const getAppConfigAgentLayer = (testStack: TestStack): ILayerVersion => {
   const region = process.env.AWS_REGION ?? process.env.CDK_DEFAULT_REGION;
-  const layerArn =
-    region && region in appConfigAgentLayerArns
-      ? appConfigAgentLayerArns[region as keyof typeof appConfigAgentLayerArns][
-          getArchitectureKey()
-        ]
-      : undefined;
+  const layerArn = region
+    ? appConfigAgentLayerArns[region]?.[getArchitectureKey()]
+    : undefined;
   if (!layerArn) {
     throw new Error(
       `No AppConfig Agent Lambda extension layer ARN known for region '${region}' and architecture '${getArchitectureKey()}'`
@@ -145,9 +145,9 @@ class TestFeatureFlagsAppConfig extends Construct {
         }
       );
       // The default is RETAIN so this escape hatch is needed to override it
-      (
-        config.node.defaultChild as CfnHostedConfigurationVersion
-      ).applyRemovalPolicy(RemovalPolicy.DESTROY);
+      const { defaultChild } = config.node;
+      assert(defaultChild instanceof CfnHostedConfigurationVersion);
+      defaultChild.applyRemovalPolicy(RemovalPolicy.DESTROY);
 
       return config;
     };

@@ -102,6 +102,9 @@
     "@aws-lambda-powertools/jmespath": "2.38.0",
     "ajv": "^8.20.0"
   },
+  "devDependencies": {
+    "@aws-lambda-powertools/testing-utils": "file:../testing"
+  },
   "keywords": [
     "aws",
     "lambda",

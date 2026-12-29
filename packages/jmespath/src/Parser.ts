@@ -434,7 +434,8 @@ class Parser {
    * @param leftNode - The left hand side of the expression.
    */
   #processLParenToken(leftNode: Node): Node {
-    if (leftNode.type !== 'field') {
+    const name = leftNode.value;
+    if (leftNode.type !== 'field' || typeof name !== 'string') {
       const nameToken = this.#lookaheadToken(-2);
       this.#throwParseError({
         lexPosition: nameToken.start,
@@ -443,7 +444,6 @@ class Parser {
         reason: `Invalid function name '${nameToken.value}'`,
       });
     }
-    const name = leftNode.value as string;
     const args = [];
     while (this.#currentToken() !== 'rparen') {
       const expression = this.#expression();

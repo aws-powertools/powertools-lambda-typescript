@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import {
   Annotations,
   CfnOutput,
-  type CfnResource,
+  CfnResource,
   Duration,
   RemovalPolicy,
   type Stack,
@@ -56,8 +56,8 @@ const configureAutoDeleteObjectsLogGroup = (
   if (stack.node.tryFindChild(AUTO_DELETE_OBJECTS_LOG_GROUP_ID)) return;
   const handler = stack.node
     .tryFindChild('Custom::S3AutoDeleteObjectsCustomResourceProvider')
-    ?.node.tryFindChild('Handler') as CfnResource | undefined;
-  if (handler === undefined) return;
+    ?.node.tryFindChild('Handler');
+  if (!CfnResource.isCfnResource(handler)) return;
 
   const logGroup = new LogGroup(stack, AUTO_DELETE_OBJECTS_LOG_GROUP_ID, {
     logGroupName: `/aws/lambda/${testName}-AutoDeleteObjects`,

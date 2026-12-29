@@ -10,6 +10,9 @@ vi.mock('node:crypto', async (importOriginal) => {
   return { ...mod, randomInt: vi.fn(mod.randomInt) };
 });
 
+const mockRandomInt =
+  vi.mocked<(min: number, max: number) => number>(randomInt);
+
 const XRAY_TRACE_ID_KEY = Symbol.for('_AWS_LAMBDA_X_RAY_TRACE_ID');
 
 describe('Debug sampling concurrent invocation isolation', () => {
@@ -68,10 +71,10 @@ describe('Debug sampling concurrent invocation isolation', () => {
     // Prepare
     // Rolls: constructor -> not sampled (INFO); invocation A's refresh ->
     // sampled in (DEBUG); invocation B's refresh -> not sampled (INFO)
-    vi.mocked(randomInt)
-      .mockReturnValueOnce((SamplingBuckets - 1) as never)
-      .mockReturnValueOnce(0 as never)
-      .mockReturnValueOnce((SamplingBuckets - 1) as never);
+    mockRandomInt
+      .mockReturnValueOnce(SamplingBuckets - 1)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(SamplingBuckets - 1);
     await InvokeStore.getInstanceAsync();
     const logger = new Logger({ logLevel: 'INFO', sampleRateValue: 0.5 });
     // Cold-start invocation: the first refresh keeps the constructor decision

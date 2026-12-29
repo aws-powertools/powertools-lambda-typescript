@@ -233,12 +233,21 @@ describe('Initialize Metrics', () => {
 
   it('uses the custom config service provided', () => {
     // Prepare
-    const configService = {
+    const configService: ConfigServiceInterface = {
+      get(): string {
+        return '';
+      },
       getNamespace(): string {
         return 'custom-namespace';
       },
       getServiceName(): string {
         return 'custom-service';
+      },
+      getXrayTraceId(): string | undefined {
+        return undefined;
+      },
+      getXrayTraceSampled(): boolean {
+        return false;
       },
       isDevMode(): boolean {
         return false;
@@ -252,7 +261,7 @@ describe('Initialize Metrics', () => {
     };
     const metrics = new Metrics({
       singleMetric: true,
-      customConfigService: configService as unknown as ConfigServiceInterface,
+      customConfigService: configService,
     });
 
     // Act

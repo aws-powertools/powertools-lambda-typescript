@@ -8,9 +8,10 @@ import type { MSKEvent } from '../../src/types/types.js';
  * @param fileName - The name of the file to load the event from.
  */
 const loadEvent = (fileName: string) => {
-  return JSON.parse(
+  const event: MSKEvent = JSON.parse(
     readFileSync(join(__dirname, '..', 'events', fileName), 'utf-8')
-  ) as unknown as MSKEvent;
+  );
+  return event;
 };
 
 export { loadEvent };

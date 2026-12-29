@@ -1,6 +1,6 @@
 # Maintainers playbook
 
-This is the operational runbook for maintainers of Powertools for AWS Lambda (TypeScript): who the maintainers are, the labels we use, and the step-by-step processes we follow to triage, release, and operate the project.
+This is the operational runbook for maintainers of Powertools for AWS Lambda (TypeScript): who the maintainers are, how the project is governed, the labels we use, and the step-by-step processes we follow to triage, release, and operate the project.
 
 If you're looking to contribute, read [CONTRIBUTING.md](./CONTRIBUTING.md) instead.
 
@@ -28,6 +28,40 @@ Previous active maintainers who contributed to this project.
 | Alan Churley               | [alan-churley](https://github.com/alan-churley) | CloudCall   |
 | Michael Bahr               | [bahrmichael](https://github.com/bahrmichael)   | Stedi       |
 
+## Governance
+
+Powertools for AWS Lambda (TypeScript) is an open source project owned by AWS. The maintainers run it day to day, and AWS makes the final decision on what the project includes.
+
+### Roles
+
+- **Contributors** are anyone who opens an issue, a discussion, or a pull request. [CONTRIBUTING.md](./CONTRIBUTING.md) lists what we expect from a contribution.
+- **Maintainers** are the people listed in [Current maintainers](#current-maintainers). They triage issues, review and merge pull requests, prepare releases, and work with Amazon Security on vulnerability reports. This playbook describes each of those tasks.
+- **Emeritus maintainers** are past maintainers. They have no duties and no access, and we list them to credit their work.
+- **The `core` team** of the `aws-powertools` GitHub organization leads Powertools for AWS Lambda across languages. Its members are admins of this repository.
+
+### How decisions are made
+
+A maintainer decides on each issue and pull request, based on our [tenets](https://docs.aws.amazon.com/powertools/typescript/latest/#tenets) and on how many customers it helps.
+Every pull request needs an approving review, and someone other than the person who pushed last must give it.
+Larger changes start as an [RFC](./CONTRIBUTING.md#what-we-look-for-when-reviewing-an-rfc), and maintainers decide after the community has had a chance to comment.
+Maintainers explain each decision in the issue, pull request, or discussion where they made it.
+
+When maintainers disagree, they discuss it in the open issue or pull request. If they still can't agree, the `core` team decides.
+
+### Roadmap
+
+We don't keep a separate roadmap document. Planned work lives in GitHub issues, and their status and metadata are the source of truth.
+Requests that don't fit our tenets are closed as not planned with an explanation, so the closed issues are the record of what we won't do.
+
+### Continuity
+
+The project doesn't depend on any one person:
+
+- Several people are admins of this repository, and only repository admins can make a release.
+- `Make Release` publishes to npm with Trusted Publishing, so releasing needs no personal token. A shared AWS account, `aws-powertools-bot`, co-owns every package on npm.
+- The AWS accounts that publish the Lambda layers and host the documentation belong to AWS, not to individuals.
+- This playbook documents every release and operations step, so any maintainer or admin can follow it.
+
 ## Labels
 
 Labels we actually use, and what applies them. Anything marked _manual_ is only ever set by a maintainer, so don't assume it's there.
@@ -37,7 +71,6 @@ Labels we actually use, and what applies them. Anything marked _manual_ is only 
 | Label                             | Usage                                                                 | Applied by                                        |
 | --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
 | `triage`                          | Not yet triaged; remove it once you've validated the request or repro | Issue templates                                   |
-| `researching`                     | Still being discussed or refined; we'll update once we know more      | Manual                                            |
 | `need-more-information`           | Missing information before we can make a call                         | Manual                                            |
 | `need-customer-feedback`          | Needs more customer input before deciding or revisiting a decision    | Manual                                            |
 | `need-response`                   | Waiting on the author; opts the issue into org-level stale automation | Manual                                            |
@@ -59,7 +92,7 @@ Issue type — bug, feature, documentation, or maintenance — is tracked with [
 | `customer-reference` | Authorization to use a customer name publicly          | `support_powertools.yml` issue template |
 | `community-content`  | Community content to feature in the documentation      | `share_your_work.yml` issue template    |
 
-Area labels flag which part of the library an item belongs to: `logger`, `metrics`, `tracer`, `parameters`, `idempotency`, `batch`, `parser`, `validation`, `jmespath`, `event-handler`, `data-masking`, `kafka`, `signer`, `commons`, `layers`, and `automation` for CI/CD and workflows.
+Area labels flag which part of the library an item belongs to: `logger`, `metrics`, `tracer`, `parameters`, `idempotency`, `batch`, `parser`, `validation`, `jmespath`, `event-handler`, `data-masking`, `kafka`, `signer`, `feature-flags`, `commons`, `layers`, and `automation` for CI/CD and workflows.
 
 ### Pull requests
 
@@ -74,11 +107,9 @@ Area labels flag which part of the library an item belongs to: `logger`, `metric
 
 ## Triaging issues and pull requests
 
-Remove `triage` once you can confirm a request is valid or a bug reproduces, then set a state label from the table above if one applies — an item with no state label is one whose scope is clear and that nothing is blocking. Give priority to the original author for implementation, unless the task is sensitive enough that it's better handled by maintainers.
+Remove `triage` once you can confirm a request is valid or a bug reproduces, and add a label from the table above if one applies. Give priority to the original author for implementation, unless the task is sensitive enough that it's better handled by maintainers.
 
 Not everything needs a label: close an issue as **duplicate** when it repeats an existing one, and as **not planned** when we won't work on it. The close reason is what customers see, and it keeps the label list to what's actionable.
-
-Issues are tracked on the [board of activities](https://github.com/orgs/aws-powertools/projects/7).
 
 ### What counts as a bug
 

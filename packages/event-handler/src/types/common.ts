@@ -1,3 +1,6 @@
+/**
+ * Represents any type of data.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: We intentionally use `any` here to represent any type of data and keep the logger is as flexible as possible.
 type Anything = any;
 
@@ -23,7 +26,7 @@ type ResolveOptions = {
    * class Lambda {
    *   public scope = 'scoped';
    *
-   *   ⁣@app.onPublish('/foo')
+   *   @app.onPublish('/foo')
    *   public async handleFoo(payload: string) {
    *     return `${this.scope} ${payload}`;
    *   }

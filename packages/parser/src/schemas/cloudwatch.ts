@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { decompressGzip } from '../decompress.js';
 import type { CloudWatchLogsEvent } from '../types/schema.js';
 
+/**
+ * Validates a log event inside the decompressed data of a CloudWatch Logs event.
+ */
 const CloudWatchLogEventSchema = z.object({
   id: z.string(),
   timestamp: z.number(),
@@ -9,6 +12,9 @@ const CloudWatchLogEventSchema = z.object({
   extractedFields: z.record(z.string(), z.string()).optional(),
 });
 
+/**
+ * Validates the decompressed data of a CloudWatch Logs event.
+ */
 const CloudWatchLogsDecodeSchema = z.object({
   messageType: z.string(),
   owner: z.string(),

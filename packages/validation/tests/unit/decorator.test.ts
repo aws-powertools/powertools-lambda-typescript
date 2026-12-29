@@ -1,5 +1,5 @@
 import { SQS } from '@aws-lambda-powertools/jmespath/envelopes';
-import type { Context } from 'aws-lambda';
+import context from '@aws-lambda-powertools/testing-utils/context';
 import { describe, expect, it } from 'vitest';
 import { validator } from '../../src/decorator.js';
 import {
@@ -74,6 +74,7 @@ describe('Decorator: validator', () => {
       }
     }
     const instance = new TestClass();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
     const invalidInput = { value: 'not a number' } as unknown as {
       value: number;
     };
@@ -123,7 +124,6 @@ describe('Decorator: validator', () => {
       }
     }
     const instance = new TestClassArguments();
-    const context = { functionName: 'test' } as Context;
     const callback = () => undefined;
 
     // Act

@@ -88,7 +88,7 @@ const { Subsegment: XraySubsegment } = xraySdk;
  * const tracer = new Tracer({ serviceName: 'serverlessAirline' });
  *
  * class Lambda implements LambdaInterface {
- *   ⁣@tracer.captureLambdaHandler()
+ *   @tracer.captureLambdaHandler()
  *   public handler(_event: unknown, _context: unknown) {
  *     ...
  *   }
@@ -400,7 +400,7 @@ class Tracer extends Utility implements TracerInterface {
    * const tracer = new Tracer({ serviceName: 'serverlessAirline' });
    *
    * class Lambda implements LambdaInterface {
-   *   ⁣@tracer.captureLambdaHandler()
+   *   @tracer.captureLambdaHandler()
    *   public handler(_event: unknown, _context: unknown) {
    *     // ...
    *   }
@@ -484,7 +484,7 @@ class Tracer extends Utility implements TracerInterface {
    * const tracer = new Tracer({ serviceName: 'serverlessAirline' });
    *
    * class Lambda implements LambdaInterface {
-   *   ⁣@tracer.captureMethod()
+   *   @tracer.captureMethod()
    *   public myMethod(param: string) {
    *     // ...
    *   }

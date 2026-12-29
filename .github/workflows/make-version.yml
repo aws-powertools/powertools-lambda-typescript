@@ -53,7 +53,7 @@ jobs:
           RELEASE_TYPE: ${{ github.event.inputs.release-type }}
       - name: Update user agent version
         run: |
-          echo -e "// this file is auto generated, do not modify\nexport const PT_VERSION = '${{ steps.version-n-changelog.outputs.new-version }}';" > packages/commons/src/version.ts
+          echo -e "// this file is auto generated, do not modify\n/** Identifies the version of Powertools for AWS Lambda (TypeScript) in use. */\nexport const PT_VERSION = '${{ steps.version-n-changelog.outputs.new-version }}';" > packages/commons/src/version.ts
       - name: Stage changes
         run: git add .
       - name: Create PR

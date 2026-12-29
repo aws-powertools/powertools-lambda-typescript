@@ -1,7 +1,8 @@
+import assert from 'node:assert';
 import { describe, expect, it, vi } from 'vitest';
 import { DataMaskingEncryptionError } from '../../src/errors.js';
 import { AWSEncryptionSDKProvider } from '../../src/providers/kms/AWSEncryptionSDKProvider.js';
-import type { AWSEncryptionSDKEncryptOptions } from '../../src/providers/kms/types.js';
+import type { EncryptionProvider } from '../../src/types.js';
 
 const { CACHE } = vi.hoisted(() => ({ CACHE: { sentinel: 'cache' } }));
 
@@ -38,11 +39,15 @@ const createProvider = () =>
 const stubStoredContext = async (context: Record<string, string>) => {
   const { buildDecrypt } = await import('@aws-crypto/client-node');
   const { decrypt: mockDecrypt } = buildDecrypt();
-  (mockDecrypt as ReturnType<typeof vi.fn>).mockImplementationOnce(
-    async (_cmm: unknown, ciphertext: Uint8Array) => ({
-      plaintext: ciphertext,
-      messageHeader: { encryptionContext: context },
-    })
+  vi.mocked(mockDecrypt, { partial: true, deep: true }).mockImplementationOnce(
+    async (_cmm, ciphertext) => {
+      assert(ciphertext instanceof Uint8Array);
+
+      return {
+        plaintext: Buffer.from(ciphertext),
+        messageHeader: { encryptionContext: context },
+      };
+    }
   );
 };
 
@@ -241,11 +246,9 @@ describe('AWSEncryptionSDKProvider', () => {
     // Prepare
     const { buildEncrypt } = await import('@aws-crypto/client-node');
     const { encrypt: mockEncrypt } = buildEncrypt();
-    const provider = createProvider();
-    // Only a caller bypassing the types can pass an encryption context here.
-    const providerOptions = {
-      encryptionContext: { tenantId: 'spoofed' },
-    } as unknown as AWSEncryptionSDKEncryptOptions;
+    // The interface accepts any provider options, so an encryption context can get here.
+    const provider: EncryptionProvider = createProvider();
+    const providerOptions = { encryptionContext: { tenantId: 'spoofed' } };
 
     // Act
     await provider.encrypt('secret', { tenantId: 'acme' }, providerOptions);
@@ -439,11 +442,8 @@ describe('AWSEncryptionSDKProvider', () => {
     const provider = createProvider();
     const encrypted = await provider.encrypt('secret');
     await stubStoredContext({ tenantId: 'acme' });
-    const context = Object.create({ classification: 'pii' }) as Record<
-      string,
-      string
-    >;
-    context.tenantId = 'acme';
+    const context = { tenantId: 'acme' };
+    Object.setPrototypeOf(context, { classification: 'pii' });
 
     // Act
     const decrypted = await provider.decrypt(encrypted, context);

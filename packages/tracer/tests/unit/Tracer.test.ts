@@ -606,7 +606,7 @@ describe('Class: Tracer', () => {
 
       // Assess
       expect(segment).toBeInstanceOf(Subsegment);
-      expect((segment as Subsegment).name).toBe('## Dummy segment');
+      expect(segment?.name).toBe('## Dummy segment');
     });
 
     it('returns the parent segment when called within a namespace', () => {
@@ -798,12 +798,12 @@ describe('Class: Tracer', () => {
     ) => {
       class Lambda implements LambdaInterface {
         @tracer.captureLambdaHandler(options?.tracerOptions)
-        public handler<TEvent, TResult>(_event: TEvent, _context: Context) {
+        public handler(_event: unknown, _context: Context) {
           if (options?.shouldThrow) throw new Error('An error has occurred');
           return new Promise((resolve, _reject) =>
             resolve({
               foo: 'bar',
-            } as unknown as TResult)
+            })
           );
         }
       }

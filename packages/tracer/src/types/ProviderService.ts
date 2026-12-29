@@ -2,10 +2,7 @@ import type { Segment, Subsegment } from 'aws-xray-sdk-core';
 import type { Namespace } from 'cls-hooked';
 
 type ContextMissingStrategy =
-  | 'LOG_ERROR'
-  | 'RUNTIME_ERROR'
-  | 'IGNORE_ERROR'
-  | ((msg: string) => void);
+  'LOG_ERROR' | 'RUNTIME_ERROR' | 'IGNORE_ERROR' | ((msg: string) => void);
 
 interface ProviderServiceInterface {
   getNamespace(): Namespace;

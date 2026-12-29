@@ -150,7 +150,7 @@ describe('Idempotency E2E tests, durable functions', () => {
     expect(record).toEqual(
       expect.objectContaining({
         status: 'COMPLETED',
-        data: JSON.parse(first.execution.Result as string),
+        data: JSON.parse(first.execution.Result ?? ''),
         owner: first.durableExecutionArn,
       })
     );

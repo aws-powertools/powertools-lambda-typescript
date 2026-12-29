@@ -45,6 +45,7 @@ describe('class: IdempotencyRecord', () => {
     // Prepare
     const idempotencyRecord = new IdempotencyRecord({
       idempotencyKey: mockIdempotencyKey,
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
       status: 'NOT_A_STATUS' as IdempotencyRecordStatusValue,
       expiryTimestamp: mockExpiryTimestamp,
       inProgressExpiryTimestamp: mockInProgressExpiry,

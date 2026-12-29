@@ -43,7 +43,9 @@ export const handler = async (
 
     return res;
   } catch (err) {
-    tracer.addErrorAsMetadata(err as Error);
+    if (err instanceof Error) {
+      tracer.addErrorAsMetadata(err);
+    }
     throw err;
   } finally {
     if (segment && subsegment) {

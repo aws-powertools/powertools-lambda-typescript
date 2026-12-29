@@ -7,7 +7,6 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import xraySDK from 'aws-xray-sdk-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderService } from '../../src/provider/ProviderService.js';
-import type { HttpSubsegment } from '../../src/types/ProviderService.js';
 import {
   mockFetch,
   mockFetchError,
@@ -359,7 +358,7 @@ describe('Class: ProviderService', () => {
       // Assess
       expect(segment.addNewSubsegment).toHaveBeenCalledTimes(1);
       expect(segment.addNewSubsegment).toHaveBeenCalledWith('aws.amazon.com');
-      expect((subsegment as HttpSubsegment).http).toEqual({
+      expect(subsegment).toHaveProperty('http', {
         request: {
           url: 'https://aws.amazon.com/blogs',
           method: 'GET',
@@ -400,7 +399,7 @@ describe('Class: ProviderService', () => {
       });
 
       // Assess
-      expect((subsegment as HttpSubsegment).http).toEqual({
+      expect(subsegment).toHaveProperty('http', {
         request: {
           url: 'https://aws.amazon.com/blogs',
           method: 'GET',
@@ -457,7 +456,7 @@ describe('Class: ProviderService', () => {
         });
 
         // Assess
-        expect((subsegment as HttpSubsegment).http).toEqual({
+        expect(subsegment).toHaveProperty('http', {
           request: {
             url: 'https://aws.amazon.com/blogs',
             method: 'GET',
@@ -487,7 +486,8 @@ describe('Class: ProviderService', () => {
       });
 
       // Assess
-      expect((subsegment as HttpSubsegment).http).toEqual(
+      expect(subsegment).toHaveProperty(
+        'http',
         expect.objectContaining({
           response: {
             status: 429,
@@ -518,7 +518,8 @@ describe('Class: ProviderService', () => {
       });
 
       // Assess
-      expect((subsegment as HttpSubsegment).http).toEqual(
+      expect(subsegment).toHaveProperty(
+        'http',
         expect.objectContaining({
           response: {
             status: 404,
@@ -549,7 +550,8 @@ describe('Class: ProviderService', () => {
       });
 
       // Assess
-      expect((subsegment as HttpSubsegment).http).toEqual(
+      expect(subsegment).toHaveProperty(
+        'http',
         expect.objectContaining({
           response: {
             status: 500,
@@ -581,8 +583,8 @@ describe('Class: ProviderService', () => {
         });
 
         // Assess
-        const [subsegment] = segment.subsegments as HttpSubsegment[];
-        expect(subsegment.http.response).toEqual({
+        const [subsegment] = segment.subsegments ?? [];
+        expect(subsegment).toHaveProperty('http.response', {
           status: 500,
           content_length: 100,
         });
@@ -624,7 +626,8 @@ describe('Class: ProviderService', () => {
       });
 
       // Assess
-      expect((subsegment as HttpSubsegment).http).toEqual(
+      expect(subsegment).toHaveProperty(
+        'http',
         expect.objectContaining({
           request: {
             url: 'https://aws.amazon.com/',
@@ -653,7 +656,7 @@ describe('Class: ProviderService', () => {
 
       // Assess
       expect(segment.addNewSubsegment).toHaveBeenCalledWith('api.example.com');
-      expect((subsegment as HttpSubsegment).http).toEqual({
+      expect(subsegment).toHaveProperty('http', {
         request: {
           url: 'http://api.example.com/orders',
           method: 'GET',
@@ -681,7 +684,8 @@ describe('Class: ProviderService', () => {
 
       // Assess
       expect(origin.href).toBe('https://aws.amazon.com/');
-      expect((subsegment as HttpSubsegment).http).toEqual(
+      expect(subsegment).toHaveProperty(
+        'http',
         expect.objectContaining({
           request: {
             url: 'https://aws.amazon.com/blogs',
@@ -711,9 +715,8 @@ describe('Class: ProviderService', () => {
       mockFetchResponse(firstRequest, { statusCode: 200 });
 
       // Assess
-      const [firstSubsegment, secondSubsegment] =
-        segment.subsegments as HttpSubsegment[];
-      expect(firstSubsegment.http).toEqual({
+      const [firstSubsegment, secondSubsegment] = segment.subsegments ?? [];
+      expect(firstSubsegment).toHaveProperty('http', {
         request: {
           url: 'https://aws.amazon.com/blogs',
           method: 'GET',
@@ -722,7 +725,7 @@ describe('Class: ProviderService', () => {
           status: 200,
         },
       });
-      expect(secondSubsegment.http).toEqual({
+      expect(secondSubsegment).toHaveProperty('http', {
         request: {
           url: 'https://docs.aws.amazon.com/lambda',
           method: 'GET',
@@ -799,8 +802,8 @@ describe('Class: ProviderService', () => {
       mockFetchResponse(request);
 
       // Assess
-      const [subsegment] = segment.subsegments as HttpSubsegment[];
-      expect(subsegment.http.response).toEqual({ status: 200 });
+      const [subsegment] = segment.subsegments ?? [];
+      expect(subsegment).toHaveProperty('http.response', { status: 200 });
       expect(subsegment.isClosed()).toBe(true);
     });
 

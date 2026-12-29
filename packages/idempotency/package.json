@@ -153,8 +153,8 @@
   ],
   "devDependencies": {
     "@aws-lambda-powertools/testing-utils": "file:../testing",
-    "@aws-sdk/client-dynamodb": "^3.1194.0",
-    "@aws-sdk/lib-dynamodb": "^3.1194.0",
+    "@aws-sdk/client-dynamodb": "^3.1197.0",
+    "@aws-sdk/lib-dynamodb": "^3.1197.0",
     "@aws-sdk/util-dynamodb": "^3.996.11",
     "@aws/durable-execution-sdk-js": "^3.3.0",
     "@redis/client": "^6.4.0",

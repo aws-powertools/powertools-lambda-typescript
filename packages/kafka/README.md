@@ -21,8 +21,11 @@ npm install @aws-lambda-powertools/kafka
 For Avro schemas:
 
 ```bash
-npm install @aws-lambda-powertools/kafka avro-js
+npm install @aws-lambda-powertools/kafka
+npm install --save-exact avro-js@1.12.1
 ```
+
+Version 1.12.2 of `avro-js` is missing a dependency and fails with `Cannot find module 'underscore'`, so pin version 1.12.1 until a [fixed release](https://issues.apache.org/jira/browse/AVRO-4350) is available.
 
 For Protobuf schemas:
 
@@ -167,7 +170,7 @@ const logger = new Logger({ serviceName: 'kafka-consumer' });
 
 const OrderItemSchema = v.object({
   productId: v.string(),
-  quantity: v.pipe(v.number(), v.integer(), v.toMinValue(1)),
+  quantity: v.pipe(v.number(), v.integer(), v.minValue(1)),
   price: v.pipe(v.number(), v.integer()),
 });
 
@@ -178,8 +181,8 @@ const OrderSchema = v.object({
     v.array(OrderItemSchema),
     v.minLength(1, 'Order must have at least one item')
   ),
-  createdAt: v.pipe(v.string(), v.isoDateTime()),
-  totalAmount: v.pipe(v.number(), v.toMinValue(0)),
+  createdAt: v.pipe(v.string(), v.isoTimestamp()),
+  totalAmount: v.pipe(v.number(), v.minValue(0)),
 });
 
 const schemaConfig = {

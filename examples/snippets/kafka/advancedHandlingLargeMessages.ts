@@ -6,7 +6,8 @@ declare function processRecordFromS3({
   bucket: string;
 }): Promise<void>;
 
-import { kafkaConsumer } from '@aws-lambda-powertools/kafka';
+import { kafkaConsumer, SchemaType } from '@aws-lambda-powertools/kafka';
+import type { SchemaConfig } from '@aws-lambda-powertools/kafka/types';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { object, safeParse, string } from 'valibot';
 
@@ -17,21 +18,23 @@ const LargeMessage = object({
   bucket: string(),
 });
 
+const schemaConfig = {
+  value: {
+    type: SchemaType.JSON,
+  },
+} satisfies SchemaConfig;
+
 export const handler = kafkaConsumer(async (event, _context) => {
   for (const record of event.records) {
-    const { topic, value, originalValue } = record;
-    const valueSize = Buffer.byteLength(originalValue, 'utf8');
+    const { topic, value } = record;
     const parsedValue = safeParse(LargeMessage, value);
-    if (
-      topic === 'product-catalog' &&
-      valueSize > 3_000_000 &&
-      parsedValue.success
-    ) {
+    if (topic === 'product-catalog' && parsedValue.success) {
+      const { key, bucket } = parsedValue.output;
       logger.info('Large message detected, processing from S3', {
-        size: valueSize,
+        key,
+        bucket,
       });
 
-      const { key, bucket } = parsedValue.output;
       await processRecordFromS3({ key, bucket });
 
       logger.info('Processed large message from S3', {
@@ -42,4 +45,4 @@ export const handler = kafkaConsumer(async (event, _context) => {
 
     // regular processing of the record
   }
-});
+}, schemaConfig);

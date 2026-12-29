@@ -58,7 +58,8 @@ Depending on the schema types you want to use, install the library and the corre
 
 === "Avro"
 	```bash
-	npm install @aws-lambda-powertools/kafka avro-js
+	npm install @aws-lambda-powertools/kafka
+	npm install --save-exact avro-js@1.12.1
 	```
 
 === "Protobuf"
@@ -69,6 +70,10 @@ Depending on the schema types you want to use, install the library and the corre
 `avro-js` and `protobufjs` are declared as optional peer dependencies (`avro-js@^1.12.0`, `protobufjs@^8.7.2`).
 They are only imported when you configure an Avro or Protobuf schema, so a JSON-only consumer bundles without them installed.
 If you already have one of these installed at an incompatible version you may see a peer-dependency warning; align it with the supported range to clear it.
+
+???+ warning "Avoid `avro-js` 1.12.2"
+    Version 1.12.2 of `avro-js` requires the `underscore` package but doesn't list it as a dependency, so decoding Avro messages fails with `Cannot find module 'underscore'`.
+    Pin version 1.12.1 until a release with the fix for [AVRO-4350](https://issues.apache.org/jira/browse/AVRO-4350) is available.
 
 Additionally, if you want to use output parsing with [Standard Schema](https://github.com/standard-schema/standard-schema), you can install [any of the supported libraries](https://standardschema.dev/#what-schema-libraries-implement-the-spec), for example: Zod, Valibot, or ArkType.
 
@@ -254,7 +259,7 @@ For debugging purposes, you can also access the original key, value, and headers
 | `partition`           | Kafka partition number                                           | Tracking message distribution                                       |
 | `offset`              | Position in the partition                                        | De-duplication, exactly-once processing                             |
 | `timestamp`           | Unix timestamp when record was created                           | Event timing analysis                                               |
-| `timestamp_type`      | Timestamp type (`CREATE_TIME` or `LOG_APPEND_TIME`)              | Data lineage verification                                           |
+| `timestampType`       | Timestamp type (`CREATE_TIME` or `LOG_APPEND_TIME`)              | Data lineage verification                                           |
 | `headers`             | Key-value pairs attached to the message                          | Cross-cutting concerns like correlation IDs                         |
 | `key`                 | Deserialized message key                                         | Customer ID or entity identifier                                    |
 | `value`               | Deserialized message content                                     | The actual business data                                            |
@@ -353,7 +358,7 @@ The Idempotency utility automatically stores the result of each successful opera
 
 === "Idempotent Kafka Processing"
 
-    ```typescript hl_lines="44 51"
+    ```typescript hl_lines="19 60 63"
     --8<-- "examples/snippets/kafka/advancedWorkingWithIdempotency.ts"
     ```
 
@@ -414,8 +419,6 @@ For binary messages that fail to deserialize, examine the raw encoded data:
 ```javascript
 // DO NOT include this code in production handlers
 // For troubleshooting purposes only
-import base64
-
 const rawBytes = Buffer.from(record.originalValue, 'base64');
 console.log(`Message size: ${rawBytes.length} bytes`);
 console.log(`First 50 bytes (hex): ${rawBytes.slice(0, 50).toString('hex')}`);

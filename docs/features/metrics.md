@@ -16,8 +16,8 @@ These metrics can be visualized through [Amazon CloudWatch Console](https://cons
 
 <br />
 
-<figure>
-  <img src="../../media/metrics_utility_showcase.png" loading="lazy" alt="Screenshot of the Amazon CloudWatch Console showing an example of business metrics in the Metrics Explorer" />
+<figure markdown>
+  ![Screenshot of the Amazon CloudWatch Console showing an example of business metrics in the Metrics Explorer](../media/metrics_utility_showcase.png){ loading=lazy }
   <figcaption>Metrics showcase - Metrics Explorer</figcaption>
 </figure>
 
@@ -31,8 +31,8 @@ If you're new to Amazon CloudWatch, there are two terminologies you must be awar
 * **Unit**. It's a value representing the unit of measure for the corresponding metric, for example: Count or Seconds.
 * **Resolution**. It's a value representing the storage resolution for the corresponding metric. Metrics can be either [Standard or High resolution](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html#Resolution_definition).
 
-<figure>
-  <img src="../../media/metrics_terminology.png" alt="metrics terminology diagram" />
+<figure markdown>
+  ![metrics terminology diagram](../media/metrics_terminology.png)
   <figcaption>Metric terminology, visually explained</figcaption>
 </figure>
 

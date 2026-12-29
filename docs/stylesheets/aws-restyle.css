@@ -1012,12 +1012,3 @@
 .md-footer-meta {
   background-color: var(--md-footer-bg-color--dark);
 }
-
-/* Search input on dark header */
-.md-search__input {
-  background-color: rgba(255, 255, 255, 0.12);
-}
-
-.md-search__input:hover {
-  background-color: rgba(255, 255, 255, 0.2);
-}

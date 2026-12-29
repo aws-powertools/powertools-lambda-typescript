@@ -15,8 +15,8 @@ Tracer is an opinionated thin wrapper for [AWS X-Ray SDK for Node.js](https://gi
 
 <br />
 
-<figure>
-  <img src="../../media/tracer_utility_showcase.png" loading="lazy" alt="Screenshot of the Amazon CloudWatch Console showing an example of segments and subsegments generated and with annotations set for the handler" />
+<figure markdown>
+  ![Screenshot of the Amazon CloudWatch Console showing an example of segments and subsegments generated and with annotations set for the handler](../media/tracer_utility_showcase.png){ loading=lazy }
   <figcaption>Tracer showcase - Handler Annotations</figcaption>
 </figure>
 

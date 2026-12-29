@@ -157,6 +157,7 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       // Act
       const persistenceLayer = new DynamoDBPersistenceLayerTestClass({
         tableName: dummyTableName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
         awsSdkV3Client: {} as DynamoDBClient,
       });
 
@@ -870,11 +871,11 @@ describe('Class: DynamoDBPersistenceLayer', () => {
       },
       {
         case: 'Date values',
-        // A Date isn't a JSONValue, but a function can still return one at runtime
         responseData: {
-          createdAt: new Date('2024-01-01T00:00:00.000Z'),
-        } as unknown as JSONValue,
-        storedData: { createdAt: '2024-01-01T00:00:00.000Z' },
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: a Date isn't a JSONValue, but a function can still return one at runtime
+          createdAt: new Date(0) as unknown as JSONValue,
+        },
+        storedData: { createdAt: '1970-01-01T00:00:00.000Z' },
       },
     ])(
       'stores the response data as JSON when it has nested $case',

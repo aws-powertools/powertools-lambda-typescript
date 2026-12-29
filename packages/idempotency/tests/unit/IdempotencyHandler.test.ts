@@ -1,4 +1,3 @@
-import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IdempotencyRecordStatus, MAX_RETRIES } from '../../src/constants.js';
 import { IdempotencyHandler } from '../../src/IdempotencyHandler.js';
@@ -150,12 +149,11 @@ describe('Class IdempotencyHandler', () => {
       const responseHook = vi
         .fn()
         .mockImplementation(
-          (response: JSONValue, record: IdempotencyRecord) => {
-            const handlerResponse = response as unknown as HandlerResponse;
-            handlerResponse.headers = {
+          (response: HandlerResponse, record: IdempotencyRecord) => {
+            response.headers = {
               'x-idempotency-key': record.idempotencyKey,
             };
-            return handlerResponse as unknown as JSONValue;
+            return response;
           }
         );
 

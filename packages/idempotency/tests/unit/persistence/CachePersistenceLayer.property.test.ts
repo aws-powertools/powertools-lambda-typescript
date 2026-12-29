@@ -116,15 +116,15 @@ class Harness {
       get: (key) => roundTrip(() => this.store.get(key)),
       set: (name, value, options) =>
         roundTrip(() => {
-          const key = name as string;
-          const opts = options as SetOptions;
+          const key = String(name);
+          const opts = options ?? {};
           if (opts.NX && this.store.get(key) !== null) return null;
           this.#checkClobber(key, caller);
           this.owners.set(
             key,
             opts.NX ? caller : (this.owners.get(key) ?? caller)
           );
-          return this.store.set(key, value as string, opts);
+          return this.store.set(key, String(value), opts);
         }),
       del: (keys) =>
         roundTrip(() => {
@@ -138,7 +138,7 @@ class Harness {
   #checkClobber(key: string, caller: number): void {
     const current = this.store.get(key);
     if (current === null) return;
-    const record = JSON.parse(current) as { status: string };
+    const record: { status: string } = JSON.parse(current);
     const owner = this.owners.get(key);
     if (record.status === IdempotencyRecordStatus.COMPLETED) {
       this.clobbered = true;
@@ -260,9 +260,9 @@ describe('CachePersistenceLayer property tests', () => {
       })
     );
 
-    const options = set.mock.calls[0][2] as SetOptions & {
+    const options: SetOptions & {
       expiry: { type: string; count: number };
-    };
+    } = set.mock.calls[0][2];
     return {
       now,
       expiry: expiryTimestamp * 1000,
@@ -340,7 +340,7 @@ describe('CachePersistenceLayer property tests', () => {
           await layer._updateRecord(record);
 
           // Assess
-          const options = set.mock.calls[0][2] as SetOptions;
+          const options: SetOptions = set.mock.calls[0][2];
           expect(now + ttlMillis(options)).toBe(expiryTimestamp * 1000);
         }
       ),

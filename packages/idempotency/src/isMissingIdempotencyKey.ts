@@ -1,5 +1,3 @@
-import type { JSONValue } from '@aws-lambda-powertools/commons/types';
-
 /**
  * Whether the payload selected by the `eventKeyJmesPath` expression has no value
  * to generate an idempotency key from.
@@ -14,7 +12,7 @@ import type { JSONValue } from '@aws-lambda-powertools/commons/types';
  *
  * @param data - the payload selected to generate the idempotency key
  */
-const isMissingIdempotencyKey = (data: JSONValue | undefined): boolean => {
+const isMissingIdempotencyKey = (data: unknown): boolean => {
   if (data === null || data === undefined) return true;
   if (typeof data === 'object') {
     return Object.values(data).every(

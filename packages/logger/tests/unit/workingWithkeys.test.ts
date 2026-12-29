@@ -709,14 +709,18 @@ describe('Working with keys', () => {
 
   it('logs a warning when using both the deprecated persistentLogAttributes and persistentKeys options', () => {
     // Prepare
-    new Logger({
+    const options = {
       persistentKeys: {
         foo: 'bar',
       },
       persistentLogAttributes: {
         bar: 'baz',
       },
-    } as unknown as ConstructorOptions);
+    };
+
+    // Act
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Deliberately pass mutually exclusive options to exercise the runtime warning.
+    new Logger(options as unknown as ConstructorOptions);
 
     // Assess
     expect(console.warn).toHaveBeenCalledTimes(1);
@@ -971,8 +975,8 @@ describe('Working with keys', () => {
   });
 
   it.each([
-    { method: 'appendKeys', type: 'temporary' },
-    { method: 'appendPersistentKeys', type: 'persistent' },
+    { method: 'appendKeys' as const, type: 'temporary' },
+    { method: 'appendPersistentKeys' as const, type: 'persistent' },
   ])('logs a $type key that cannot be read as unreadable', ({ method }) => {
     // Prepare
     const logger = new Logger();
@@ -984,7 +988,7 @@ describe('Working with keys', () => {
     });
 
     // Act
-    logger[method as 'appendKeys' | 'appendPersistentKeys'](keys);
+    logger[method](keys);
     logger.info('Hello, world!');
 
     // Assess

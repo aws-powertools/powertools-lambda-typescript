@@ -1,12 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type Mock,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogJsonIndent, LogLevel } from '../../src/constants.js';
 import { Logger } from '../../src/Logger.js';
 
@@ -212,7 +204,7 @@ describe('Log levels', () => {
     // Assess
     expect(console.info).toHaveBeenCalledTimes(2);
     // For this test don't care about the values, just the order of the keys
-    const calls = (console.info as Mock).mock.calls;
+    const calls = vi.mocked(console.info).mock.calls;
     expect(Object.keys(JSON.parse(calls[0][0]))).toEqual(expectedKeys);
     expect(Object.keys(JSON.parse(calls[1][0]))).toEqual(expectedKeys);
   });

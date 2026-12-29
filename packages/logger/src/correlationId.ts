@@ -9,6 +9,7 @@ import { extractDataFromEnvelope } from '@aws-lambda-powertools/jmespath/envelop
  * @param data - The event data to search in.
  */
 const search = (expression: string, data: unknown) => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Logger accepts unknown event data and delegates evaluation to JMESPath, whose envelope API requires JSONObject.
   return extractDataFromEnvelope(data as JSONObject, expression);
 };
 

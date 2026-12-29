@@ -55,7 +55,7 @@ import { validate } from './validate.js';
  * import middy from '@middy/core';
  *
  * const formats = {
- *   ageRange: (value: number) => return value >= 0 && value <= 120,
+ *   ageRange: (value: number) => value >= 0 && value <= 120,
  * };
  *
  * const definitionSchema = {

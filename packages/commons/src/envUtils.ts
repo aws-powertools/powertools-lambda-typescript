@@ -412,7 +412,7 @@ const enableInvokeStore = (): void => {
  *   ending in `-lambda-web`. The Web Functions runtime always backs the
  *   `InvokeStore` with an `AsyncLocalStorage` and runs every HTTP request in its
  *   own context, but doesn't set `AWS_LAMBDA_MAX_CONCURRENCY`
- * - {@link enableInvokeStore | `enableInvokeStore()`} was called
+ * - `enableInvokeStore()` was called
  */
 const shouldUseInvokeStore = (): boolean => {
   const maxConcurrency = getStringFromEnv({

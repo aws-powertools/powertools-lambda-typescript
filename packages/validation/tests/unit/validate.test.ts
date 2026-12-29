@@ -106,7 +106,7 @@ describe('validate function', () => {
 
     // Assess
     expect(validationError).toBeInstanceOf(SchemaValidationError);
-    expect((validationError as SchemaValidationError).cause).toHaveLength(1);
+    expect(validationError).toHaveProperty('cause.length', 1);
   });
 
   it('returns all errors when using an ajv instance with allErrors enabled', () => {
@@ -132,7 +132,7 @@ describe('validate function', () => {
 
     // Assess
     expect(validationError).toBeInstanceOf(SchemaValidationError);
-    expect((validationError as SchemaValidationError).cause).toHaveLength(11);
+    expect(validationError).toHaveProperty('cause.length', 11);
   });
 
   it('extracts data using envelope when provided', () => {

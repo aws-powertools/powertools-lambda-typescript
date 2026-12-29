@@ -407,6 +407,9 @@ describe('Class: SSMProvider', () => {
   });
 
   describe('Method: getParametersByName (against the SDK)', () => {
+    const parameterArn =
+      'arn:aws:ssm:eu-west-1:123456789012:parameter/configuration';
+
     it.each([
       { value: 'false', expected: false },
       { value: '0', expected: 0 },
@@ -453,6 +456,131 @@ describe('Class: SSMProvider', () => {
       // Assess
       expect(result).toStrictEqual({
         '/configuration:production': { enabled: true },
+      });
+    });
+
+    it.each([
+      { case: 'an ARN', requestedName: parameterArn, selector: undefined },
+      {
+        case: 'an ARN with a selector',
+        requestedName: `${parameterArn}:production`,
+        selector: ':production',
+      },
+    ])(
+      'returns and caches a parameter requested by $case under the requested name',
+      async ({ requestedName, selector }) => {
+        // Prepare
+        const client = mockClient(SSMClient)
+          .on(GetParametersCommand)
+          .resolves({
+            Parameters: [
+              {
+                ARN: parameterArn,
+                Name: '/configuration',
+                Selector: selector,
+                Value: '{"enabled":true}',
+              },
+            ],
+            InvalidParameters: [],
+          });
+        const provider = new SSMProvider();
+        const parameters = { [requestedName]: { transform: 'json' as const } };
+
+        // Act
+        await provider.getParametersByName(parameters);
+        const result = await provider.getParametersByName(parameters);
+
+        // Assess
+        expect(result).toStrictEqual({ [requestedName]: { enabled: true } });
+        expect(client.commandCalls(GetParametersCommand)).toHaveLength(1);
+      }
+    );
+
+    it('returns the other parameters when the API reports one as invalid and throwOnError is false', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [{ Name: '/configuration', Value: 'value' }],
+          InvalidParameters: ['/missing'],
+        });
+      const provider = new SSMProvider();
+
+      // Act
+      const result = await provider.getParametersByName(
+        { '/missing': {}, '/configuration': {} },
+        { throwOnError: false }
+      );
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/configuration': 'value',
+        _errors: ['/missing'],
+      });
+    });
+
+    it('reports a parameter that is missing from the response under _errors when throwOnError is false', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [{ Name: '/configuration', Value: 'value' }],
+        });
+      const provider = new SSMProvider();
+
+      // Act
+      const result = await provider.getParametersByName(
+        { '/missing': {}, '/configuration': {} },
+        { throwOnError: false }
+      );
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/configuration': 'value',
+        _errors: ['/missing'],
+      });
+    });
+
+    it('throws when a parameter is missing from the response and throwOnError is true', async () => {
+      // Prepare
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({ Parameters: [], InvalidParameters: [] });
+      const provider = new SSMProvider();
+
+      // Act & Assess
+      await expect(
+        provider.getParametersByName({ '/missing': {} })
+      ).rejects.toThrow(
+        new GetParameterError('Failed to fetch parameters: /missing')
+      );
+    });
+
+    it('returns a parameter requested by both its name and its ARN under each of them', async () => {
+      // Prepare
+      const parameter = {
+        ARN: parameterArn,
+        Name: '/configuration',
+        Value: 'value',
+      };
+      mockClient(SSMClient)
+        .on(GetParametersCommand)
+        .resolves({
+          Parameters: [parameter, parameter],
+          InvalidParameters: [],
+        });
+      const provider = new SSMProvider();
+
+      // Act
+      const result = await provider.getParametersByName({
+        '/configuration': {},
+        [parameterArn]: {},
+      });
+
+      // Assess
+      expect(result).toStrictEqual({
+        '/configuration': 'value',
+        [parameterArn]: 'value',
       });
     });
 

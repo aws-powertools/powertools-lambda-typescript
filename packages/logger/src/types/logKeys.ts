@@ -192,8 +192,6 @@ type PowertoolsLogData = {
   sampleRateValue: number;
   /**
    * Lambda context information.
-   *
-   * See {@link LambdaFunctionContext} for more information.
    */
   lambdaContext?: LambdaFunctionContext;
   /**

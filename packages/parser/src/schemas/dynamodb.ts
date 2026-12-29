@@ -94,6 +94,11 @@ const UserIdentitySchema = z.object({
   principalId: z.literal('dynamodb.amazonaws.com'),
 });
 
+/**
+ * Validates a record inside an Amazon DynamoDB Stream event.
+ *
+ * The `dynamodb.Keys`, `dynamodb.NewImage`, and `dynamodb.OldImage` fields are unmarshalled for you.
+ */
 const DynamoDBStreamRecordSchema = z.object({
   eventID: z.string(),
   eventName: z.enum(['INSERT', 'MODIFY', 'REMOVE']),

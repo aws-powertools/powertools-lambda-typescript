@@ -76,6 +76,9 @@ interface SecretsGetOptionsTransformNone extends SecretsGetOptionsBase {
   transform?: never;
 }
 
+/**
+ * Configures the {@link SecretsProvider.get | `SecretsProvider.get()`} method.
+ */
 type SecretsGetOptions =
   | SecretsGetOptionsTransformNone
   | SecretsGetOptionsTransformJson

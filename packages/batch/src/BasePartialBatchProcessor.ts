@@ -22,7 +22,7 @@ import type {
 /**
  * Base abstract class for processing batch records with partial failure handling
  *
- * This class extends the {@link BasePartialProcessor} class and adds additional
+ * This class extends the `BasePartialProcessor` class and adds additional
  * functionality to handle batch processing. Specifically, it provides methods
  * to collect failed records and build the partial failure response.
  */

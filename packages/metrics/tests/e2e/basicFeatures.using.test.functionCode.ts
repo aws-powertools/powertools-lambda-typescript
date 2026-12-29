@@ -1,13 +1,14 @@
 import type { Context } from 'aws-lambda';
 import { Metrics, MetricUnit } from '../../src/index.js';
-import type { MetricUnit as MetricUnitType } from '../../src/types/index.js';
 
 const namespace = process.env.EXPECTED_NAMESPACE ?? 'CdkExample';
 const serviceName =
   process.env.EXPECTED_SERVICE_NAME ?? 'MyFunctionWithStandardHandler';
 const metricName = process.env.EXPECTED_METRIC_NAME ?? 'MyMetric';
 const metricUnit =
-  (process.env.EXPECTED_METRIC_UNIT as MetricUnitType) ?? MetricUnit.Count;
+  Object.values(MetricUnit).find(
+    (unit) => unit === process.env.EXPECTED_METRIC_UNIT
+  ) ?? MetricUnit.Count;
 const metricValue = process.env.EXPECTED_METRIC_VALUE ?? '1';
 const defaultDimensions =
   process.env.EXPECTED_DEFAULT_DIMENSIONS ?? '{"MyDimension":"MyValue"}';

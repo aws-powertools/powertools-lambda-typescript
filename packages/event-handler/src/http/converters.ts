@@ -627,6 +627,13 @@ const webResponseToALBResult = async (
   };
 };
 
+/**
+ * Converts a Web API Response object to the result that the integration expects.
+ *
+ * @param response - The Web API Response object
+ * @param responseType - The type of result to return: `ApiGatewayV1`, `ApiGatewayV2`, or `ALB`
+ * @param options - Options for encoding the body and, for ALB, formatting the headers
+ */
 const webResponseToProxyResult = <T extends ResponseType>(
   response: Response,
   responseType: T,

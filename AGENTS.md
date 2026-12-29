@@ -12,3 +12,4 @@ If your coding agent does not discover skills from `.agents/skills/` automatical
 
 - [`create-issue`](.agents/skills/create-issue/SKILL.md) — creating GitHub issues following the project's issue templates
 - [`create-pr`](.agents/skills/create-pr/SKILL.md) — creating GitHub pull requests following the project's PR template
+- [`triage-issue`](.agents/skills/triage-issue/SKILL.md) — triaging GitHub issues

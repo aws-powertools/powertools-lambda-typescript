@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetricResolution, MetricUnit } from '../../src/constants.js';
 import { MetricsStore } from '../../src/MetricsStore.js';
@@ -58,7 +59,8 @@ describe('Storing metrics', () => {
 
     // Act
     const returnedMetric = store.setMetric('count', MetricUnit.Count, 2);
-    (returnedMetric.value as number[]).push(3);
+    assert(Array.isArray(returnedMetric.value));
+    returnedMetric.value.push(3);
 
     // Assess
     expect(returnedMetric).toEqual({

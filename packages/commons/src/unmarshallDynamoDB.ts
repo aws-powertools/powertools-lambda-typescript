@@ -1,5 +1,8 @@
 import type { AttributeValue } from '@aws-sdk/client-dynamodb';
 
+/**
+ * Signals that {@link unmarshallDynamoDB | `unmarshallDynamoDB()`} can't convert an attribute to a JavaScript value.
+ */
 class UnmarshallDynamoDBAttributeError extends Error {
   constructor(message: string) {
     super(message);

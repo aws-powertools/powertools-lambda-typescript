@@ -67,6 +67,7 @@ nav:
   - Versioning policy: versioning.md
   - Resources:
       - Upgrade guide: upgrade.md
+      - Security: security.md
       - Community Content: we_made_this.md
       - "llms.txt": ./llms.txt
 
@@ -203,6 +204,7 @@ plugins:
           - versioning.md
         Resources:
           - upgrade.md
+          - security.md
           - we_made_this.md
 
 extra_css:

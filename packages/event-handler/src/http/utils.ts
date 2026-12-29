@@ -13,7 +13,6 @@ import type {
 import type {
   ClassifiedEvent,
   CompiledRoute,
-  CompressionOptions,
   ExtendedAPIGatewayProxyResult,
   HandlerResponse,
   HttpMethod,
@@ -235,7 +234,7 @@ export const isWebReadableStream = (
     value != null &&
     typeof value === 'object' &&
     'getReader' in value &&
-    typeof (value as Record<string, unknown>).getReader === 'function'
+    typeof value.getReader === 'function'
   );
 };
 
@@ -531,6 +530,7 @@ export const resolvePrefixedPath = (path: Path, prefix?: Path): Path => {
   }
   const joined = `${stripTrailingSlashes(prefix)}${path}`;
   const resolved = joined.endsWith('/') ? joined.slice(0, -1) : joined;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: both `prefix` and `path` start with `/` in this branch, so the joined and trimmed result does too, but slicing a string loses the template literal type
   return (resolved || '/') as Path;
 };
 
@@ -614,16 +614,11 @@ export const applyHandlerResult = (
  * @param headers - The response headers.
  */
 export const getBase64EncodingFromHeaders = (headers: Headers): boolean => {
-  const contentEncoding = headers.get(
-    'content-encoding'
-  ) as CompressionOptions['encoding'];
+  const contentEncoding = headers.get('content-encoding');
 
   if (
-    contentEncoding != null &&
-    [
-      COMPRESSION_ENCODING_TYPES.GZIP,
-      COMPRESSION_ENCODING_TYPES.DEFLATE,
-    ].includes(contentEncoding)
+    contentEncoding === COMPRESSION_ENCODING_TYPES.GZIP ||
+    contentEncoding === COMPRESSION_ENCODING_TYPES.DEFLATE
   ) {
     return true;
   }
@@ -671,9 +666,11 @@ export const getStatusCode = (
   fallback: HttpStatusCode = HttpStatusCodes.OK
 ): HttpStatusCode => {
   if (result instanceof Response) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a `Response` carries any numeric status, while the public `HttpStatusCode` union only lists the status codes we document
     return result.status as HttpStatusCode;
   }
   if (isExtendedAPIGatewayProxyResult(result)) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: an API Gateway result carries any numeric status, while the public `HttpStatusCode` union only lists the status codes we document
     return result.statusCode as HttpStatusCode;
   }
   return fallback;
@@ -689,6 +686,7 @@ const streamifyResponse =
 
       /* v8 ignore next -- @preserve */
       const output: Buffer =
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the ambient `awslambda.HttpResponseStream` type has no `getBuffer`, which only the mock streams this local fallback runs against provide
         (responseStream as ResponseStream).getBuffer?.() ?? Buffer.from([]);
       const nullBytes = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0]);
       const separatorIndex = output.indexOf(nullBytes);
@@ -701,7 +699,8 @@ const streamifyResponse =
         body: bodyBuffer.toString(),
         headers: prelude.headers,
         statusCode: prelude.statusCode,
-      } as TResult;
+      };
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the ambient `StreamifyHandler` type leaves `TResult` open, so the assembled response object cannot be checked against it; it mirrors what the Lambda runtime returns
     }) as StreamifyHandler<TEvent, TResult>;
   });
 

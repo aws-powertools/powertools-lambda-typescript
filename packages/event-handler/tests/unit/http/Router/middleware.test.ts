@@ -3,11 +3,7 @@ import context from '@aws-lambda-powertools/testing-utils/context';
 import type { Context } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpStatusCodes, Router } from '../../../../src/http/index.js';
-import type {
-  Middleware,
-  Path,
-  RequestContext,
-} from '../../../../src/types/http.js';
+import type { Middleware, RequestContext } from '../../../../src/types/http.js';
 import {
   createNoNextMiddleware,
   createReturningMiddleware,
@@ -39,7 +35,7 @@ describe('Class: Router - Middleware', () => {
       middlewareNames: [],
       expectedOrder: ['global-middleware', 'handler'],
     },
-  ])(
+  ] as const)(
     'different routes can have different middleware: $path',
     async ({ path, middlewareNames, expectedOrder }) => {
       // Prepare
@@ -59,7 +55,7 @@ describe('Class: Router - Middleware', () => {
           }
       );
 
-      app.get(path as Path, middleware, () => {
+      app.get(path, middleware, () => {
         executionOrder.push('handler');
         return { success: true };
       });
@@ -806,14 +802,14 @@ describe('Class: Router - Middleware', () => {
     it('allows post processing middleware to access the response returned early by a pre-processing middleware', async () => {
       // Prepare
       const app = new Router();
-      let message = '';
+      let body: unknown;
       app.get(
         '/test',
         [
           async ({ reqCtx, next }) => {
             await next();
             const clonedRes = reqCtx.res.clone();
-            message = ((await clonedRes.json()) as { message: string }).message;
+            body = await clonedRes.json();
           },
           async () => {
             return { message: 'Middleware applied' };
@@ -828,7 +824,7 @@ describe('Class: Router - Middleware', () => {
       await app.resolve(createTestEvent('/test', 'GET'), context);
 
       // Assess
-      expect(message).toEqual('Middleware applied');
+      expect(body).toEqual({ message: 'Middleware applied' });
     });
   });
 });

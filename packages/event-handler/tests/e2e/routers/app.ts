@@ -27,6 +27,7 @@ const app = new Router()
 
 // Request body parsing and headers
 app.post('/echo', async ({ req }) => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `json()` returns `unknown`, but a parsed JSON body is always a `JSONValue`, which is what the handler has to return
   const body = (await req.json()) as JSONValue;
   const contentType = req.headers.get('content-type');
   const customHeader = req.headers.get('x-custom-header');

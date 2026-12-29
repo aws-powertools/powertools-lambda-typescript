@@ -60,6 +60,7 @@ class ExceptionHandlerRegistry {
 
     let prototype: object | null = Object.getPrototypeOf(error);
     while (prototype !== null) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: walking the prototype chain only exposes the constructors as `Function`, while the map is keyed by the very error classes those constructors came from
       const errorClass = prototype.constructor as ErrorClass<Error>;
       const handlerOptions = this.handlers.get(errorClass);
       if (handlerOptions) {

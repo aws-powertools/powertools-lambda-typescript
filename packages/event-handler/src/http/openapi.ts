@@ -30,6 +30,7 @@ import {
   OpenAPIComponentConflictError,
   OpenAPILocalReferenceError,
   OpenAPIOperationIdConflictError,
+  OpenAPISchemaConversionError,
 } from './errors.js';
 
 /**
@@ -452,7 +453,10 @@ class OpenAPIDocumentBuilder {
   }
 
   /**
-   * Returns the JSON Schema of a schema, or `null` when its library can't convert it.
+   * Returns the JSON Schema of a schema, or `null` when its library doesn't support JSON Schema.
+   *
+   * Libraries throw on types without a JSON Schema equivalent, such as dates in Zod. Their errors don't tell which
+   * route the schema belongs to, so they are wrapped in one that does.
    *
    * @param schema - A Standard Schema with JSON Schema support or a JSON Schema
    */
@@ -461,9 +465,17 @@ class OpenAPIDocumentBuilder {
 
     const standard = schema['~standard'];
     if ('jsonSchema' in standard) {
-      return standard.jsonSchema.input({
-        target: OPENAPI_DEFAULTS.JSON_SCHEMA_TARGET,
-      });
+      try {
+        return standard.jsonSchema.input({
+          target: OPENAPI_DEFAULTS.JSON_SCHEMA_TARGET,
+        });
+      } catch (error) {
+        throw new OpenAPISchemaConversionError(
+          standard.vendor,
+          this.#currentRoute,
+          error
+        );
+      }
     }
 
     this.#logger.warn(

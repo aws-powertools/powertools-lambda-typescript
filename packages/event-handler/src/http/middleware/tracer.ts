@@ -172,6 +172,7 @@ const tracer = (tracer: Tracer, options?: TracerOptions): Middleware => {
         }
       }
     } catch (err) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a `catch` binding is `unknown`, and narrowing it would add a branch for non-`Error` throws that this path doesn't have today
       tracer.addErrorAsMetadata(err as Error);
       throw err;
     } finally {

@@ -36,6 +36,7 @@ export class ErrorHandlerRegistry {
           `Handler for ${type.name} already exists. The previous handler will be replaced.`
         );
       }
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the map stores handlers for the base `Error` type, which a handler narrowed to `T` cannot be assigned to because function parameters are contravariant; `resolve` only hands it the errors registered under this key
       this.#handlers.set(type, handler as ErrorHandler);
     }
   }
@@ -61,6 +62,7 @@ export class ErrorHandlerRegistry {
   ): ErrorHandler | null {
     let prototype: object | null = Object.getPrototypeOf(error);
     while (prototype !== null) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: walking the prototype chain only exposes the constructors as `Function`, while the map is keyed by the very error constructors those came from
       const errorType = prototype.constructor as ErrorConstructor;
       if (options?.ignoreCatchAll && errorType === Error) break;
       const handler = this.#handlers.get(errorType);

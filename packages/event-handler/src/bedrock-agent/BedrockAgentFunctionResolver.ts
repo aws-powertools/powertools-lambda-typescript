@@ -155,6 +155,7 @@ class BedrockAgentFunctionResolver {
     }
 
     this.#tools.set(name, {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores tools for the widest parameter type, and a function narrowed to `TParams` cannot be assigned to it because function parameters are contravariant
       handler: fn as ToolFunction,
       config,
     });

@@ -1,6 +1,5 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type streamWeb from 'node:stream/web';
 import type {
   GenericLogger,
   JSONValue,
@@ -349,12 +348,25 @@ class Router<TEnv extends Env = Env> {
       isHttpStreaming?: boolean;
     } & Pick<RequestContext<TEnv>, 'set' | 'get' | 'has' | 'delete' | 'shared'>
   ): RequestContext<TEnv> {
-    const fields = {
+    const fields: Pick<
+      RequestContext<TEnv>,
+      | 'context'
+      | 'req'
+      | 'res'
+      | 'route'
+      | 'params'
+      | 'isHttpStreaming'
+      | 'set'
+      | 'get'
+      | 'has'
+      | 'delete'
+      | 'shared'
+    > = {
       context,
       req: options.req,
       res: options.res,
-      route: null as string | null,
-      params: {} as Record<string, string>,
+      route: null,
+      params: {},
       isHttpStreaming: options.isHttpStreaming,
       set: options.set,
       get: options.get,
@@ -523,11 +535,13 @@ class Router<TEnv extends Env = Env> {
     });
 
     try {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the method is uppercased to match the keys the registry is built with; a method outside `HttpVerbs` matches no route and falls through to the 404 handler
       const method = req.method.toUpperCase() as HttpMethod;
       const rawPath = new URL(req.url).pathname;
-      const path = (
-        rawPath === '/' ? rawPath : stripTrailingSlashes(rawPath)
-      ) as Path;
+      const trimmedPath =
+        rawPath === '/' ? rawPath : stripTrailingSlashes(rawPath);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a URL pathname always starts with `/`, but stripping its trailing slashes loses the template literal type
+      const path = trimmedPath as Path;
 
       const route =
         source.responseType !== 'WebFunction' && isRewrittenEventPath(source)
@@ -750,9 +764,7 @@ class Router<TEnv extends Env = Env> {
     });
 
     if (resolvedResponse.res.body) {
-      const nodeStream = Readable.fromWeb(
-        resolvedResponse.res.body as streamWeb.ReadableStream
-      );
+      const nodeStream = Readable.fromWeb(resolvedResponse.res.body);
       await pipeline(nodeStream, resStream);
     } else {
       resStream.write('');
@@ -797,6 +809,7 @@ class Router<TEnv extends Env = Env> {
       ? [
           ...middleware,
           validate<TEnv, TReq, TResBody, TRes>(
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: the route options carry the validation config under the widest schema types, which this call has to re-associate with the handler's `TReq` and `TResBody`
             validation as ValidationConfig<TReq, TResBody>
           ),
         ]
@@ -899,6 +912,7 @@ class Router<TEnv extends Env = Env> {
         return this.#errorBodyToWebResponse(body, currentError);
       } catch (handlerError) {
         if (!(handlerError instanceof HttpError)) {
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: a `catch` binding is `unknown`, and narrowing it would add a branch for non-`Error` throws that this path doesn't have today
           return this.#defaultErrorHandler(handlerError as Error);
         }
         currentError = handlerError;
@@ -927,6 +941,7 @@ class Router<TEnv extends Env = Env> {
 
     if (isRecord(body)) {
       body.statusCode = body.statusCode ?? this.#getStatusCodeFromError(error);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the body comes back from a user error handler as a `JSONValue`; a `statusCode` that isn't a number is left for the `Response` constructor to reject, as it is today
       status = (body.statusCode as number) ?? status;
     }
 
@@ -1510,6 +1525,7 @@ class Router<TEnv extends Env = Env> {
     this.errorHandlerRegistry.merge(router.errorHandlerRegistry);
     this.middleware.push(...router.middleware);
 
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the merged router's keys are unknown to this router's `TEnv`, so its shared store has to be widened to copy them over
     const shared = this.shared as IStore;
     for (const [key, value] of router.shared.entries()) {
       shared.set(key, value);

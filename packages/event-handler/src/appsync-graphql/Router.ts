@@ -184,11 +184,13 @@ class Router {
     options?: GraphQlRouteOptions
   ): MethodDecorator | undefined {
     if (typeof handlerOrOptions === 'function') {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: every public overload that takes a handler function also requires `options`, but the shared implementation signature has to declare it optional for the decorator overload
       const resolverOptions = options as GraphQlRouteOptions;
       const { typeName = 'Query', fieldName } = resolverOptions;
 
       this.resolverRegistry.register({
         fieldName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores handlers for the widest argument type, and a handler narrowed to `TParams` cannot be assigned to it because function parameters are contravariant
         handler: handlerOrOptions as ResolverHandler,
         typeName,
       });
@@ -269,6 +271,7 @@ class Router {
     if (typeof handlerOrFieldName === 'function') {
       this.resolverRegistry.register({
         fieldName: fieldName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores handlers for the widest argument type, and a handler narrowed to `TParams` cannot be assigned to it because function parameters are contravariant
         handler: handlerOrFieldName as ResolverHandler,
         typeName: 'Query',
       });
@@ -347,6 +350,7 @@ class Router {
     if (typeof handlerOrFieldName === 'function') {
       this.resolverRegistry.register({
         fieldName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores handlers for the widest argument type, and a handler narrowed to `TParams` cannot be assigned to it because function parameters are contravariant
         handler: handlerOrFieldName as ResolverHandler,
         typeName: 'Mutation',
       });
@@ -545,10 +549,12 @@ class Router {
     options?: GraphQlBatchRouteOptions<T, R>
   ): MethodDecorator | undefined {
     if (typeof handler === 'function') {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: every public overload that takes a handler function also requires `options`, but the shared implementation signature has to declare it optional for the decorator overload
       const batchResolverOptions = options as GraphQlBatchRouteOptions;
       const { typeName = 'Query', fieldName } = batchResolverOptions;
       this.batchResolverRegistry.register({
         fieldName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores handlers for the widest argument type, and a handler narrowed to `TParams` and `TSource` cannot be assigned to it because function parameters are contravariant
         handler: handler as BatchResolverHandler,
         typeName,
         aggregate: batchResolverOptions?.aggregate,
@@ -746,6 +752,7 @@ class Router {
     if (typeof handlerOrOptions === 'function') {
       this.batchResolverRegistry.register({
         fieldName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores handlers for the widest argument type, and a handler narrowed to `TParams` and `TSource` cannot be assigned to it because function parameters are contravariant
         handler: handlerOrOptions as BatchResolverHandler,
         typeName: 'Query',
         aggregate: options?.aggregate,
@@ -941,6 +948,7 @@ class Router {
     if (typeof handlerOrOptions === 'function') {
       this.batchResolverRegistry.register({
         fieldName,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry stores handlers for the widest argument type, and a handler narrowed to `TParams` and `TSource` cannot be assigned to it because function parameters are contravariant
         handler: handlerOrOptions as BatchResolverHandler,
         typeName: 'Mutation',
         aggregate: options?.aggregate,
@@ -1053,6 +1061,7 @@ class Router {
     if (typeof handler === 'function') {
       this.exceptionHandlerRegistry.register({
         error,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the registry keys handlers by error class and stores them for the base `Error` type, which a handler narrowed to `T` cannot be assigned to because function parameters are contravariant
         handler: handler as ExceptionHandler<Error>,
       });
       return;

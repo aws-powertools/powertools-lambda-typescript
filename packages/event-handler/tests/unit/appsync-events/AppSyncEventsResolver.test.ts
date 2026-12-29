@@ -1,6 +1,7 @@
+import { isRecord } from '@aws-lambda-powertools/commons/typeutils';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import type { Context } from 'aws-lambda';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AppSyncEventsResolver,
   UnauthorizedException,
@@ -17,8 +18,8 @@ import {
 /**
  * Copies a valid publish event so that a test can change one of its fields.
  */
-const cloneEvent = () =>
-  structuredClone(onPublishEventFactory()) as Record<string, unknown>;
+const cloneEvent = (): Record<string, unknown> =>
+  structuredClone(onPublishEventFactory());
 
 /**
  * Gets the object that holds the last key of the path in a copied event.
@@ -29,7 +30,9 @@ const cloneEvent = () =>
 const holderOf = (event: Record<string, unknown>, path: string[]) => {
   let holder = event;
   for (const key of path.slice(0, -1)) {
-    holder = holder[key] as Record<string, unknown>;
+    const child = holder[key];
+    assert(isRecord(child));
+    holder = child;
   }
   return holder;
 };

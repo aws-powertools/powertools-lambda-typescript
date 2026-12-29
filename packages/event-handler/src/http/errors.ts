@@ -104,6 +104,7 @@ abstract class HttpError extends Error {
       error: this.errorType,
       message: this.message,
       ...(this.details && {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the public `details` property accepts `unknown` values, and serializing them is left to `Response.json`, as it is today
         details: this.details as Record<string, JSONValue>,
       }),
     };

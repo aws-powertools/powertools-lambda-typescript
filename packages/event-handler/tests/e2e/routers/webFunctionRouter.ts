@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { InvokeStore } from '@aws/lambda-invoke-store';
 import type { JSONObject } from '@aws-lambda-powertools/commons/types';
+import { isString } from '@aws-lambda-powertools/commons/typeutils';
 import { Router } from '@aws-lambda-powertools/event-handler/http';
 import { metrics as metricsMiddleware } from '@aws-lambda-powertools/event-handler/http/middleware/metrics';
 import type { Middleware } from '@aws-lambda-powertools/event-handler/types';
@@ -26,8 +27,11 @@ const returnEmfBlobs: Middleware = async ({ reqCtx, next }) => {
   await next();
   const webRequestId = reqCtx.req.headers.get('lambda-web-request-id');
 
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `json()` returns `unknown`, but the only route that uses this middleware returns a JSON object
+  const body = (await reqCtx.res.json()) as JSONObject;
+
   return {
-    ...((await reqCtx.res.json()) as JSONObject),
+    ...body,
     emfBlobs: capturedStdout.filter(
       (blob) => blob.webRequestId === webRequestId
     ),
@@ -62,10 +66,11 @@ webFunctionRouter.get('/isolation/:id', async ({ params, context }) => {
       maxInFlight = Math.max(maxInFlight, inFlight);
     }
     const store = await InvokeStore.getInstanceAsync();
+    const correlationId = logger.getCorrelationId();
 
     return {
       id: params.id,
-      correlationId: logger.getCorrelationId() as string,
+      correlationId: isString(correlationId) ? correlationId : null,
       awsRequestId: context.awsRequestId,
       storeRequestId: store.getRequestId(),
       maxInFlight,

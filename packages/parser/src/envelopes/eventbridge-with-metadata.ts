@@ -68,7 +68,7 @@ const EventBridgeWithMetadataEnvelope = {
     } catch (error) {
       return {
         success: false,
-        // parse always wraps validation and transform failures in ParseError.
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: parse wraps every validation and transform failure in ParseError before this catch block
         error: error as ParseError,
         originalEvent: data,
       };

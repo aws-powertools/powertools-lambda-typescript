@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { createSignedFetcher } from '../../src/fetch.js';
 import type { Signer } from '../../src/types/index.js';
 
 describe('Function: createSignedFetcher', () => {
   const makeSigner = (): Signer => ({
-    sign: vi.fn(async (input, init) => {
-      const request = new Request(input as string | URL | Request, init);
+    sign: vi.fn<Signer['sign']>(async (input, init) => {
+      const request = new Request(input, init);
       const headers = new Headers(request.headers);
       headers.set('authorization', 'AWS4-HMAC-SHA256 signed');
       return new Request(request.url, {
@@ -18,9 +18,9 @@ describe('Function: createSignedFetcher', () => {
   it('signs the request before sending it', async () => {
     // Prepare
     const signer = makeSigner();
-    const fetchImpl = vi.fn(async (_request: Request) => new Response('ok'));
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('ok'));
     const signedFetch = createSignedFetcher(signer, {
-      fetch: fetchImpl as unknown as typeof fetch,
+      fetch: fetchImpl,
     });
 
     // Act
@@ -28,7 +28,8 @@ describe('Function: createSignedFetcher', () => {
 
     // Assess
     expect(signer.sign).toHaveBeenCalledTimes(1);
-    const sentRequest = fetchImpl.mock.calls[0]?.[0] as Request;
+    const sentRequest = fetchImpl.mock.calls[0]?.[0];
+    assert(sentRequest instanceof Request);
     expect(sentRequest.headers.get('authorization')).toBe(
       'AWS4-HMAC-SHA256 signed'
     );

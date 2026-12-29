@@ -77,6 +77,7 @@ const setParameter = <
   if (!Object.hasOwn(DEFAULT_PROVIDERS, 'ssm')) {
     DEFAULT_PROVIDERS.ssm = new SSMProvider();
   }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the shared registry exposes the base provider interface, while this key is initialized only with SSMProvider
   return (DEFAULT_PROVIDERS.ssm as SSMProvider).set(name, options);
 };
 

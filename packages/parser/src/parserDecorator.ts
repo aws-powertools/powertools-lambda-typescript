@@ -114,12 +114,9 @@ export const parser = <
     ) {
       let parsedEvent: ParserOutput<TSchema, TEnvelope, TSafeParse>;
       try {
-        parsedEvent = parse(
-          args[0],
-          envelope,
-          schema,
-          safeParse
-        ) as ParserOutput<TSchema, TEnvelope, TSafeParse>;
+        const result = parse(args[0], envelope, schema, safeParse);
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the overload return is selected by these generic options but TypeScript cannot preserve that relationship through the implementation signature
+        parsedEvent = result as ParserOutput<TSchema, TEnvelope, TSafeParse>;
       } catch (error) {
         // Only a failure of this parser's own `parse()` call goes through errorHandler - a ParseError thrown by the wrapped handler body itself must propagate unchanged.
         const result = invokeErrorHandler(errorHandler, error, args[0]);

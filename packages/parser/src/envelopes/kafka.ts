@@ -73,6 +73,7 @@ export const KafkaEnvelope = {
     schema: ZodType<T>
   ): ParsedResult<unknown, z.infer<ZodType<T>>[]> {
     // manually fetch event source to deside between Msk or SelfManaged
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the assertion only selects a candidate schema and that schema validates the complete unknown input immediately afterward
     const eventSource = (data as KafkaMskEvent).eventSource;
 
     const parsedEnvelope =

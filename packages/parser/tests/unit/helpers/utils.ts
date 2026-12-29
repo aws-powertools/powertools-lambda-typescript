@@ -19,13 +19,16 @@ const getTestEvent = <T extends Record<string, unknown>>({
 }: {
   eventsPath: string;
   filename: string;
-}): T =>
-  JSON.parse(
+}): T => {
+  const event: unknown = JSON.parse(
     readFileSync(
       join(__dirname, '..', '..', 'events', eventsPath, `${filename}.json`),
       'utf-8'
     )
-  ) as T;
+  );
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: JSON fixture files are trusted test inputs whose expected shape is supplied by each caller
+  return event as T;
+};
 
 /**
  * Returns a new object with the specified keys omitted.

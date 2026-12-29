@@ -1,13 +1,12 @@
 import type { Context } from 'aws-lambda';
-import { Logger } from '../../src/index.js';
-import type { LogLevel } from '../../src/types/index.js';
+import { Logger, LogLevel } from '../../src/index.js';
 import type { TestEvent, TestOutput } from '../helpers/types.js';
 
 const PERSISTENT_KEY = process.env.PERSISTENT_KEY || 'persistentKey';
 const PERSISTENT_VALUE = process.env.ERSISTENT_VALUE || 'persistentValue';
 const PARENT_LOG_MSG = process.env.PARENT_LOG_MSG || 'parent-only-log-msg';
 const CHILD_LOG_MSG = process.env.CHILD_LOG_MSG || 'child-only-log-msg';
-const CHILD_LOG_LEVEL = (process.env.CHILD_LOG_LEVEL || 'warn') as LogLevel;
+const CHILD_LOG_LEVEL = process.env.CHILD_LOG_LEVEL?.toUpperCase();
 
 const parentLogger = new Logger({
   persistentLogAttributes: {
@@ -17,7 +16,9 @@ const parentLogger = new Logger({
 
 // Create a child logger
 const childLogger = parentLogger.createChild({
-  logLevel: CHILD_LOG_LEVEL,
+  logLevel:
+    Object.values(LogLevel).find((level) => level === CHILD_LOG_LEVEL) ??
+    LogLevel.WARN,
 });
 
 export const handler = (

@@ -2,32 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogLevel, LogLevelThreshold } from '../../src/constants.js';
 import { Logger } from '../../src/Logger.js';
 import type { ConfigServiceInterface } from '../../src/types/ConfigServiceInterface.js';
-import type {
-  LogFunction,
-  LogLevel as LogLevelType,
-} from '../../src/types/Logger.js';
+import type { LogLevel as LogLevelType } from '../../src/types/Logger.js';
 
-/**
- * Helper function to get the console method for a given log level, we use this
- * for properly mocking the console methods in the tests and account for the
- * fact that `critical` is not a valid console method, which we proxy to `error`,
- * and `trace` is internally proxied to `log`.
- *
- * @param method - The method to get the console method for
- */
-const getConsoleMethod = (
-  method: string
-): keyof Omit<LogFunction, 'critical'> | 'log' => {
-  const lowercaseMethod = method.toLowerCase();
-  switch (lowercaseMethod) {
-    case 'trace':
-      return 'log';
-    case 'critical':
-      return 'error';
-    default:
-      return lowercaseMethod as keyof Omit<LogFunction, 'critical'>;
-  }
-};
+const levelMethods = {
+  TRACE: { logger: 'trace', console: 'log' },
+  DEBUG: { logger: 'debug', console: 'debug' },
+  INFO: { logger: 'info', console: 'info' },
+  WARN: { logger: 'warn', console: 'warn' },
+  ERROR: { logger: 'error', console: 'error' },
+  CRITICAL: { logger: 'critical', console: 'error' },
+} as const;
 
 describe('Log levels', () => {
   beforeEach(() => {
@@ -65,6 +49,7 @@ describe('Log levels', () => {
     vi.stubEnv('POWERTOOLS_LOG_LEVEL', undefined);
 
     // Act
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Deliberately pass an invalid level to test the constructor's fallback to INFO.
     const logger = new Logger({ logLevel: 'INVALID' as LogLevelType });
 
     // Assess
@@ -89,6 +74,7 @@ describe('Log levels', () => {
     const logger = new Logger();
 
     // Act & Assess
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Deliberately pass an invalid level to test the setter's runtime validation.
     expect(() => logger.setLogLevel('INVALID' as LogLevelType)).toThrow(
       'Invalid log level: INVALID'
     );
@@ -150,12 +136,19 @@ describe('Log levels', () => {
   it('sets the correct log level when using a custom config service', () => {
     // Prepare
     vi.stubEnv('POWERTOOLS_LOG_LEVEL', undefined);
-    const customConfigService = {
-      getLogLevel: () => LogLevel.WARN,
+    const customConfigService: ConfigServiceInterface = {
+      get: vi.fn(),
+      getAwsLogLevel: vi.fn(),
       getCurrentEnvironment: vi.fn(),
-      getServiceName: vi.fn(),
+      getLogEvent: vi.fn(),
+      getLogLevel: () => LogLevel.WARN,
       getSampleRateValue: vi.fn(),
-    } as unknown as ConfigServiceInterface;
+      getServiceName: vi.fn(),
+      getXrayTraceId: vi.fn(),
+      getXrayTraceSampled: vi.fn(),
+      isDevMode: vi.fn(),
+      isValueTrue: vi.fn(),
+    };
 
     // Act
     const logger = new Logger({ customConfigService });
@@ -174,11 +167,12 @@ describe('Log levels', () => {
     { level: LogLevel.CRITICAL },
   ])('logs at the correct level when calling $level()', ({ level }) => {
     // Prepare
-    const consoleMethod = getConsoleMethod(level);
+    const { logger: loggerMethod, console: consoleMethod } =
+      levelMethods[level];
     const logger = new Logger({ logLevel: level });
 
     // Act
-    logger[level.toLowerCase() as keyof LogFunction]('foo');
+    logger[loggerMethod]('foo');
 
     // Assess
     expect(console[consoleMethod]).toHaveBeenCalledTimes(1);
@@ -197,11 +191,12 @@ describe('Log levels', () => {
     "doesn't log when calling a level more verbose than the current log level ($level vs $moreVerboseLevel)",
     ({ level, moreVerboseLevel }) => {
       // Prepare
-      const consoleMethod = getConsoleMethod(moreVerboseLevel);
+      const { logger: loggerMethod, console: consoleMethod } =
+        levelMethods[moreVerboseLevel];
       const logger = new Logger({ logLevel: level });
 
       // Act
-      logger[moreVerboseLevel.toLowerCase() as keyof LogFunction]('foo');
+      logger[loggerMethod]('foo');
 
       // Assess
       expect(console[consoleMethod]).not.toHaveBeenCalled();
@@ -218,11 +213,12 @@ describe('Log levels', () => {
     'logs when calling a level less verbose than the current log level ($level vs $lessVerboseLevel)',
     ({ level, lessVerboseLevel }) => {
       // Prepare
-      const consoleMethod = getConsoleMethod(lessVerboseLevel);
+      const { logger: loggerMethod, console: consoleMethod } =
+        levelMethods[lessVerboseLevel];
       const logger = new Logger({ logLevel: level });
 
       // Act
-      logger[lessVerboseLevel.toLowerCase() as keyof LogFunction]('foo');
+      logger[loggerMethod]('foo');
 
       // Assess
       expect(console[consoleMethod]).toHaveBeenCalledTimes(1);

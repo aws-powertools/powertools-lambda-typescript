@@ -34,7 +34,8 @@ class ProviderClient {
   public async update(
     _collectionName: string,
     _key: string,
-    _value: Partial<ProviderItem>
+    _value: Partial<ProviderItem>,
+    _options: { ttl: number }
   ): Promise<void> {
     // ...
   }

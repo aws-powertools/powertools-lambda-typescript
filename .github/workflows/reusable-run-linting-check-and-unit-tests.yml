@@ -1,6 +1,6 @@
 name: Run unit tests
 
-# 
+#
 # PROCESS
 #
 # 1. Checkout code
@@ -12,6 +12,7 @@ name: Run unit tests
 # We create different jobs for different workspaces of the monorepo, since we have slightly different requirements for each.
 # For example, the docs (`check-docs`) run Markdown linting, while the layer (`check-layer-publisher`)
 # and code snippets (`check-docs-snippets`) jobs run checks only for the current LTS version of Node.js.
+# The `check-repo-lint` job runs Biome from the root, to cover the files outside of the workspaces, like these workflows.
 #
 # For the Powertools for AWS main features (aka `packages/*`), instead we run linting and unit tests for all the supported
 # versions of Node.js. The list of packages is derived from the root `package.json` workspaces by
@@ -45,7 +46,7 @@ jobs:
     steps:
       - &checkout_code
         name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: List non-private packages
         id: list
         run: |
@@ -95,7 +96,7 @@ jobs:
       - *checkout_code
       - &setup_node
         name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: "npm"
@@ -120,6 +121,18 @@ jobs:
         run: npm run lint:ci -w examples/snippets
       - name: Type check snippets
         run: npm run build:tests -w examples/snippets
+  check-repo-lint:
+    permissions:
+      contents: read
+    runs-on: *runner
+    env:
+      NODE_ENV: dev
+    steps:
+      - *checkout_code
+      - *setup_node
+      - *setup_dependencies
+      - name: Run linting on the whole repository
+        run: npx biome ci .
   check-docs:
     permissions:
       contents: read
@@ -146,7 +159,15 @@ jobs:
     # would be skipped, and a skipped required check counts as satisfied. For the same reason
     # `skipped` is treated as a failure below: none of the jobs above are conditional, so a skip
     # means something upstream went wrong.
-    needs: [resolve-workspaces, code-quality, check-layer-publisher, check-docs-snippets, check-docs]
+    needs:
+      [
+        resolve-workspaces,
+        code-quality,
+        check-layer-publisher,
+        check-docs-snippets,
+        check-repo-lint,
+        check-docs,
+      ]
     if: always()
     runs-on: *runner
     steps:

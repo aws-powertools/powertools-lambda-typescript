@@ -70,7 +70,7 @@
     "vitest": "5.1.2"
   },
   "lint-staged": {
-    "*.{js,ts,json}": "biome check --write --no-errors-on-unmatched",
+    "*.{js,ts,json,yml,yaml}": "biome check --write --no-errors-on-unmatched",
     "*.md": "markdownlint-cli2 --fix"
   },
   "engines": {

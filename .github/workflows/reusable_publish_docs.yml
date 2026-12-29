@@ -47,10 +47,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: Docs
     permissions:
-      id-token: write  # trade JWT token for AWS credentials in AWS Docs account
+      id-token: write # trade JWT token for AWS credentials in AWS Docs account
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup NodeJS
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

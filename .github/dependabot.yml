@@ -4,7 +4,7 @@ updates:
     directories:
       - "/.devcontainer"
       - "/docs"
-    labels: [ ]
+    labels: []
     schedule:
       interval: daily
     ignore:
@@ -17,7 +17,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - "/"
-    labels: [ ]
+    labels: []
     schedule:
       interval: daily
     groups:
@@ -28,7 +28,7 @@ updates:
   - package-ecosystem: pip
     directories:
       - "/docs"
-    labels: [ ]
+    labels: []
     schedule:
       interval: daily
     ignore:
@@ -38,13 +38,13 @@ updates:
   - package-ecosystem: npm
     directories:
       - "/"
-    labels: [ ]
+    labels: []
     schedule:
       interval: daily
     versioning-strategy: increase
     ignore:
       - dependency-name: "@middy/core"
-        update-types: [ "version-update:semver-major" ]
+        update-types: ["version-update:semver-major"]
       # List all three update-types to keep AWS version updates in the weekly entry.
       # Omitting update-types would also ignore security updates.
       - dependency-name: "@aws-sdk/*"
@@ -85,17 +85,17 @@ updates:
     groups:
       typescript:
         patterns:
-        - "typescript"
+          - "typescript"
       vitest:
         patterns:
-        - "vitest"
-        - "@vitest/*"
-  
+          - "vitest"
+          - "@vitest/*"
+
   - package-ecosystem: npm
     target-branch: main # see https://github.com/dependabot/dependabot-core/issues/1778#issuecomment-1988140219
     directories:
       - "/"
-    labels: [ ]
+    labels: []
     schedule:
       interval: weekly
     versioning-strategy: increase
@@ -110,12 +110,12 @@ updates:
     groups:
       aws-sdk-v3:
         patterns:
-        - "@aws-sdk/*"
-        - "@smithy/*"
-        - "aws-sdk-client-mock"
-        - "aws-sdk-client-mock-vitest"
+          - "@aws-sdk/*"
+          - "@smithy/*"
+          - "aws-sdk-client-mock"
+          - "aws-sdk-client-mock-vitest"
       aws-cdk:
         patterns:
-        - "@aws-cdk/toolkit-lib"
-        - "aws-cdk-lib"
-        - "aws-cdk"
+          - "@aws-cdk/toolkit-lib"
+          - "aws-cdk-lib"
+          - "aws-cdk"

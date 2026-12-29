@@ -39,7 +39,7 @@ jobs:
     if: ${{ (github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch') }}
     steps:
       - name: checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - name: Setup Node.js
@@ -231,7 +231,7 @@ jobs:
       id-token: none
     steps:
       - name: Checkout repository # reusable workflows start clean, so we need to checkout again
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - name: Replace layer versions in documentation
@@ -243,6 +243,6 @@ jobs:
         id: create-pr
         uses: aws-powertools/actions/.github/actions/create-pr@7898dbd71be8083748aa52f07ce5201bb36078ac # v1.6.0
         with:
-          temp_branch_prefix: 'ci-layer-docs'
-          pull_request_title: 'chore(ci): update layer ARN on documentation'
+          temp_branch_prefix: "ci-layer-docs"
+          pull_request_title: "chore(ci): update layer ARN on documentation"
           github_token: ${{ secrets.GITHUB_TOKEN }}

@@ -39,9 +39,9 @@ jobs:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read  # checkout repository
-      security-events: write  # upload results to the code-scanning dashboard
-      actions: read  # read workflow run metadata (required to analyze the `actions` language)
+      contents: read # checkout repository
+      security-events: write # upload results to the code-scanning dashboard
+      actions: read # read workflow run metadata (required to analyze the `actions` language)
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +50,7 @@ jobs:
           - javascript-typescript
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

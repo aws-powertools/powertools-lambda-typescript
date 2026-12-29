@@ -24,7 +24,7 @@ name: Sweep stale e2e stacks
 
 on:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

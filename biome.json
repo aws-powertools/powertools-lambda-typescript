@@ -11,7 +11,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "style": {
         "noParameterAssign": "error",
         "useAsConstAssertion": "error",
@@ -100,7 +100,11 @@
       "!**/site",
       "!**/.aws-sam",
       "!**/*.generated.js",
-      "!**/*.generated.d.ts"
+      "!**/*.generated.d.ts",
+      "!docs/media",
+      "!docs/overrides",
+      "!docs/stylesheets",
+      "!mkdocs.yml"
     ]
   }
 }

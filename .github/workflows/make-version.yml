@@ -4,18 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       release-type:
-        description: 'Release type, if auto it will be determined by the changes since the last tag'
+        description: "Release type, if auto it will be determined by the changes since the last tag"
         required: false
         type: choice
-        options: 
-        - auto
-        - major
-        - minor
-        - patch
+        options:
+          - auto
+          - major
+          - minor
+          - patch
 
 permissions:
   contents: read
-
 
 jobs:
   bump-version:
@@ -30,7 +29,7 @@ jobs:
       RELEASE_VERSION: ${{ steps.version-n-changelog.outputs.new-version  }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
           fetch-depth: 0 # fetch all history, commits and tags, so we can determine the next version

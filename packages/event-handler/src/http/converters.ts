@@ -181,24 +181,62 @@ const populateV1QueryParams = (
 };
 
 /**
- * Builds a URL from the structured path and query fields used by v1 and ALB.
+ * Populates a URL query from the encoded parameters supplied by ALB.
  *
- * Retains the existing URL resolution and query encoding behavior for both sources.
+ * @param url - The URL object to populate
+ * @param event - The structured event whose parameters retain their URL encoding
+ */
+const populateALBQueryParams = (
+  url: URL,
+  event: APIGatewayProxyEvent | ALBEvent
+): void => {
+  const queryParameters: string[] = [];
+
+  for (const [name, value] of Object.entries(
+    event.queryStringParameters ?? {}
+  )) {
+    if (
+      value != null &&
+      !event.multiValueQueryStringParameters?.[name]?.length
+    ) {
+      queryParameters.push(`${name}=${value}`);
+    }
+  }
+
+  for (const [name, values] of Object.entries(
+    event.multiValueQueryStringParameters ?? {}
+  )) {
+    for (const value of values ?? []) {
+      queryParameters.push(`${name}=${value}`);
+    }
+  }
+
+  url.search = queryParameters.join('&');
+};
+
+/**
+ * Builds a URL from the structured path and query fields used by v1 and ALB.
  *
  * @param event - The API Gateway v1 or ALB event
  * @param headers - The normalized request headers
  * @param fallbackHostname - The hostname to use when the Host header is absent
+ * @param queryParametersAreEncoded - Whether the event query parameters retain their URL encoding
  */
 const createStructuredUrl = (
   event: APIGatewayProxyEvent | ALBEvent,
   headers: Headers,
-  fallbackHostname: string | undefined
+  fallbackHostname: string | undefined,
+  queryParametersAreEncoded = false
 ): URL => {
   const hostname = headers.get('Host') ?? fallbackHostname;
   const protocol = headers.get('X-Forwarded-Proto') ?? 'https';
 
   const url = new URL(event.path, `${protocol}://${hostname}/`);
-  populateV1QueryParams(url, event);
+  if (queryParametersAreEncoded) {
+    populateALBQueryParams(url, event);
+  } else {
+    populateV1QueryParams(url, event);
+  }
   return url;
 };
 
@@ -226,7 +264,7 @@ const createUrl = (classified: ClassifiedEvent, headers: Headers): URL => {
       );
     }
     case 'ALB':
-      return createStructuredUrl(classified.event, headers, 'localhost');
+      return createStructuredUrl(classified.event, headers, 'localhost', true);
   }
 };
 

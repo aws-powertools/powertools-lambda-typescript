@@ -299,7 +299,8 @@ describe('Function: processPartialResponse()', () => {
         try {
           // Act
           await handlerWithSqsEvent(
-            {} as unknown as SQSEvent,
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+            {} as SQSEvent,
             processingOptions
           );
         } catch (error) {
@@ -315,6 +316,7 @@ describe('Function: processPartialResponse()', () => {
 
       it('throws when the records of the event are not an array', async () => {
         // Prepare
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
         const event = { Records: 'not an array' } as unknown as SQSEvent;
 
         // Act & Assess

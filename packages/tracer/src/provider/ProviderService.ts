@@ -23,7 +23,7 @@ const {
   setLogger,
 } = xraySdk;
 
-import { subscribe } from 'node:diagnostics_channel';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import http from 'node:http';
 import https from 'node:https';
 import type { InvokeStoreBase } from '@aws/lambda-invoke-store';
@@ -63,8 +63,11 @@ class ProviderService implements ProviderServiceInterface {
    * writing to it from one invocation clobbers the others. The Invoke Store
    * is scoped to the invocation by the runtime, so it provides the isolation
    * the SDK context can't.
+   *
+   * It's shared by all instances, like the SDK context is, so that they all
+   * see the same active segment.
    */
-  readonly #segmentKey = Symbol('powertools.tracer.segment');
+  static readonly #segmentKey = Symbol('powertools.tracer.segment');
 
   /**
    * Open subsegments for in-flight `fetch` requests, keyed by the `undici`
@@ -77,11 +80,19 @@ class ProviderService implements ProviderServiceInterface {
    * invocations have their own context, that chain can resolve a different
    * segment, which would leave the subsegment open and drop the invocation's
    * trace data.
+   *
+   * It's shared by all instances, so that a request that is in flight when
+   * another instance takes over the instrumentation is still closed.
    */
-  readonly #fetchSubsegments = new WeakMap<
+  static readonly #fetchSubsegments = new WeakMap<
     DiagnosticsChannel.Request,
     Subsegment
   >();
+
+  /**
+   * Removes the current `fetch` instrumentation, if there is one.
+   */
+  static #removeFetchInstrumentation?: () => void;
 
   #getInvokeStore(): InvokeStoreBase {
     const store = globalThis.awslambda?.InvokeStore;
@@ -144,7 +155,7 @@ class ProviderService implements ProviderServiceInterface {
       // current invocation hasn't set an active segment yet we fall through
       // to the SDK
       const segment = this.#getInvokeStore().get<Segment | Subsegment>(
-        this.#segmentKey
+        ProviderService.#segmentKey
       );
       if (segment !== undefined) {
         return segment;
@@ -164,8 +175,8 @@ class ProviderService implements ProviderServiceInterface {
   #takeFetchSubsegment(
     request: DiagnosticsChannel.Request
   ): Subsegment | undefined {
-    const subsegment = this.#fetchSubsegments.get(request);
-    this.#fetchSubsegments.delete(request);
+    const subsegment = ProviderService.#fetchSubsegments.get(request);
+    ProviderService.#fetchSubsegments.delete(request);
 
     return subsegment;
   }
@@ -180,11 +191,18 @@ class ProviderService implements ProviderServiceInterface {
    *
    * Finally, when the request is completed, the subsegment is closed.
    *
+   * The `undici` channels are global, so only one instance is subscribed at a time. Calling this method
+   * again, from any instance, replaces the previous subscription so that each request is traced only once.
+   *
    * @see {@link https://nodejs.org/api/diagnostics_channel.html#diagnostics_channel_channel_publish | Diagnostics Channel - Node.js Documentation}
    */
   public instrumentFetch(): void {
     /**
      * Create a segment at the start of a request made with `undici` or `fetch`.
+     *
+     * Requests that upgrade the connection, e.g. to a WebSocket, never
+     * publish the headers or error messages that close the subsegment,
+     * so no subsegment is created for them.
      *
      * That `message` must be `unknown` because that's the type expected by `subscribe`
      *
@@ -193,7 +211,10 @@ class ProviderService implements ProviderServiceInterface {
     const onRequestStart = (message: unknown): void => {
       const { request } = message as DiagnosticsChannel.RequestCreateMessage;
       const method = request.method;
-      if (method === 'CONNECT') return;
+      const { upgrade } = request as DiagnosticsChannel.Request & {
+        upgrade?: string;
+      };
+      if (method === 'CONNECT' || upgrade === 'websocket') return;
 
       const parentSubsegment = this.getSegment();
       const requestURL = getRequestURL(request);
@@ -217,7 +238,7 @@ class ProviderService implements ProviderServiceInterface {
           },
         };
 
-        this.#fetchSubsegments.set(request, subsegment);
+        ProviderService.#fetchSubsegments.set(request, subsegment);
       }
     };
 
@@ -310,9 +331,23 @@ class ProviderService implements ProviderServiceInterface {
         }
       };
 
-    subscribe('undici:request:create', catchErrors(onRequestStart));
-    subscribe('undici:request:headers', catchErrors(onResponse));
-    subscribe('undici:request:error', catchErrors(onError));
+    const subscriptions = [
+      ['undici:request:create', catchErrors(onRequestStart)],
+      ['undici:request:headers', catchErrors(onResponse)],
+      ['undici:request:error', catchErrors(onError)],
+    ] as const;
+
+    ProviderService.#removeFetchInstrumentation?.();
+
+    for (const [name, handler] of subscriptions) {
+      subscribe(name, handler);
+    }
+
+    ProviderService.#removeFetchInstrumentation = () => {
+      for (const [name, handler] of subscriptions) {
+        unsubscribe(name, handler);
+      }
+    };
   }
 
   public putAnnotation(key: string, value: string | number | boolean): void {
@@ -371,7 +406,7 @@ class ProviderService implements ProviderServiceInterface {
       // Writing to the SDK context here would clobber the shared slot for
       // every other in-flight invocation, so the active segment goes in the
       // invocation-scoped store instead
-      this.#getInvokeStore().set(this.#segmentKey, segment);
+      this.#getInvokeStore().set(ProviderService.#segmentKey, segment);
       return;
     }
     setSegment(segment);

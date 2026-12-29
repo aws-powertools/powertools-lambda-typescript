@@ -64,9 +64,7 @@ class Lexer {
       } else if (this.#current === '"') {
         yield this.#consumeQuotedIdentifier();
       } else if (['<', '>', '!', '=', '|', '&'].includes(this.#current)) {
-        yield this.#consumeComparatorSigns(
-          this.#current as '<' | '>' | '!' | '=' | '|' | '&'
-        );
+        yield this.#consumeComparatorSigns(this.#current);
       } else {
         throw new LexerError(this.#position, this.#current);
       }
@@ -81,9 +79,7 @@ class Lexer {
    *
    * @param current The current character
    */
-  readonly #consumeComparatorSigns = (
-    current: '<' | '>' | '!' | '=' | '|' | '&'
-  ): Token => {
+  readonly #consumeComparatorSigns = (current: string): Token => {
     switch (current) {
       case '<':
         return this.#matchOrElse('=', 'lte', 'lt');

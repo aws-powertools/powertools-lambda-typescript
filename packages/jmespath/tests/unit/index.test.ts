@@ -352,6 +352,7 @@ describe('Coverage tests', () => {
 
       // Act & Assess
       expect(() =>
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
         search(notAStringExpression as unknown as string, {})
       ).toThrow(EmptyExpressionError);
     });
@@ -526,7 +527,7 @@ describe('Coverage tests', () => {
       try {
         fn();
       } catch (error) {
-        return error as Error;
+        if (error instanceof Error) return error;
       }
       expect.unreachable('the expression should have thrown');
     };
@@ -582,7 +583,10 @@ describe('Coverage tests', () => {
 
       // Assess
       expect(error.message).not.toContain('secret-value');
-      expect((error.cause as Error).message).toContain('secret-value');
+      expect(error.cause).toHaveProperty(
+        'message',
+        expect.stringContaining('secret-value')
+      );
     });
 
     it('wraps values that are not errors', () => {

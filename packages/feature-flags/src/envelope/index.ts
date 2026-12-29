@@ -19,7 +19,7 @@ import { extractDataFromEnvelope } from '@aws-lambda-powertools/jmespath/envelop
  * ```
  */
 const search = (expression: string, data: unknown): unknown => {
-  // Match Logger's JMESPath input boundary; the search engine checks operands at runtime.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: extractDataFromEnvelope only accepts a JSONObject, but the search engine checks operands at runtime
   return extractDataFromEnvelope(data as JSONObject, expression);
 };
 

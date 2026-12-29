@@ -119,6 +119,7 @@ class TreeInterpreter {
       typeof node.value === 'string' &&
       Object.hasOwn(value, node.value)
     ) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: isRecord types the values as unknown, but they come from a JSON object
       return value[node.value] as JSONObject;
     }
     return null;
@@ -340,10 +341,12 @@ class TreeInterpreter {
       return [];
     }
 
+    const [start, end] = node.children;
+
     return sliceArray({
       array: value,
-      start: node.children[0] as unknown as number,
-      end: node.children[1] as unknown as number,
+      start: isIntegerNumber(start) ? start : undefined,
+      end: isIntegerNumber(end) ? end : undefined,
       step,
     });
   }
@@ -493,7 +496,8 @@ class TreeInterpreter {
     const values = Object.values(base);
     const collected = [];
     for (const item of values) {
-      const current = this.visit(node.children[1], item as JSONObject[]);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: isRecord types the values as unknown, but they come from a JSON object
+      const current = this.visit(node.children[1], item as JSONObject);
       if (current !== null) {
         collected.push(current);
       }

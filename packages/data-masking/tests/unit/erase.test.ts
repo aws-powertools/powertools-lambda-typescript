@@ -93,7 +93,7 @@ describe('DataMasking.erase()', () => {
   it('handles wildcard on an empty array', () => {
     // Prepare
     const lenientMasker = new DataMasking({ throwOnMissingField: false });
-    const data = { orders: [] as unknown[] };
+    const data: { orders: unknown[] } = { orders: [] };
 
     // Act
     const result = lenientMasker.erase(data, {
@@ -926,7 +926,8 @@ describe('DataMasking.erase() - options validation', () => {
     ({ options }) => {
       // Act & Assess
       expect(() =>
-        masker.erase(data, options as unknown as EraseOptions)
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+        masker.erase(data, options as EraseOptions)
       ).toThrow(
         new DataMaskingConfigurationError(
           'A masking rule with a `regexPattern` requires a string `maskFormat`: add one to the rule for /\\d+/ or remove its pattern'
@@ -949,7 +950,8 @@ describe('DataMasking.erase() - options validation', () => {
     ({ options }) => {
       // Act & Assess
       expect(() =>
-        masker.erase(data, options as unknown as EraseOptions)
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+        masker.erase(data, options as EraseOptions)
       ).toThrow(
         new DataMaskingConfigurationError(
           'A masking rule with a `maskFormat` requires a `regexPattern`: add one or remove the format'
@@ -960,11 +962,13 @@ describe('DataMasking.erase() - options validation', () => {
 
   it('throws for a mask format given as a non-string value', () => {
     // Prepare
-    const options = {
+    const maskFormat: unknown = 42;
+    const options: EraseOptions = {
       fields: ['ssn'],
       regexPattern: /\d+/,
-      maskFormat: 42,
-    } as unknown as EraseOptions;
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: deliberately invalid to test the runtime validation
+      maskFormat: maskFormat as string,
+    };
 
     // Act & Assess
     expect(() => masker.erase(data, options)).toThrow(
@@ -1392,9 +1396,7 @@ describe('DataMasking.erase() - property tests', () => {
           });
 
           for (const key of Object.keys(nested)) {
-            expect((result[parent] as Record<string, unknown>)[key]).toBe(
-              '*****'
-            );
+            expect(result[parent][key]).toBe('*****');
           }
         }
       )
@@ -1422,7 +1424,7 @@ describe('DataMasking.erase() - property tests', () => {
           const data = { [parent]: inner };
           const result = masker.erase(data, {
             fields: [`${parent}.*.${child}`],
-          }) as Record<string, Record<string, Record<string, unknown>>>;
+          });
 
           for (const key of Object.keys(inner)) {
             expect(result[parent][key][child]).toBe('*****');
@@ -1446,7 +1448,7 @@ describe('DataMasking.erase() - property tests', () => {
           };
           const result = masker.erase(data, {
             fields: [`${parent}[*].${child}`],
-          }) as Record<string, Record<string, unknown>[]>;
+          });
 
           for (let i = 0; i < values.length; i++) {
             expect(result[parent][i][child]).toBe('*****');
@@ -1465,13 +1467,13 @@ describe('DataMasking.erase() - property tests', () => {
         pathKey.filter((key) => key !== 'id'),
         fc.array(fc.string(), { minLength: 1, maxLength: 10 }),
         (parent, child, values) => {
-          const items = values.map((v, i) =>
+          const items: Record<string, unknown>[] = values.map((v, i) =>
             i % 2 === 0 ? { [child]: v, id: i } : { id: i }
           );
           const data = { [parent]: items };
           const result = masker.erase(data, {
             fields: [`${parent}[*].${child}`],
-          }) as Record<string, Record<string, unknown>[]>;
+          });
 
           for (let i = 0; i < items.length; i++) {
             if (i % 2 === 0) {
@@ -1579,7 +1581,7 @@ describe('DataMasking.erase() - property tests', () => {
     );
     const options = fc
       .record({
-        topLevelRule: fc.option(rule, { nil: {} }),
+        topLevelRule: fc.option<MaskingRule, MaskingRule>(rule, { nil: {} }),
         fields: fc.option(
           fc.array(expression, { minLength: 1, maxLength: 3 }),
           {
@@ -1593,8 +1595,10 @@ describe('DataMasking.erase() - property tests', () => {
       })
       .filter(({ fields, maskingRules }) => !!(fields || maskingRules))
       .map(
-        ({ topLevelRule, ...paths }) =>
-          ({ ...topLevelRule, ...paths }) as EraseOptions
+        ({ topLevelRule, ...paths }): EraseOptions => ({
+          ...topLevelRule,
+          ...paths,
+        })
       );
 
     // Act & Assess

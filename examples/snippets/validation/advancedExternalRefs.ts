@@ -15,8 +15,8 @@ class Lambda {
   })
   async handler(event: InboundSchema, _context: Context) {
     return {
-      message: `processed ${event.userId}`,
-      success: true,
+      statusCode: 200,
+      body: `Hello from ${event.userId}`,
     };
   }
 }

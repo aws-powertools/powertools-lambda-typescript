@@ -413,7 +413,7 @@ If you are you use middy middleware, you don't need to do this.
 
 This also works when using `safeParse` option.
 
-=== "handlerSafeParse.test.ts"
+=== "handlerSafeParseDecorator.test.ts"
 
     ```typescript hl_lines="37-46 52 62"
     --8<-- "examples/snippets/parser/unitTestSafeParse.ts:1:51,53:62,64:"
@@ -421,7 +421,7 @@ This also works when using `safeParse` option.
     
     1. Use double assertion to pass expected types to the handler
 
-=== "handlerSafeParse.ts"
+=== "handlerSafeParseDecorator.ts"
 
     ```typescript
     --8<-- "examples/snippets/parser/handlerSafeParseDecorator.ts"

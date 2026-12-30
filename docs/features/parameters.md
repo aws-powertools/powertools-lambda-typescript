@@ -541,7 +541,7 @@ With this pattern in place, you can customize the return values of the mocked fu
 A similar pattern can be applied also to any of the built-in provider classes - in this other example, we use spies to patch the `get` function of the `AppConfigProvider` class. This is useful also when you want to test that the correct arguments are being passed to the Parameters utility.
 
 === "handler.test.ts"
-	```typescript hl_lines="2 7 21-23"
+	```typescript hl_lines="6 17"
 	--8<-- "examples/snippets/parameters/testingYourCodeProvidersMock.ts"
 	```
 

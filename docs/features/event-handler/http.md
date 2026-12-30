@@ -194,8 +194,8 @@ If you prefer to use the decorator syntax, you can use the same methods on a cla
 
 === "Decorator syntax"
 
-    ```ts hl_lines="10 21 32"
-    --8<-- "examples/snippets/event-handler/http/gettingStarted_decorators_basic.ts"
+    ```ts hl_lines="10 21 30"
+    --8<-- "examples/snippets/event-handler/http/gettingStarted_decorators_basic.ts:3"
     ```
 
     !!! tip

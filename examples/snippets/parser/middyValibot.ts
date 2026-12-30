@@ -3,23 +3,23 @@ import { parser } from '@aws-lambda-powertools/parser/middleware';
 import middy from '@middy/core';
 import {
   array,
+  minValue,
   number,
   object,
   optional,
   pipe,
   string,
-  toMinValue,
 } from 'valibot';
 
 const logger = new Logger();
 
 const orderSchema = object({
-  id: pipe(number(), toMinValue(0)),
+  id: pipe(number(), minValue(0)),
   description: string(),
   items: array(
     object({
-      id: pipe(number(), toMinValue(0)),
-      quantity: pipe(number(), toMinValue(1)),
+      id: pipe(number(), minValue(0)),
+      quantity: pipe(number(), minValue(1)),
       description: string(),
     })
   ),

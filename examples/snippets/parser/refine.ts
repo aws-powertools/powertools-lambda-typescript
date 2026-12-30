@@ -15,7 +15,7 @@ export const orderSchema = z
     }),
     optionalField: z.string().optional(),
   })
-  .refine((order) => order.id > 100 && order.items.length > 100, {
+  .refine((order) => order.items.length <= 100 || order.id > 100, {
     message:
       'All orders with more than 100 items must have an id greater than 100', // (2)!
   });

@@ -58,8 +58,7 @@ Depending on the schema types you want to use, install the library and the corre
 
 === "Avro"
 	```bash
-	npm install @aws-lambda-powertools/kafka
-	npm install --save-exact avro-js@1.12.1
+	npm install @aws-lambda-powertools/kafka avro-js
 	```
 
 === "Protobuf"
@@ -70,10 +69,6 @@ Depending on the schema types you want to use, install the library and the corre
 `avro-js` and `protobufjs` are declared as optional peer dependencies (`avro-js@^1.12.0`, `protobufjs@^8.7.2`).
 They are only imported when you configure an Avro or Protobuf schema, so a JSON-only consumer bundles without them installed.
 If you already have one of these installed at an incompatible version you may see a peer-dependency warning; align it with the supported range to clear it.
-
-???+ warning "Avoid `avro-js` 1.12.2"
-    Version 1.12.2 of `avro-js` requires the `underscore` package but doesn't list it as a dependency, so decoding Avro messages fails with `Cannot find module 'underscore'`.
-    Pin version 1.12.1 until a release with the fix for [AVRO-4350](https://issues.apache.org/jira/browse/AVRO-4350) is available.
 
 Additionally, if you want to use output parsing with [Standard Schema](https://github.com/standard-schema/standard-schema), you can install [any of the supported libraries](https://standardschema.dev/#what-schema-libraries-implement-the-spec), for example: Zod, Valibot, or ArkType.
 

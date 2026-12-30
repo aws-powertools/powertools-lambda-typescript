@@ -21,11 +21,8 @@ npm install @aws-lambda-powertools/kafka
 For Avro schemas:
 
 ```bash
-npm install @aws-lambda-powertools/kafka
-npm install --save-exact avro-js@1.12.1
+npm install @aws-lambda-powertools/kafka avro-js
 ```
-
-Version 1.12.2 of `avro-js` is missing a dependency and fails with `Cannot find module 'underscore'`, so pin version 1.12.1 until a [fixed release](https://issues.apache.org/jira/browse/AVRO-4350) is available.
 
 For Protobuf schemas:
 

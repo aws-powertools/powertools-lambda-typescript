@@ -1,5 +1,17 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Bug Fixes
+
+- accept converted path parameters and headers in validation types ([#6291](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6291)) ([b34dc15](https://github.com/aws-powertools/powertools-lambda-typescript/commit/b34dc15bc4fe13993948145416aad4b21549afdd))
+- name the route when an OpenAPI schema can't be converted ([#6287](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6287)) ([914af5d](https://github.com/aws-powertools/powertools-lambda-typescript/commit/914af5d52eeefde4934e8daad02a9ec2eb10f439))
+- decode query parameters from ALB events once ([#6265](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6265)) ([fa95423](https://github.com/aws-powertools/powertools-lambda-typescript/commit/fa95423b28dff2eee7ea22f5e8cf0a1e314e82cf))
+
+### Maintenance
+
+- fix unsafe type assertions ([#6278](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6278)) ([32a8814](https://github.com/aws-powertools/powertools-lambda-typescript/commit/32a8814053fad3f51e2c5bd0eee5a780a5832146))
+- pin peer dependencies on other Powertools packages ([#6264](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6264)) ([e03c292](https://github.com/aws-powertools/powertools-lambda-typescript/commit/e03c2927733e9a583f80d226b99fbfd5b4d89af3))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Features

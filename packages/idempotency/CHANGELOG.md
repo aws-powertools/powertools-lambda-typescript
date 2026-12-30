@@ -1,5 +1,16 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Bug Fixes
+
+- check the record owner on cache update and delete ([#6268](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6268)) ([66093c0](https://github.com/aws-powertools/powertools-lambda-typescript/commit/66093c091d9012ceeea3a34a00d0403724d1aa93))
+- keep original error as cause in cache layer ([#6257](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6257)) ([14c4fe3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/14c4fe3e7c580725440061af099f3098ffd14273))
+- check the record owner on DynamoDB update and delete ([#6196](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6196)) ([3f557ab](https://github.com/aws-powertools/powertools-lambda-typescript/commit/3f557ab1ead1734222579ffafa31aeb11fef070b))
+
+### Maintenance
+
+- fix unsafe type assertions ([#6253](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6253)) ([0c04d15](https://github.com/aws-powertools/powertools-lambda-typescript/commit/0c04d15eb904cd9ef4f39d6f60d07e8f4b28c6e1))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Bug Fixes

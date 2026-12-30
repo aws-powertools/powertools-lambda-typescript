@@ -1,5 +1,15 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Bug Fixes
+
+- honor the max age variable in getParametersByName ([#6275](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6275)) ([5327ea1](https://github.com/aws-powertools/powertools-lambda-typescript/commit/5327ea1697b2d0684febeba2975be4b366e7cb0f))
+- accept parameter ARNs in getParametersByName ([#6261](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6261)) ([e0141b3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/e0141b3febd50357ba1ebd2f9b52218505680f8f))
+
+### Maintenance
+
+- fix unsafe type assertions ([#6270](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6270)) ([83b1f7b](https://github.com/aws-powertools/powertools-lambda-typescript/commit/83b1f7bd8eecdc420a825da88f9e2c70605b5ca4))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Bug Fixes

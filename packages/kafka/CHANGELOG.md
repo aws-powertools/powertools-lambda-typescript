@@ -1,5 +1,18 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Bug Fixes
+
+- exclude avro-js 1.12.2 from the peer range ([#6299](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6299)) ([157d8aa](https://github.com/aws-powertools/powertools-lambda-typescript/commit/157d8aafc21e14cfba1c086d203b07bb8ad19859))
+
+### Maintenance
+
+- fix unsafe type assertions ([#6254](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6254)) ([f1de3dd](https://github.com/aws-powertools/powertools-lambda-typescript/commit/f1de3ddfb014d34ed81f514e9f1d48f6d866f7ff))
+
+### Improvements
+
+- load deserializers once per invocation ([#6212](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6212)) ([5dce0d7](https://github.com/aws-powertools/powertools-lambda-typescript/commit/5dce0d7e8e6ee5c60e2dd31b506d3643a5baae6a))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Bug Fixes

@@ -1,5 +1,15 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Bug Fixes
+
+- allow any number of dimension sets in EmfOutput ([#6289](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6289)) ([741b025](https://github.com/aws-powertools/powertools-lambda-typescript/commit/741b025ef45e1753fa86051cee995e4930de2692))
+- don't report metrics as empty after the automatic flush ([#6202](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6202)) ([071e65c](https://github.com/aws-powertools/powertools-lambda-typescript/commit/071e65c3fa118ee7d79ab938846800215fa2d59e))
+
+### Maintenance
+
+- fix unsafe type assertions ([#6218](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6218)) ([d77e4f6](https://github.com/aws-powertools/powertools-lambda-typescript/commit/d77e4f6f9ba20138ce1972f7afffe21d397d3844))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Bug Fixes

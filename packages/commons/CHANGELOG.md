@@ -1,5 +1,10 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Maintenance
+
+- fix unsafe type assertions ([#6247](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6247)) ([8e4ca2c](https://github.com/aws-powertools/powertools-lambda-typescript/commit/8e4ca2c433b96dd2856fdcf9b041b884b6e15aeb))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Bug Fixes

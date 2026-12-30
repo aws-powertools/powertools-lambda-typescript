@@ -39,10 +39,11 @@ type IdempotencyRequestState = {
  * });
  *
  * export const handler = middy(
- *   async (_event: unknown, _context: unknown): Promise<void> => {
+ *   async (_event: unknown, _context: unknown): Promise<unknown> => {
  *     // your code goes here
+ *     return { message: 'success' };
  *   }
- * ).use(makeHandlerIdempotent({ persistenceStore: dynamoDBPersistenceLayer }));
+ * ).use(makeHandlerIdempotent({ persistenceStore }));
  * ```
  *
  * For the middleware to work, your Lambda function handler must return a value different from `undefined`.

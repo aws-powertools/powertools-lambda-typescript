@@ -4,7 +4,7 @@ import {
   makeIdempotent,
 } from '@aws-lambda-powertools/idempotency';
 import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
-import type { Context } from 'aws-lambda';
+import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import type { Request, Response, SubscriptionResult } from './types.js';
 
 const persistenceStore = new DynamoDBPersistenceLayer({
@@ -28,11 +28,12 @@ const config = new IdempotencyConfig({
 });
 
 export const handler = makeIdempotent(
-  async (event: Request, _context: Context): Promise<Response> => {
-    const payment = await createSubscriptionPayment(
-      event.user,
-      event.productId
-    );
+  async (
+    event: APIGatewayProxyEventV2,
+    _context: Context
+  ): Promise<Response> => {
+    const { user, productId }: Request = JSON.parse(event.body ?? '{}');
+    const payment = await createSubscriptionPayment(user, productId);
 
     return {
       paymentId: payment.id,

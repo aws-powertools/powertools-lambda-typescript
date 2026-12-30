@@ -12,7 +12,7 @@ const persistenceStore = new DynamoDBPersistenceLayer({
 
 const config = new IdempotencyConfig({
   throwOnNoIdempotencyKey: true,
-  eventKeyJmesPath: '["user.uid", "productId"]',
+  eventKeyJmesPath: '[user.uid, productId]',
 });
 
 export const handler = makeIdempotent(

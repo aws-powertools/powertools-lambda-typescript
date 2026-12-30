@@ -5,7 +5,7 @@ import {
 } from '@aws-sdk/client-secrets-manager';
 import { mockClient } from 'aws-sdk-client-mock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handler } from './testingYourCodeFunctionsHandler.js';
+import { handler } from './testingYourCodeClientHandler.js';
 
 describe('Function tests', () => {
   const client = mockClient(SecretsManagerClient);

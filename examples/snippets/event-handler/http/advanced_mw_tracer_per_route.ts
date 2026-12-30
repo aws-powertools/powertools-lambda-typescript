@@ -7,7 +7,7 @@ const tracer = new Tracer({ serviceName: 'my-api' });
 const app = new Router();
 
 app.get(
-  '/users/cards',
+  '/users/:id/cards',
   [tracerMiddleware(tracer, { captureResponse: false })],
   ({ params }) => {
     return { id: params.id, secret: 'sensitive-data' };

@@ -29,5 +29,5 @@ export const handler = async (event: { payload: string }): Promise<void> => {
     { customFunctions }
   );
 
-  logger.info('Decoded message', { message });
+  logger.info('Decoded message', { decoded: message });
 };

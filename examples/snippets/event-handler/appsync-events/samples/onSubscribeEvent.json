@@ -9,11 +9,11 @@
   },
   "info": {
     "channel": {
-      "path": "/default/bar",
-      "segments": ["default", "bar"]
+      "path": "/private/bar",
+      "segments": ["private", "bar"]
     },
     "channelNamespace": {
-      "name": "default"
+      "name": "private"
     },
     "operation": "SUBSCRIBE"
   },

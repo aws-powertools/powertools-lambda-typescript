@@ -20,8 +20,8 @@ const context = {
   succeed: () => console.log('Succeeded!'),
 } satisfies Context;
 
-describe('On publish', () => {
-  it('rejects subscriptions on /default/bar', async () => {
+describe('On subscribe', () => {
+  it('rejects subscriptions on /private/bar', async () => {
     // Prepare
     const event = structuredClone(
       JSON.parse(readFileSync('./samples/onSubscribeEvent.json', 'utf-8'))

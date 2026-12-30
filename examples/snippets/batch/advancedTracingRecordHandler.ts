@@ -15,19 +15,19 @@ const recordHandler = async (record: SQSRecord): Promise<void> => {
   const subsegment = tracer.getSegment()?.addNewSubsegment('### recordHandler'); // (1)!
   subsegment?.addAnnotation('messageId', record.messageId); // (2)!
 
-  const payload = record.body;
-  if (payload) {
-    try {
+  try {
+    const payload = record.body;
+    if (payload) {
       const item = JSON.parse(payload);
       // do something with the item
       subsegment?.addMetadata('item', item);
-    } catch (error) {
-      if (error instanceof Error) subsegment?.addError(error);
-      throw error;
     }
+  } catch (error) {
+    if (error instanceof Error) subsegment?.addError(error);
+    throw error;
+  } finally {
+    subsegment?.close(); // (3)!
   }
-
-  subsegment?.close(); // (3)!
 };
 
 export const handler: SQSHandler = middy(async (event: SQSEvent, context) =>

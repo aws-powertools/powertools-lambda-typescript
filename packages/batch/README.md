@@ -72,7 +72,8 @@ const logger = new Logger();
 
 const recordHandler = (record: KinesisStreamRecord): void => {
   logger.info('Processing record', { record: record.kinesis.data });
-  const payload = JSON.parse(record.kinesis.data);
+  const data = Buffer.from(record.kinesis.data, 'base64').toString('utf8');
+  const payload = JSON.parse(data);
   logger.info('Processed item', { item: payload });
 };
 
@@ -88,14 +89,14 @@ When using DynamoDB Streams as a Lambda event source, you can use the `BatchProc
 
 ```ts
 import {
-  BatchProcessor,
+  BatchProcessorSync,
   EventType,
   processPartialResponseSync,
 } from '@aws-lambda-powertools/batch';
 import { Logger } from '@aws-lambda-powertools/logger';
 import type { DynamoDBRecord, DynamoDBStreamHandler } from 'aws-lambda';
 
-const processor = new BatchProcessor(EventType.DynamoDBStreams); // (1)!
+const processor = new BatchProcessorSync(EventType.DynamoDBStreams); // (1)!
 const logger = new Logger();
 
 const recordHandler = (record: DynamoDBRecord): void => {
@@ -131,6 +132,7 @@ const processor = new BatchProcessor(EventType.SQS);
 
 const recordHandler = async (record: SQSRecord): Promise<number> => {
   const res = await fetch('https://httpbin.org/anything', {
+    method: 'POST',
     body: JSON.stringify({ message: record.body }),
   });
 

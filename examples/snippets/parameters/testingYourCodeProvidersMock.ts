@@ -1,7 +1,6 @@
 import { AppConfigProvider } from '@aws-lambda-powertools/parameters/appconfig';
-import { Uint8ArrayBlobAdapter } from '@smithy/util-stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handler } from './testingYourCodeFunctionsHandler.js';
+import { handler } from './testingYourCodeProvidersHandler.js';
 
 describe('Function tests', () => {
   const providerSpy = vi.spyOn(AppConfigProvider.prototype, 'get');
@@ -12,15 +11,10 @@ describe('Function tests', () => {
 
   it('retrieves the config once and uses the correct name', async () => {
     // Prepare
-    const expectedConfig = {
-      feature: {
-        enabled: true,
-        name: 'paywall',
-      },
-    };
-    providerSpy.mockResolvedValueOnce(
-      Uint8ArrayBlobAdapter.fromString(JSON.stringify(expectedConfig))
+    const expectedConfig = new TextEncoder().encode(
+      JSON.stringify({ feature: { enabled: true, name: 'paywall' } })
     );
+    providerSpy.mockResolvedValueOnce(expectedConfig);
 
     // Act
     const result = await handler({}, {});

@@ -1,3 +1,5 @@
+declare function putTodo<T>(todo: unknown): Promise<{ id: string } & T>;
+
 import type { LambdaInterface } from '@aws-lambda-powertools/commons/types';
 import { Router } from '@aws-lambda-powertools/event-handler/http';
 import { Logger } from '@aws-lambda-powertools/logger';
@@ -19,14 +21,12 @@ class Lambda implements LambdaInterface {
   }
 
   @app.post('/todos')
-  public async createTodo({ body }: { body: { title: string } }) {
-    logger.debug('Creating todo', { title: body.title });
+  public async createTodo({ req }: { req: Request }) {
+    const body = await req.json();
+    const todo = await putTodo(body);
+    logger.debug('Created todo', { todoId: todo.id });
 
-    return {
-      id: 'new-todo-id',
-      title: body.title,
-      completed: false,
-    };
+    return todo;
   }
 
   @app.delete('/todos/:todoId')

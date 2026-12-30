@@ -1,6 +1,6 @@
 import type { Context } from 'aws-lambda';
 import { describe, expect, it } from 'vitest';
-import { handler } from './decorator.js';
+import { handler } from './handlerDecorator.js';
 import type { Order } from './schema.js';
 
 const context = {
@@ -36,14 +36,14 @@ describe('Test handler', () => {
     await expect(handler(testEvent, context)).resolves.toEqual(123);
   });
 
-  it('should throw error if event is invalid', async () => {
+  it('should throw error if event is invalid', () => {
     const testEvent = { foo: 'bar' };
-    await expect(
+    expect(() =>
       handler(
         // biome-ignore lint/nursery/noUnsafeTypeAssertion: the decorator parses the raw event before the handler runs, so the test has to pass a value that isn't the parsed type
         testEvent as unknown as Order, // (1)!
         context
       )
-    ).rejects.toThrow();
+    ).toThrow();
   });
 });

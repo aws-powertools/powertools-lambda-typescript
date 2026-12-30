@@ -1,5 +1,17 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Maintenance
+
+- fix unsafe type assertions ([#6248](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6248)) ([970ec8e](https://github.com/aws-powertools/powertools-lambda-typescript/commit/970ec8e05494d4711b5c9ede9eb8a66af269472f))
+
+### Bug Fixes
+
+- skip WebSocket upgrade requests in instrumentFetch ([#6215](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6215)) ([046a159](https://github.com/aws-powertools/powertools-lambda-typescript/commit/046a1594bcfc0803e1caffd56cb981e5161c23a5))
+- trace each fetch request once with multiple instances ([#6206](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6206)) ([96bd43d](https://github.com/aws-powertools/powertools-lambda-typescript/commit/96bd43d91281fd14453009d720449e4a137120be))
+- ignore informational responses to fetch requests ([#6208](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6208)) ([35b5afb](https://github.com/aws-powertools/powertools-lambda-typescript/commit/35b5afb4681574db766e80ff7d0487f16c4be91d))
+- don't crash on HTTP requests sent through a proxy ([#6199](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6199)) ([834cf22](https://github.com/aws-powertools/powertools-lambda-typescript/commit/834cf22850cbd6ba43edbb8673b170b01d38caba))
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 **Note:** Version bump only for this package

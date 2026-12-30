@@ -1,5 +1,51 @@
 # Change Log
 
+## [2.39.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.38.0...v2.39.0) (2026-12-30)
+
+### Maintenance
+
+- **commons** fix unsafe type assertions ([#6247](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6247)) ([8e4ca2c](https://github.com/aws-powertools/powertools-lambda-typescript/commit/8e4ca2c433b96dd2856fdcf9b041b884b6e15aeb))
+- **jmespath** fix unsafe type assertions ([#6241](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6241)) ([c6c4a80](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c6c4a807e43fb19dd78b67201ee84a534d4cbf03))
+- **logger** fix unsafe type assertions ([#6250](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6250)) ([c9b1422](https://github.com/aws-powertools/powertools-lambda-typescript/commit/c9b1422c698e456f556a451f5dcbd95bfc0f8aaf))
+- **metrics** fix unsafe type assertions ([#6218](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6218)) ([d77e4f6](https://github.com/aws-powertools/powertools-lambda-typescript/commit/d77e4f6f9ba20138ce1972f7afffe21d397d3844))
+- **tracer** fix unsafe type assertions ([#6248](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6248)) ([970ec8e](https://github.com/aws-powertools/powertools-lambda-typescript/commit/970ec8e05494d4711b5c9ede9eb8a66af269472f))
+- **parameters** fix unsafe type assertions ([#6270](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6270)) ([83b1f7b](https://github.com/aws-powertools/powertools-lambda-typescript/commit/83b1f7bd8eecdc420a825da88f9e2c70605b5ca4))
+- **idempotency** fix unsafe type assertions ([#6253](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6253)) ([0c04d15](https://github.com/aws-powertools/powertools-lambda-typescript/commit/0c04d15eb904cd9ef4f39d6f60d07e8f4b28c6e1))
+- **parser** fix unsafe type assertions ([#6271](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6271)) ([fcb8d63](https://github.com/aws-powertools/powertools-lambda-typescript/commit/fcb8d63f415d89d96a9c23f7d52047293eae62fd))
+- **batch** fix unsafe type assertions ([#6251](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6251)) ([ce16dce](https://github.com/aws-powertools/powertools-lambda-typescript/commit/ce16dce9184467a396128de28b98ebfa8ec21171))
+- **event-handler** fix unsafe type assertions ([#6278](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6278)) ([32a8814](https://github.com/aws-powertools/powertools-lambda-typescript/commit/32a8814053fad3f51e2c5bd0eee5a780a5832146))
+- **event-handler** pin peer dependencies on other Powertools packages ([#6264](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6264)) ([e03c292](https://github.com/aws-powertools/powertools-lambda-typescript/commit/e03c2927733e9a583f80d226b99fbfd5b4d89af3))
+- **validation** fix unsafe type assertions ([#6255](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6255)) ([aab7d96](https://github.com/aws-powertools/powertools-lambda-typescript/commit/aab7d96460afe95044783d683906f367efbd87f1))
+- **kafka** fix unsafe type assertions ([#6254](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6254)) ([f1de3dd](https://github.com/aws-powertools/powertools-lambda-typescript/commit/f1de3ddfb014d34ed81f514e9f1d48f6d866f7ff))
+- **data-masking** fix unsafe type assertions ([#6243](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6243)) ([41e7e2a](https://github.com/aws-powertools/powertools-lambda-typescript/commit/41e7e2af9c3542acd4bc9a1fe3d87503911ba400))
+- **signer** fix unsafe type assertions ([#6269](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6269)) ([3462c5e](https://github.com/aws-powertools/powertools-lambda-typescript/commit/3462c5eeb0b16c3af1d152eb428815dc1612c67e))
+- **feature-flags** fix unsafe type assertions ([#6240](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6240)) ([f6cefae](https://github.com/aws-powertools/powertools-lambda-typescript/commit/f6cefae8730f1c28557bb1f978798f2b9a06c1a1))
+
+### Bug Fixes
+
+- **metrics** allow any number of dimension sets in EmfOutput ([#6289](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6289)) ([741b025](https://github.com/aws-powertools/powertools-lambda-typescript/commit/741b025ef45e1753fa86051cee995e4930de2692))
+- **metrics** don't report metrics as empty after the automatic flush ([#6202](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6202)) ([071e65c](https://github.com/aws-powertools/powertools-lambda-typescript/commit/071e65c3fa118ee7d79ab938846800215fa2d59e))
+- **tracer** skip WebSocket upgrade requests in instrumentFetch ([#6215](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6215)) ([046a159](https://github.com/aws-powertools/powertools-lambda-typescript/commit/046a1594bcfc0803e1caffd56cb981e5161c23a5))
+- **tracer** trace each fetch request once with multiple instances ([#6206](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6206)) ([96bd43d](https://github.com/aws-powertools/powertools-lambda-typescript/commit/96bd43d91281fd14453009d720449e4a137120be))
+- **tracer** ignore informational responses to fetch requests ([#6208](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6208)) ([35b5afb](https://github.com/aws-powertools/powertools-lambda-typescript/commit/35b5afb4681574db766e80ff7d0487f16c4be91d))
+- **tracer** don't crash on HTTP requests sent through a proxy ([#6199](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6199)) ([834cf22](https://github.com/aws-powertools/powertools-lambda-typescript/commit/834cf22850cbd6ba43edbb8673b170b01d38caba))
+- **parameters** honor the max age variable in getParametersByName ([#6275](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6275)) ([5327ea1](https://github.com/aws-powertools/powertools-lambda-typescript/commit/5327ea1697b2d0684febeba2975be4b366e7cb0f))
+- **parameters** accept parameter ARNs in getParametersByName ([#6261](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6261)) ([e0141b3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/e0141b3febd50357ba1ebd2f9b52218505680f8f))
+- **idempotency** check the record owner on cache update and delete ([#6268](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6268)) ([66093c0](https://github.com/aws-powertools/powertools-lambda-typescript/commit/66093c091d9012ceeea3a34a00d0403724d1aa93))
+- **idempotency** keep original error as cause in cache layer ([#6257](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6257)) ([14c4fe3](https://github.com/aws-powertools/powertools-lambda-typescript/commit/14c4fe3e7c580725440061af099f3098ffd14273))
+- **idempotency** check the record owner on DynamoDB update and delete ([#6196](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6196)) ([3f557ab](https://github.com/aws-powertools/powertools-lambda-typescript/commit/3f557ab1ead1734222579ffafa31aeb11fef070b))
+- **event-handler** accept converted path parameters and headers in validation types ([#6291](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6291)) ([b34dc15](https://github.com/aws-powertools/powertools-lambda-typescript/commit/b34dc15bc4fe13993948145416aad4b21549afdd))
+- **event-handler** name the route when an OpenAPI schema can't be converted ([#6287](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6287)) ([914af5d](https://github.com/aws-powertools/powertools-lambda-typescript/commit/914af5d52eeefde4934e8daad02a9ec2eb10f439))
+- **event-handler** decode query parameters from ALB events once ([#6265](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6265)) ([fa95423](https://github.com/aws-powertools/powertools-lambda-typescript/commit/fa95423b28dff2eee7ea22f5e8cf0a1e314e82cf))
+- **kafka** exclude avro-js 1.12.2 from the peer range ([#6299](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6299)) ([157d8aa](https://github.com/aws-powertools/powertools-lambda-typescript/commit/157d8aafc21e14cfba1c086d203b07bb8ad19859))
+- **data-masking** mask long lists in linear time ([#6216](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6216)) ([7d1189e](https://github.com/aws-powertools/powertools-lambda-typescript/commit/7d1189e3a3fdff0074a4893fc74bf68c1d768ca9))
+- **feature-flags** reject ICU-only timezone IDs in schedules ([#6237](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6237)) ([4c5dceb](https://github.com/aws-powertools/powertools-lambda-typescript/commit/4c5dcebe730cd0ab97cb088c28e18e8d0cd77a59))
+
+### Improvements
+
+- **kafka** load deserializers once per invocation ([#6212](https://github.com/aws-powertools/powertools-lambda-typescript/issues/6212)) ([5dce0d7](https://github.com/aws-powertools/powertools-lambda-typescript/commit/5dce0d7e8e6ee5c60e2dd31b506d3643a5baae6a))
+
+
 ## [2.38.0](https://github.com/aws-powertools/powertools-lambda-typescript/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 ### Bug Fixes

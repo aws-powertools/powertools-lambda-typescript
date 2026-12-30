@@ -7,7 +7,7 @@ const logger = new Logger({ serviceName: 'kafka-consumer' });
 
 const OrderItemSchema = v.object({
   productId: v.string(),
-  quantity: v.pipe(v.number(), v.integer(), v.toMinValue(1)),
+  quantity: v.pipe(v.number(), v.integer(), v.minValue(1)),
   price: v.pipe(v.number(), v.integer()),
 });
 
@@ -18,8 +18,8 @@ const OrderSchema = v.object({
     v.array(OrderItemSchema),
     v.minLength(1, 'Order must have at least one item')
   ),
-  createdAt: v.pipe(v.string(), v.isoDateTime()),
-  totalAmount: v.pipe(v.number(), v.toMinValue(0)),
+  createdAt: v.pipe(v.string(), v.isoTimestamp()),
+  totalAmount: v.pipe(v.number(), v.minValue(0)),
 });
 
 const schemaConfig = {

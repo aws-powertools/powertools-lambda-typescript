@@ -4,13 +4,19 @@ import {
 } from '@aws-lambda-powertools/idempotency';
 import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
 import { kafkaConsumer, SchemaType } from '@aws-lambda-powertools/kafka';
-import type { SchemaConfig } from '@aws-lambda-powertools/kafka/types';
+import type {
+  ConsumerRecord,
+  SchemaConfig,
+} from '@aws-lambda-powertools/kafka/types';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { com } from './samples/user.generated.js'; // protobuf generated class
 
 const logger = new Logger({ serviceName: 'kafka-consumer' });
 const persistenceStore = new DynamoDBPersistenceLayer({
   tableName: 'IdempotencyTable',
+});
+const config = new IdempotencyConfig({
+  eventKeyJmesPath: '[topic, partition, offset]',
 });
 
 const schemaConfig = {
@@ -21,7 +27,12 @@ const schemaConfig = {
 } satisfies SchemaConfig;
 
 const processRecord = makeIdempotent(
-  async (user, topic, partition, offset) => {
+  async ({
+    value: user,
+    topic,
+    partition,
+    offset,
+  }: ConsumerRecord<unknown, com.example.IUser>) => {
     logger.info('processing user', {
       user,
       meta: {
@@ -40,14 +51,17 @@ const processRecord = makeIdempotent(
   },
   {
     persistenceStore,
-    config: new IdempotencyConfig({
-      eventKeyJmesPath: `topic & '-' & partition & '-' & offset`,
-    }),
+    config,
   }
 );
 
-export const handler = kafkaConsumer(async (event, _context) => {
-  for (const { value, topic, partition, offset } of event.records) {
-    await processRecord(value, topic, partition, offset);
-  }
-}, schemaConfig);
+export const handler = kafkaConsumer<unknown, com.example.IUser>(
+  async (event, context) => {
+    config.registerLambdaContext(context);
+
+    for (const record of event.records) {
+      await processRecord(record);
+    }
+  },
+  schemaConfig
+);

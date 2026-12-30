@@ -11,14 +11,15 @@ export const handler = kafkaConsumer<unknown, com.example.IUser>(
       logger.info(`processing message from topic ${topic}`, {
         partition,
         offset,
-        timestamp,
+        recordTimestamp: timestamp,
       });
 
       if (headers) {
         for (const header of headers) {
-          logger.debug(`Header: ${header.key}`, {
-            value: header.value,
-          });
+          // Each header is an object with the header name as its key
+          for (const [name, headerValue] of Object.entries(header)) {
+            logger.debug(`Header: ${name}`, { value: headerValue });
+          }
         }
       }
 

@@ -254,7 +254,7 @@ For debugging purposes, you can also access the original key, value, and headers
 | `partition`           | Kafka partition number                                           | Tracking message distribution                                       |
 | `offset`              | Position in the partition                                        | De-duplication, exactly-once processing                             |
 | `timestamp`           | Unix timestamp when record was created                           | Event timing analysis                                               |
-| `timestamp_type`      | Timestamp type (`CREATE_TIME` or `LOG_APPEND_TIME`)              | Data lineage verification                                           |
+| `timestampType`       | Timestamp type (`CREATE_TIME` or `LOG_APPEND_TIME`)              | Data lineage verification                                           |
 | `headers`             | Key-value pairs attached to the message                          | Cross-cutting concerns like correlation IDs                         |
 | `key`                 | Deserialized message key                                         | Customer ID or entity identifier                                    |
 | `value`               | Deserialized message content                                     | The actual business data                                            |
@@ -353,7 +353,7 @@ The Idempotency utility automatically stores the result of each successful opera
 
 === "Idempotent Kafka Processing"
 
-    ```typescript hl_lines="44 51"
+    ```typescript hl_lines="19 60 63"
     --8<-- "examples/snippets/kafka/advancedWorkingWithIdempotency.ts"
     ```
 
@@ -414,8 +414,6 @@ For binary messages that fail to deserialize, examine the raw encoded data:
 ```javascript
 // DO NOT include this code in production handlers
 // For troubleshooting purposes only
-import base64
-
 const rawBytes = Buffer.from(record.originalValue, 'base64');
 console.log(`Message size: ${rawBytes.length} bytes`);
 console.log(`First 50 bytes (hex): ${rawBytes.slice(0, 50).toString('hex')}`);

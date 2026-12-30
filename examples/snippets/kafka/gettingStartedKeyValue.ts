@@ -3,7 +3,7 @@ const _keySchema = `
   "type": "record",
   "name": "ProductKey",
   "fields": [
-    {"name": "product_id", "type": "string"}
+    {"name": "productId", "type": "string"}
   ]
 }
 `;
@@ -15,7 +15,7 @@ const _valueSchema = `
   "fields": [
     {"name": "name", "type": "string"},
     {"name": "price", "type": "double"},
-    {"name": "in_stock", "type": "boolean"}
+    {"name": "inStock", "type": "boolean"}
   ]
 }
 `;
@@ -51,7 +51,7 @@ const schemaConfig = {
   value: {
     type: SchemaType.AVRO,
     schema: readFileSync(
-      new URL('./productInfo.avsc', import.meta.url),
+      new URL('./ProductInfo.avsc', import.meta.url),
       'utf8'
     ),
   },

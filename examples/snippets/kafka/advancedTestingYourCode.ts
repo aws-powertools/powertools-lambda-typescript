@@ -1,6 +1,7 @@
 import type { MSKEvent } from '@aws-lambda-powertools/kafka/types';
+import { Logger } from '@aws-lambda-powertools/logger';
 import type { Context } from 'aws-lambda';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { handler } from './gettingStartedPrimitiveValues.js';
 
 const context = {
@@ -19,8 +20,9 @@ const context = {
   succeed: () => console.log('Succeeded!'),
 } satisfies Context;
 
-it('handles complex protobuf messages from Glue Schema Registry', async () => {
+it('handles JSON messages', async () => {
   // Prepare
+  const infoSpy = vi.spyOn(Logger.prototype, 'info');
   const event: MSKEvent = {
     eventSource: 'aws:kafka',
     eventSourceArn:
@@ -28,15 +30,15 @@ it('handles complex protobuf messages from Glue Schema Registry', async () => {
     bootstrapServers:
       'b-1.mskcluster.abcde12345.us-east-1.kafka.amazonaws.com:9092',
     records: {
-      'orders-topic': [
+      'users-topic': [
         {
-          topic: 'orders-topic',
+          topic: 'users-topic',
           partition: 0,
           offset: 15,
           timestamp: 1545084650987,
           timestampType: 'CREATE_TIME',
           headers: [],
-          key: undefined,
+          key: Buffer.from('user-123').toString('base64'),
           keySchemaMetadata: {
             dataFormat: 'JSON',
           },
@@ -45,7 +47,7 @@ it('handles complex protobuf messages from Glue Schema Registry', async () => {
             schemaId: undefined,
           },
           value: Buffer.from(
-            JSON.stringify({ order_id: '12345', amount: 99.95 })
+            JSON.stringify({ name: 'Powertools', age: 5 })
           ).toString('base64'),
         },
       ],
@@ -53,9 +55,11 @@ it('handles complex protobuf messages from Glue Schema Registry', async () => {
   };
 
   // Act
-  const result = await handler(event, context);
+  await handler(event, context);
 
   // Assess
-  expect(result).toBeDefined();
-  // You can add more specific assertions based on your handler's logic
+  expect(infoSpy).toHaveBeenCalledWith('received value', {
+    key: 'user-123',
+    product: { name: 'Powertools', age: 5 },
+  });
 });

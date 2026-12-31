@@ -329,6 +329,11 @@ class Logger extends Utility implements LoggerInterface {
    * Create a separate Logger instance, identical to the current one.
    * It's possible to overwrite the new instance options by passing them.
    *
+   * When called while handling an invocation, the child logger inherits the
+   * Lambda context of the parent, including whether the invocation is a cold
+   * start. The child doesn't evaluate the cold start on its own, because a new
+   * instance would consider every invocation a cold start.
+   *
    * @param options - The options to initialize the child logger with.
    */
   public createChild(options: ConstructorOptions = {}): Logger {
@@ -373,8 +378,12 @@ class Logger extends Utility implements LoggerInterface {
         options
       )
     );
-    const lambdaContext = this.#attributesStore.getLambdaContext();
-    if (lambdaContext) childLogger.addContext(lambdaContext);
+    const lambdaContext =
+      this.#attributesStore.getLambdaContext() ?? this.#addContextFromStore();
+    if (lambdaContext) {
+      childLogger.coldStart = lambdaContext.coldStart;
+      childLogger.addContext(lambdaContext);
+    }
     const temporaryAttributes = this.#attributesStore.getTemporaryAttributes();
     if (Object.keys(temporaryAttributes).length > 0) {
       childLogger.appendKeys(temporaryAttributes);

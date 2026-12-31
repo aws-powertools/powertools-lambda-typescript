@@ -634,6 +634,61 @@ describe('Logger concurrent invocation isolation', () => {
       );
     });
 
+    it('evaluates the cold start once for child loggers created in each request', async () => {
+      // Prepare
+      await InvokeStore.getInstanceAsync(true);
+      const logger = new Logger({ serviceName: 'test' });
+
+      // Act
+      await sequence(
+        {
+          sideEffects: [
+            () => logger.createChild().info('first request'),
+            () => {},
+            () => logger.createChild().info('first request again'),
+          ],
+          return: () => {},
+          context: { [REQUEST_ID]: 'req-1' },
+        },
+        {
+          sideEffects: [
+            () => {},
+            () => logger.createChild().info('second request'),
+            () => {},
+          ],
+          return: () => {},
+          context: { [REQUEST_ID]: 'req-2' },
+        },
+        { useInvokeStore: true }
+      );
+
+      // Assess
+      expect(console.info).toHaveLoggedNth(
+        1,
+        expect.objectContaining({
+          message: 'first request',
+          function_request_id: 'req-1',
+          cold_start: true,
+        })
+      );
+      expect(console.info).toHaveLoggedNth(
+        2,
+        expect.objectContaining({
+          message: 'second request',
+          function_request_id: 'req-2',
+          cold_start: false,
+        })
+      );
+      expect(console.info).toHaveLoggedNth(
+        3,
+        expect.objectContaining({
+          message: 'first request again',
+          function_request_id: 'req-1',
+          cold_start: true,
+        })
+      );
+    });
+
     it('prefers the context added by the handler', async () => {
       // Prepare
       await InvokeStore.getInstanceAsync(true);

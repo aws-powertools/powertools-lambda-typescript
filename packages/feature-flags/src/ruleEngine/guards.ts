@@ -10,6 +10,9 @@ import { parseNaiveDatetime } from './datetime.js';
 
 const icuOnlyTimezones = new Set<string>(IcuOnlyTimezones);
 
+/** Remembers timezones that passed validation for the life of the module. @internal */
+const validTimezones = new Set<string>();
+
 /**
  * Identifies invalid optional IANA zones without throwing or exposing values.
  *
@@ -23,6 +26,7 @@ const icuOnlyTimezones = new Set<string>(IcuOnlyTimezones);
 const getTimezoneError = (timezone: unknown): string | null => {
   if (timezone === undefined) return null;
   if (!isString(timezone)) return 'TIMEZONE must be a string';
+  if (validTimezones.has(timezone)) return null;
   try {
     if (
       /^(?:[+-]|SystemV\/)/i.test(timezone) ||
@@ -30,6 +34,7 @@ const getTimezoneError = (timezone: unknown): string | null => {
     )
       return 'TIMEZONE must be a valid IANA timezone';
     new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+    validTimezones.add(timezone);
     return null;
   } catch {
     return 'TIMEZONE must be a valid IANA timezone';

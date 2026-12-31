@@ -1,8 +1,12 @@
 // Ported from Powertools for Python v3.36.0's test_time_based_actions.py.
 // Additional boundary, context, clock, and DST cases exercise RFC #5614 / issue #5903.
 import type { JSONValue } from '@aws-lambda-powertools/commons/types';
-import { describe, expect, it, vi } from 'vitest';
-import { FeatureFlags, ruleEngineStore } from '../../../src/index.js';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  ConditionEvaluationError,
+  FeatureFlags,
+  ruleEngineStore,
+} from '../../../src/index.js';
 import {
   conditionDocument,
   datetimeFixtures,
@@ -823,5 +827,58 @@ describe('Schedule Actions', () => {
     // Assess
     // Every UTC minute matches, independent of wall time and host TZ.
     expect(result).toBe(true);
+  });
+
+  it('creates one wall-clock formatter per timezone across evaluations', async () => {
+    // Prepare
+    vi.resetModules();
+    const ruleEngine = await import('../../../src/ruleEngine/index.js');
+    const createFormatter = vi.spyOn(Intl, 'DateTimeFormat');
+    onTestFinished(() => createFormatter.mockRestore());
+    const value = { START: '00:00', END: '23:59', TIMEZONE: 'Asia/Tokyo' };
+    const store = ruleEngine.ruleEngineStore({
+      source: async () =>
+        conditionDocument([
+          {
+            action: 'SCHEDULE_BETWEEN_TIME_RANGE',
+            key: 'CURRENT_TIME',
+            value,
+          },
+          {
+            action: 'SCHEDULE_BETWEEN_DAYS_OF_WEEK',
+            key: 'CURRENT_DAY_OF_WEEK',
+            value: { DAYS: ['MONDAY'], TIMEZONE: 'Asia/Tokyo' },
+          },
+        ]),
+      now: () => new Date('2026-06-01T12:00:00Z'),
+    });
+    // Act
+    await store.getAll({});
+    await store.getAll({});
+    // Assess
+    const tokyoFormatters = createFormatter.mock.calls.filter(
+      ([, options]) =>
+        options?.timeZone === 'Asia/Tokyo' && options.weekday !== undefined
+    );
+    expect(tokyoFormatters).toHaveLength(1);
+  });
+
+  it('throws an error for an invalid clock instant', async () => {
+    // Prepare
+    const store = ruleEngineStore({
+      source: async () =>
+        conditionDocument([
+          {
+            action: 'SCHEDULE_BETWEEN_TIME_RANGE',
+            key: 'CURRENT_TIME',
+            value: { START: '18:00', END: '18:00', TIMEZONE: 'UTC' },
+          },
+        ]),
+      now: () => new Date(Number.NaN),
+    });
+    // Act
+    const result = store.getAll({});
+    // Assess
+    await expect(result).rejects.toBeInstanceOf(ConditionEvaluationError);
   });
 });

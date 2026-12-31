@@ -8,6 +8,8 @@ import type { BedrockFunctionResponse } from '../bedrock-agent/BedrockFunctionRe
 
 /**
  * Configuration for a tool in the Bedrock Agent Function Resolver.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type Configuration = {
   /**
@@ -23,6 +25,8 @@ type Configuration = {
 /**
  * Parameter for a tool function in the Bedrock Agent Function Resolver.
  * This is used to define the structure of parameters in tool functions.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type Parameter = {
   name: string;
@@ -39,11 +43,15 @@ type ParameterPrimitives = string | number | boolean;
 /**
  * Represents a value for a parameter, which can be a primitive type or an array of values.
  * This is used to define the structure of parameters in tool functions.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type ParameterValue = ParameterPrimitives | Array<ParameterValue>;
 
 /**
  * Function to handle tool invocations in the Bedrock Agent Function Resolver.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type ToolFunction<TParams = Record<string, ParameterValue>> = (
   params: TParams,
@@ -60,6 +68,8 @@ type ToolFunction<TParams = Record<string, ParameterValue>> = (
  * Tool in the Bedrock Agent Function Resolver.
  *
  * Used to register a tool in {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type Tool<TParams = Record<string, ParameterValue>> = {
   handler: ToolFunction<TParams>;
@@ -70,6 +80,8 @@ type Tool<TParams = Record<string, ParameterValue>> = {
  * Function invocation in the Bedrock Agent Function Resolver.
  *
  * This is used to define the structure of function invocations in tool functions.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type FunctionInvocation = {
   actionGroup: string;
@@ -105,6 +117,8 @@ type FunctionInvocation = {
  *   "promptSessionAttributes": {},
  * }
  * ```
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type BedrockAgentFunctionEvent = {
   actionGroup: string;
@@ -128,11 +142,15 @@ type BedrockAgentFunctionEvent = {
  * Represents the state of the response from a Bedrock agent function:
  * - `FAILURE`: The agent throws a `DependencyFailedException` for the current session.
  * - `REPROMPT`: The agent passes a response string to the model to reprompt it.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type ResponseState = 'FAILURE' | 'REPROMPT';
 
 /**
  * Response structure for a Bedrock agent function.
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type BedrockAgentFunctionResponse = {
   messageVersion: string;
@@ -155,6 +173,8 @@ type BedrockAgentFunctionResponse = {
 
 /**
  * Options for the {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`} class
+ *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
  */
 type ResolverOptions = {
   /**

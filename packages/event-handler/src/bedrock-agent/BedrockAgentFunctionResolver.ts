@@ -18,6 +18,8 @@ import { assertBedrockAgentFunctionEvent } from './utils.js';
  *
  * This resolver is designed to handle function invocations from Bedrock Agents.
  *
+ * @deprecated Amazon Bedrock Agents (now Amazon Bedrock Agents Classic) entered {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode} and is no longer open to new customers. This feature will be removed in the next major version; evaluate {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agent development.
+ *
  * @example
  * ```ts
  * import {

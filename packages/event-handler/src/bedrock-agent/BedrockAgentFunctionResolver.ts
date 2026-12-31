@@ -222,14 +222,16 @@ class BedrockAgentFunctionResolver {
     for (const param of parameters) {
       switch (param.type) {
         case 'boolean': {
-          toolParams[param.name] = param.value === 'true';
+          toolParams[param.name] = param.value.toLowerCase() === 'true';
           break;
         }
         case 'number':
         case 'integer': {
-          const parsed = Number(param.value);
+          const parsed =
+            param.value.trim() === '' ? Number.NaN : Number(param.value);
           // Fall back to the original string when the value is not a valid
-          // number (e.g. `Number('abc')` is `NaN`, which serializes to `null`).
+          // number (e.g. `Number('abc')` is `NaN`, which serializes to `null`)
+          // or is blank, which `Number()` would read as `0`.
           // This matches the behavior of the Python runtime - see #3988.
           toolParams[param.name] = Number.isNaN(parsed) ? param.value : parsed;
           break;

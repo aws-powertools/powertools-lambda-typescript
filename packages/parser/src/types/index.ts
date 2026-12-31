@@ -11,6 +11,7 @@ export type {
   DynamoDBArrayEnvelope,
   DynamoDBStreamEnvelopeResponse,
   Envelope,
+  KafkaArrayEnvelope,
   ObjectEnvelope,
 } from './envelope.js';
 

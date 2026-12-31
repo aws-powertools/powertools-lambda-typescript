@@ -11,4 +11,5 @@ export const handler = async (
   _context: unknown
 ): Promise<void> => {
   metrics.addMetric('successfulBooking', MetricUnit.Count, 1);
+  metrics.publishStoredMetrics();
 };

@@ -916,7 +916,7 @@ Cookies from handlers and middleware remain separate, including values containin
 
 === "index.ts"
 
-    ```ts hl_lines="3 17"
+    ```ts hl_lines="1 14"
     --8<-- "examples/snippets/event-handler/http/advanced_response_streaming.ts:4"
     ```
 

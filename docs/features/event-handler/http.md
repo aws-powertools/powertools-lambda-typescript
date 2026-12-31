@@ -649,7 +649,7 @@ This will ensure that CORS headers are returned as part of the response when you
 
 When the allowed origin is the `*` wildcard, the response doesn't include `Access-Control-Allow-Credentials`, since browsers reject a credentialed response that allows every origin. Set `origin` to the origins you trust when you need credentials.
 
-When the response allows one specific origin, the middleware adds `Origin` to the response's `Vary` header, including on pre-flight responses, so that shared caches don't serve one origin's response to another. Any `Vary` value already on the response is kept.
+When you allow only specific origins, the middleware adds `Origin` to the `Vary` header of every response, including pre-flight responses and responses to requests without an allowed origin. This way, caches don't serve the response for one origin to another. Any `Vary` value already on the response is kept.
 
 === "index.ts"
 

@@ -71,11 +71,13 @@ import {
 } from './converters.js';
 import { ErrorHandlerRegistry } from './ErrorHandlerRegistry.js';
 import {
+  BadRequestError,
   HttpError,
   InvalidHttpMethodError,
   MethodNotAllowedError,
   NotFoundError,
   OpenAPIDocumentFnNotSetError,
+  ParameterValidationError,
 } from './errors.js';
 import { validate } from './middleware/validation.js';
 import { Route } from './Route.js';
@@ -884,6 +886,9 @@ class Router<TEnv extends Env = Env> {
    * handler throws an HTTP error that would revisit a handler, returns that
    * error's built-in response.
    *
+   * A `ParameterValidationError` that no handler takes care of becomes a
+   * 400 Bad Request response, since it comes from the path the client sent.
+   *
    * @param error - The error to handle
    * @param options - Error resolve options including request context and scope
    */
@@ -921,6 +926,12 @@ class Router<TEnv extends Env = Env> {
 
     if (currentError instanceof HttpError) {
       return currentError.toWebResponse();
+    }
+
+    if (currentError instanceof ParameterValidationError) {
+      return new BadRequestError(currentError.message, {
+        cause: currentError,
+      }).toWebResponse();
     }
 
     return this.#defaultErrorHandler(currentError);

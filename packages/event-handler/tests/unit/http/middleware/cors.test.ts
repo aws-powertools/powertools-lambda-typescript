@@ -259,6 +259,47 @@ describe('CORS Middleware', () => {
     expect(result.headers?.['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('answers a preflight request for any header when the allowed headers are a wildcard', async () => {
+    // Prepare
+    const app = new Router();
+    app.use(cors({ allowHeaders: ['*'] }));
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/test', 'OPTIONS', {
+        Origin: origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type, x-test-header',
+      }),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(204);
+    expect(result.headers?.['access-control-allow-origin']).toEqual('*');
+    expect(result.headers?.['access-control-allow-headers']).toEqual('*');
+  });
+
+  it('answers a preflight request for any method when the allowed methods are a wildcard', async () => {
+    // Prepare
+    const app = new Router();
+    app.use(cors({ allowMethods: ['*'] }));
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/test', 'OPTIONS', {
+        Origin: origin,
+        'Access-Control-Request-Method': 'DELETE',
+      }),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(204);
+    expect(result.headers?.['access-control-allow-origin']).toEqual('*');
+    expect(result.headers?.['access-control-allow-methods']).toEqual('*');
+  });
+
   it.each<[string, Record<string, string>]>([
     [
       'handles OPTIONS preflight requests',

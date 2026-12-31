@@ -121,7 +121,49 @@ type BedrockAgentFunctionEvent = {
   sessionId: string;
   sessionAttributes: Record<string, JSONValue>;
   promptSessionAttributes: Record<string, JSONValue>;
-  knowledgeBasesConfiguration?: Record<string, JSONValue>;
+  /**
+   * Bedrock does not include this field in the input event: it exists in the {@link BedrockAgentFunctionResponse | response}.
+   */
+  knowledgeBasesConfiguration?: KnowledgeBaseConfiguration[];
+};
+
+/**
+ * Query configuration for one knowledge base attached to a Bedrock agent.
+ *
+ * A function can return a list of these in `knowledgeBasesConfiguration` to change how the agent queries its knowledge bases for the rest of the session.
+ *
+ * @see {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-lambda.html#agents-lambda-response | Bedrock Agent Lambda response format}
+ * @see {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-session-state.html#session-state-kb | Knowledge base retrieval configurations}
+ *
+ * @deprecated Part of the Bedrock Agents resolver, which will be removed in the next major version.
+ * See {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
+ */
+type KnowledgeBaseConfiguration = {
+  /**
+   * The unique identifier of the knowledge base.
+   */
+  knowledgeBaseId: string;
+  /**
+   * How the agent retrieves results from the knowledge base.
+   */
+  retrievalConfiguration: {
+    vectorSearchConfiguration: {
+      /**
+       * The number of results to return.
+       */
+      numberOfResults?: number;
+      /**
+       * The search type: `HYBRID` or `SEMANTIC`.
+       */
+      overrideSearchType?: 'HYBRID' | 'SEMANTIC';
+      /**
+       * A `RetrievalFilter` object that filters results on their metadata.
+       *
+       * @see {@link https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrievalFilter.html | RetrievalFilter}
+       */
+      filter?: Record<string, JSONValue>;
+    };
+  };
 };
 
 /**
@@ -150,7 +192,7 @@ type BedrockAgentFunctionResponse = {
   };
   sessionAttributes?: BedrockAgentFunctionEvent['sessionAttributes'];
   promptSessionAttributes?: BedrockAgentFunctionEvent['promptSessionAttributes'];
-  knowledgeBasesConfiguration?: BedrockAgentFunctionEvent['knowledgeBasesConfiguration'];
+  knowledgeBasesConfiguration?: KnowledgeBaseConfiguration[];
 };
 
 /**
@@ -170,6 +212,7 @@ export type {
   BedrockAgentFunctionResponse,
   Configuration,
   FunctionInvocation,
+  KnowledgeBaseConfiguration,
   Parameter,
   ParameterValue,
   ResolverOptions,

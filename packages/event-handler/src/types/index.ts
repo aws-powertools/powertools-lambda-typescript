@@ -21,6 +21,7 @@ export type {
 export type {
   BedrockAgentFunctionEvent,
   BedrockAgentFunctionResponse,
+  KnowledgeBaseConfiguration,
   Parameter,
   ResolverOptions,
   ResponseState,

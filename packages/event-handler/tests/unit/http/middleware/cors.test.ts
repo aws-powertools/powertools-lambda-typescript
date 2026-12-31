@@ -159,6 +159,95 @@ describe('CORS Middleware', () => {
     expect(result.headers?.vary).toEqual('Origin');
   });
 
+  it.each<{ case: string; headers: Record<string, string> }>([
+    { case: 'the request has no origin', headers: {} },
+    {
+      case: 'the request origin is not allowed',
+      headers: { Origin: 'https://not-allowed.com' },
+    },
+  ])('sets the vary header when $case', async ({ headers }) => {
+    // Prepare
+    const app = new Router();
+    app.get('/test', [cors({ origin })], async () => ({ success: true }));
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/test', 'GET', headers),
+      context
+    );
+
+    // Assess
+    expect(result.headers?.['access-control-allow-origin']).toBeUndefined();
+    expect(result.headers?.vary).toEqual('Origin');
+  });
+
+  it('sets the vary header when a preflight request is not valid', async () => {
+    // Prepare
+    const app = new Router();
+    app.use(cors({ origin, allowMethods: ['POST'] }));
+
+    // Act
+    const result = await app.resolve(
+      createTestEvent('/test', 'OPTIONS', {
+        Origin: origin,
+        'Access-Control-Request-Method': 'GET',
+      }),
+      context
+    );
+
+    // Assess
+    expect(result.headers?.['access-control-allow-origin']).toBeUndefined();
+    expect(result.headers?.vary).toEqual('Origin');
+  });
+
+  it('sets the vary header on an error response', async () => {
+    // Prepare
+    const app = new Router();
+    app.get('/test', [cors({ origin })], async () => {
+      throw new Error('error');
+    });
+
+    // Act
+    const result = await app.resolve(createTestEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(500);
+    expect(result.headers?.vary).toEqual('Origin');
+  });
+
+  it('sets the vary header on a not found response', async () => {
+    // Prepare
+    const app = new Router();
+    app.use(cors({ origin }));
+
+    // Act
+    const result = await app.resolve(createTestEvent('/test', 'GET'), context);
+
+    // Assess
+    expect(result.statusCode).toBe(404);
+    expect(result.headers?.vary).toEqual('Origin');
+  });
+
+  it('adds origin to a vary header set by the handler', async () => {
+    // Prepare
+    const app = new Router();
+    app.get(
+      '/test',
+      [cors({ origin })],
+      async () => new Response('{}', { headers: { Vary: 'Accept-Language' } })
+    );
+
+    // Act
+    const result = await app.resolve(
+      createTestEventV2('/test', 'GET', { origin }),
+      context
+    );
+
+    // Assess
+    expect(result.headers?.['access-control-allow-origin']).toEqual(origin);
+    expect(result.headers?.vary).toEqual('Accept-Language, Origin');
+  });
+
   it('does not set the vary header when every origin is allowed', async () => {
     // Prepare
     app.get('/test', async () => ({ success: true }));

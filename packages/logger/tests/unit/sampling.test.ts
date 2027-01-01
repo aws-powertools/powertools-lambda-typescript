@@ -251,4 +251,59 @@ describe('Log sampling', () => {
     // Assess
     expect(logger.getLevelName()).toBe(LogLevel.TRACE);
   });
+
+  it('goes back to the log level set before the first invocation when an invocation is not sampled', () => {
+    // Prepare
+    mockRandomInt
+      .mockReturnValueOnce(SamplingBuckets - 1) // initialization
+      .mockReturnValueOnce(0) // second invocation
+      .mockReturnValueOnce(SamplingBuckets - 1); // third invocation
+    const logger = new Logger({
+      logLevel: LogLevel.INFO,
+      sampleRateValue: 0.5,
+    });
+    logger.setLogLevel(LogLevel.ERROR);
+
+    // Act
+    const logLevels = [1, 2, 3].map(() => {
+      logger.refreshSampleRateCalculation();
+      return logger.getLevelName();
+    });
+
+    // Assess
+    expect(logLevels).toEqual([LogLevel.ERROR, LogLevel.DEBUG, LogLevel.ERROR]);
+  });
+
+  it('goes back to the initial log level after the first invocation was sampled', () => {
+    // Prepare
+    mockRandomInt
+      .mockReturnValueOnce(0) // initialization
+      .mockReturnValueOnce(SamplingBuckets - 1); // second invocation
+    const logger = new Logger({
+      logLevel: LogLevel.WARN,
+      sampleRateValue: 0.5,
+    });
+
+    // Act
+    const logLevels = [1, 2].map(() => {
+      logger.refreshSampleRateCalculation();
+      return logger.getLevelName();
+    });
+
+    // Assess
+    expect(logLevels).toEqual([LogLevel.DEBUG, LogLevel.WARN]);
+  });
+
+  it('resets the log level set during an invocation at the start of the next one', () => {
+    // Prepare
+    const logger = new Logger({ logLevel: LogLevel.INFO });
+    logger.refreshSampleRateCalculation();
+    logger.setLogLevel(LogLevel.DEBUG);
+
+    // Act
+    logger.refreshSampleRateCalculation();
+
+    // Assess
+    expect(logger.getLevelName()).toBe(LogLevel.INFO);
+  });
 });

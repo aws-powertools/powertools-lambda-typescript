@@ -19,13 +19,17 @@ const isTimeAction = (action: string): action is TimeAction =>
 /** Supplies the default clock without reading host-local calendar fields. @internal */
 const currentDate = (): Date => new Date();
 
+/** Holds one wall-clock formatter per timezone for the life of the module. @internal */
+const wallClockFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /**
- * Reads wall-clock fields from an instant in the document's timezone, defaulting to UTC.
- * @param now - Supply the clock instant
+ * Gets the wall-clock formatter for a timezone, creating it on first use.
  * @param timeZone - Supply the validated IANA zone
  * @internal
  */
-const wallClock = (now: Date, timeZone = 'UTC'): Record<string, string> => {
+const getWallClockFormatter = (timeZone: string): Intl.DateTimeFormat => {
+  const existing = wallClockFormatters.get(timeZone);
+  if (existing) return existing;
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone,
     calendar: 'gregory',
@@ -40,9 +44,20 @@ const wallClock = (now: Date, timeZone = 'UTC'): Record<string, string> => {
     fractionalSecondDigits: 3,
     weekday: 'long',
   });
+  wallClockFormatters.set(timeZone, formatter);
+  return formatter;
+};
+
+/**
+ * Reads wall-clock fields from an instant in the document's timezone, defaulting to UTC.
+ * @param now - Supply the clock instant
+ * @param timeZone - Supply the validated IANA zone
+ * @internal
+ */
+const wallClock = (now: Date, timeZone = 'UTC'): Record<string, string> => {
+  const parts = getWallClockFormatter(timeZone).formatToParts(now);
   const fields: Record<string, string> = {};
-  for (const { type, value } of formatter.formatToParts(now))
-    fields[type] = value;
+  for (const { type, value } of parts) fields[type] = value;
   return fields;
 };
 

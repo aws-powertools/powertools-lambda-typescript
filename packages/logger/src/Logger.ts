@@ -335,6 +335,12 @@ class Logger extends Utility implements LoggerInterface {
    * start. The child doesn't evaluate the cold start on its own, because a new
    * instance would consider every invocation a cold start.
    *
+   * The child logger also follows the log sampling decision of the parent,
+   * unless you set its own `sampleRateValue` or `logLevel`. It's created with a
+   * sample rate of `0`, because a new instance would make another decision, and
+   * then gets the sample rate and the initial log level of the parent, which
+   * apply when you refresh the sampling decision of the child.
+   *
    * @param options - The options to initialize the child logger with.
    */
   public createChild(options: ConstructorOptions = {}): Logger {
@@ -359,7 +365,7 @@ class Logger extends Utility implements LoggerInterface {
         {
           logLevel: this.getLevelName(),
           serviceName: this.powertoolsLogData.serviceName,
-          sampleRateValue: this.#debugLogSampling.sampleRateValue,
+          sampleRateValue: 0,
           logFormatter: this.getLogFormatter(),
           customConfigService: this.getCustomConfigService(),
           environment: this.powertoolsLogData.environment,
@@ -379,6 +385,14 @@ class Logger extends Utility implements LoggerInterface {
         options
       )
     );
+    if (options.sampleRateValue === undefined) {
+      const { sampleRateValue } = this.#debugLogSampling;
+      childLogger.#debugLogSampling.sampleRateValue = sampleRateValue;
+      childLogger.powertoolsLogData.sampleRateValue = sampleRateValue;
+    }
+    if (options.logLevel === undefined) {
+      childLogger.#initialLogLevel = this.#initialLogLevel;
+    }
     const lambdaContext =
       this.#attributesStore.getLambdaContext() ?? this.#addContextFromStore();
     if (lambdaContext) {

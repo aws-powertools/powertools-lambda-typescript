@@ -1,6 +1,7 @@
 import type {
   BedrockAgentFunctionEvent,
   BedrockAgentFunctionResponse,
+  KnowledgeBaseConfiguration,
   ResponseState,
 } from '../types/bedrock-agent.js';
 import type { BedrockAgentFunctionResolver } from './BedrockAgentFunctionResolver.js';
@@ -40,10 +41,10 @@ class BedrockFunctionResponse {
    */
   readonly promptSessionAttributes: BedrockAgentFunctionEvent['promptSessionAttributes'];
   /**
-   * Optional field to configure knowledge bases for the agent.
+   * Optional list of query configurations for the knowledge bases attached to the agent.
    * @see {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-session-state.html#session-state-kb | Bedrock Agent Knowledge Bases} for more details.
    */
-  readonly knowledgeBasesConfiguration?: BedrockAgentFunctionEvent['knowledgeBasesConfiguration'];
+  readonly knowledgeBasesConfiguration?: KnowledgeBaseConfiguration[];
 
   constructor({
     body,
@@ -56,7 +57,7 @@ class BedrockFunctionResponse {
     responseState?: ResponseState;
     sessionAttributes?: BedrockAgentFunctionEvent['sessionAttributes'];
     promptSessionAttributes?: BedrockAgentFunctionEvent['promptSessionAttributes'];
-    knowledgeBasesConfiguration?: BedrockAgentFunctionEvent['knowledgeBasesConfiguration'];
+    knowledgeBasesConfiguration?: KnowledgeBaseConfiguration[];
   }) {
     this.body = body;
     this.responseState = responseState;

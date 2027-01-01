@@ -356,6 +356,39 @@ describe('Class: BedrockAgentFunctionResolver', () => {
     );
   });
 
+  it('returns the knowledge base configurations of a BedrockFunctionResponse', async () => {
+    // Prepare
+    const app = new BedrockAgentFunctionResolver();
+    const knowledgeBasesConfiguration = [
+      {
+        knowledgeBaseId: 'KB12345678',
+        retrievalConfiguration: {
+          vectorSearchConfiguration: {
+            numberOfResults: 3,
+            overrideSearchType: 'HYBRID' as const,
+            filter: { equals: { key: 'topic', value: 'billing' } },
+          },
+        },
+      },
+    ];
+    app.tool(
+      () =>
+        new BedrockFunctionResponse({
+          body: 'Searching billing documents',
+          knowledgeBasesConfiguration,
+        }),
+      { name: 'narrow-search' }
+    );
+
+    // Act
+    const result = await app.resolve(createEvent('narrow-search'), context);
+
+    // Assess
+    expect(result.knowledgeBasesConfiguration).toEqual(
+      knowledgeBasesConfiguration
+    );
+  });
+
   it('correctly parses boolean parameters', async () => {
     // Prepare
     const toolFunction: ToolFunction<{ arg: boolean }> = async (
@@ -680,10 +713,14 @@ describe('Class: BedrockAgentFunctionResolver', () => {
       promptSessionAttributes: {
         promptAttr: 'promptAttr',
       },
-      knowledgeBasesConfiguration: {
-        knowledgeBase1: { enabled: true },
-        knowledgeBase2: { enabled: false },
-      },
+      knowledgeBasesConfiguration: [
+        {
+          knowledgeBaseId: 'knowledgeBase1',
+          retrievalConfiguration: {
+            vectorSearchConfiguration: { numberOfResults: 5 },
+          },
+        },
+      ],
     };
 
     // Act

@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: 26
       - name: Setup dependencies
-        uses: aws-powertools/actions/.github/actions/cached-node-modules@7898dbd71be8083748aa52f07ce5201bb36078ac # v1.6.0
+        uses: aws-powertools/actions/.github/actions/cached-node-modules@05fc78f4d76d42f1bad402a6d142e6291e3ae23a # v1.6.2
       - id: credentials
         name: AWS Credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739

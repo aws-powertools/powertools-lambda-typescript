@@ -879,6 +879,8 @@ You can use values ranging from `0` to `1` (100%) when setting the `sampleRateVa
 
 Sampling decision happens at the Logger initialization. When using the `injectLambdaContext` method either as a decorator or Middy.js middleware, the sampling decision is refreshed at the beginning of each Lambda invocation for you, except for cold starts.
 
+A [child logger](#creating-child-loggers) follows the sampling decision that its parent has when you create it, unless you set a `sampleRateValue` or `logLevel` for the child.
+
 If you're not using either of these, you'll need to manually call the `refreshSampleRateCalculation()` method at the start of your handler to refresh the sampling decision for each invocation.
 
 === "handler.ts"

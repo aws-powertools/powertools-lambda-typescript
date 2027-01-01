@@ -6,6 +6,8 @@ import type {
   SegmentHttpData,
   TracerOptions,
 } from '../../types/http.js';
+import { HttpStatusCodes } from '../constants.js';
+import { HttpError } from '../errors.js';
 import { isJsonContentType } from '../utils.js';
 import { getClientIp } from './commons.js';
 import type { compress } from './compress.js';
@@ -80,6 +82,21 @@ const getResponseData = (res: Response): SegmentHttpData['response'] => {
 };
 
 /**
+ * Get the HTTP response data for a request that failed with an error.
+ *
+ * The router turns the error into a response only after this middleware has run, so the
+ * status comes from the error instead of the response in the request context.
+ *
+ * @param error - The error thrown while handling the request
+ */
+const getErrorResponseData = (error: unknown): SegmentHttpData['response'] => ({
+  status:
+    error instanceof HttpError
+      ? error.statusCode
+      : HttpStatusCodes.INTERNAL_SERVER_ERROR,
+});
+
+/**
  * A middleware for tracing HTTP routes using AWS X-Ray.
  *
  * This middleware automatically:
@@ -152,8 +169,10 @@ const tracer = (tracer: Tracer, options?: TracerOptions): Middleware => {
     tracer.annotateColdStart();
     tracer.addServiceNameAnnotation();
 
+    let response: SegmentHttpData['response'];
     try {
       await next();
+      response = getResponseData(reqCtx.res);
 
       if (
         captureResponse &&
@@ -172,6 +191,7 @@ const tracer = (tracer: Tracer, options?: TracerOptions): Middleware => {
         }
       }
     } catch (err) {
+      response = getErrorResponseData(err);
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a `catch` binding is `unknown`, and narrowing it would add a branch for non-`Error` throws that this path doesn't have today
       tracer.addErrorAsMetadata(err as Error);
       throw err;
@@ -179,7 +199,7 @@ const tracer = (tracer: Tracer, options?: TracerOptions): Middleware => {
       if (segment && subSegment) {
         subSegment.http = {
           request: getRequestData(reqCtx, url),
-          response: getResponseData(reqCtx.res),
+          response,
         };
         try {
           subSegment.close();

@@ -1536,6 +1536,49 @@ describe('Converters', () => {
       expect(result.headers.get('Cache-Control')).toBe('no-cache, no-store');
     });
 
+    it.each([
+      {
+        scenario: 'the JSON default',
+        headers: undefined,
+      },
+      {
+        scenario: 'the content type in headers',
+        headers: { 'content-type': 'text/html' },
+      },
+    ])(
+      'replaces $scenario with the content type in multiValueHeaders',
+      ({ headers }) => {
+        // Prepare
+        const proxyResult = {
+          statusCode: HttpStatusCodes.OK,
+          body: '<h1>Hello</h1>',
+          headers,
+          multiValueHeaders: { 'Content-Type': ['text/html'] },
+        };
+
+        // Act
+        const result = handlerResultToWebResponse(proxyResult);
+
+        // Assess
+        expect(result.headers.get('content-type')).toBe('text/html');
+      }
+    );
+
+    it('keeps the JSON default when multiValueHeaders has an empty content type', () => {
+      // Prepare
+      const proxyResult = {
+        statusCode: HttpStatusCodes.OK,
+        body: '{}',
+        multiValueHeaders: { 'Content-Type': [] },
+      };
+
+      // Act
+      const result = handlerResultToWebResponse(proxyResult);
+
+      // Assess
+      expect(result.headers.get('content-type')).toBe('application/json');
+    });
+
     it('converts plain object to JSON Response with default headers', async () => {
       // Prepare
       const obj = { message: 'success' };

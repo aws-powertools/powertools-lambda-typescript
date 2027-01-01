@@ -21,9 +21,11 @@ on:
   push:
     branches:
       - main
+      - mq-pilot
   pull_request:
     branches:
       - main
+      - mq-pilot
   schedule:
     # Weekly, matching the cadence of the previous default setup.
     - cron: "27 4 * * 1"

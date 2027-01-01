@@ -944,19 +944,26 @@ class Router<TEnv extends Env = Env> {
    * NotFoundError (404) or MethodNotAllowedError (405). Uses the status code from
    * the body if present, otherwise defaults to 500 Internal Server Error.
    *
+   * The status code is added to a copy of the body, because the error handler can
+   * return the same object for other errors.
+   *
    * @param body - The response body returned by the error handler, of type JSONValue
    * @param error - The Error object associated with the response
    */
   #errorBodyToWebResponse(body: JSONValue, error: Error): Response {
     let status: number = HttpStatusCodes.INTERNAL_SERVER_ERROR;
+    let responseBody = body;
 
     if (isRecord(body)) {
-      body.statusCode = body.statusCode ?? this.#getStatusCodeFromError(error);
+      const statusCode = body.statusCode ?? this.#getStatusCodeFromError(error);
+      if (statusCode !== body.statusCode) {
+        responseBody = { ...body, statusCode };
+      }
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: the body comes back from a user error handler as a `JSONValue`; a `statusCode` that isn't a number is left for the `Response` constructor to reject, as it is today
-      status = (body.statusCode as number) ?? status;
+      status = (statusCode as number) ?? status;
     }
 
-    return new Response(JSON.stringify(body), {
+    return new Response(JSON.stringify(responseBody), {
       status,
       headers: { 'Content-Type': 'application/json' },
     });

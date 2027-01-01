@@ -255,6 +255,45 @@ describe.each([
     });
   });
 
+  it.each([
+    { scenario: 'shared', body: { message: 'Something went wrong' } },
+    {
+      scenario: 'frozen',
+      body: Object.freeze({ message: 'Something went wrong' }),
+    },
+  ])(
+    'sets the status code of each error when an error handler returns a $scenario object',
+    async ({ body }) => {
+      // Prepare
+      const app = new Router();
+      app.errorHandler(Error, async () => body);
+      app.get('/test', () => {
+        throw new Error('boom');
+      });
+
+      // Act
+      const notFound = await app.resolve(
+        createEvent('/nonexistent', 'GET'),
+        context
+      );
+      const failure = await app.resolve(createEvent('/test', 'GET'), context);
+
+      // Assess
+      expect(notFound.statusCode).toBe(HttpStatusCodes.NOT_FOUND);
+      expect(notFound.body).toBe(
+        JSON.stringify({
+          message: 'Something went wrong',
+          statusCode: HttpStatusCodes.NOT_FOUND,
+        })
+      );
+      expect(failure.statusCode).toBe(HttpStatusCodes.INTERNAL_SERVER_ERROR);
+      expect(failure.body).toBe(
+        JSON.stringify({ message: 'Something went wrong' })
+      );
+      expect(body).toEqual({ message: 'Something went wrong' });
+    }
+  );
+
   it('calls methodNotAllowed handler when MethodNotAllowedError is thrown', async () => {
     // Prepare
     const app = new Router();

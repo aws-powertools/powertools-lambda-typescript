@@ -242,7 +242,7 @@ Parser comes with the following built-in Zod envelopes:
 | **DynamoDBStreamEnvelope**          | 1. Parses data using `DynamoDBStreamSchema`. <br/> 2. Parses records in `NewImage` and `OldImage` keys using your schema. <br/> 3. Returns a list with a dictionary containing `NewImage` and `OldImage` keys                 |
 | **EventBridgeEnvelope**             | 1. Parses data using `EventBridgeSchema`. <br/> 2. Parses `detail` key using your schema and returns it.                                                                                                                      |
 | **EventBridgeWithMetadataEnvelope** | 1. Validates a nonempty `WITH_METADATA` batch. <br/> 2. Parses each `Data.detail` using your schema and returns the results in input order.                                                                                   |
-| **KafkaEnvelope**                   | 1. Parses data using `KafkaRecordSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                                       |
+| **KafkaEnvelope**                   | 1. Parses data using `KafkaRecordSchema`. <br/> 2. Parses `value` key using your schema and returns them in a list, with `null` for each tombstone.                                                                           |
 | **KinesisEnvelope**                 | 1. Parses data using `KinesisDataStreamSchema` which will base64 decode it. <br/> 2. Parses records in `Records` key using your schema and returns them in a list.                                                            |
 | **KinesisFirehoseEnvelope**         | 1. Parses data using `KinesisFirehoseSchema` which will base64 decode it. <br/> 2. Parses records in `Records` key using your schema and returns them in a list.                                                              |
 | **LambdaFunctionUrlEnvelope**       | 1. Parses data using `LambdaFunctionUrlSchema`. <br/> 2. Parses `body` key using your schema and returns it.                                                                                                                  |
@@ -251,6 +251,9 @@ Parser comes with the following built-in Zod envelopes:
 | **SqsEnvelope**                     | 1. Parses data using `SqsSchema`. <br/> 2. Parses records in `body` key using your schema and return them in a list.                                                                                                          |
 | **VpcLatticeEnvelope**              | 1. Parses data using `VpcLatticeSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                                        |
 | **VpcLatticeV2Envelope**            | 1. Parses data using `VpcLatticeSchema`. <br/> 2. Parses `value` key using your schema and returns it.                                                                                                                        |
+
+!!! note "Kafka tombstones"
+    A tombstone is a Kafka record with a key and no value, which marks the key as deleted. `KafkaEnvelope` returns `null` for it without running your schema, and `value` is `null` or `undefined` when you use the Kafka schemas directly. Check for an empty value before you use it.
 
 ## Safe parsing
 

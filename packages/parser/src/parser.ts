@@ -5,6 +5,7 @@ import type {
   DynamoDBArrayEnvelope,
   DynamoDBStreamEnvelopeResponse,
   Envelope,
+  KafkaArrayEnvelope,
 } from './types/index.js';
 import type { InferOutput, ParsedResult } from './types/parser.js';
 
@@ -129,7 +130,9 @@ function parse<T extends StandardSchemaV1, E extends Envelope>(
   ? DynamoDBStreamEnvelopeResponse<InferOutput<T>>[]
   : E extends ArrayEnvelope
     ? InferOutput<T>[]
-    : InferOutput<T>;
+    : E extends KafkaArrayEnvelope
+      ? (InferOutput<T> | null)[]
+      : InferOutput<T>;
 
 // With envelope, with safeParse
 function parse<T extends StandardSchemaV1, E extends Envelope>(
@@ -141,7 +144,9 @@ function parse<T extends StandardSchemaV1, E extends Envelope>(
   ? ParsedResult<unknown, DynamoDBStreamEnvelopeResponse<InferOutput<T>>[]>
   : E extends ArrayEnvelope
     ? ParsedResult<unknown, InferOutput<T>[]>
-    : ParsedResult<unknown, InferOutput<T>>;
+    : E extends KafkaArrayEnvelope
+      ? ParsedResult<unknown, (InferOutput<T> | null)[]>
+      : ParsedResult<unknown, InferOutput<T>>;
 
 // No envelope, with boolean | undefined safeParse
 function parse<T extends StandardSchemaV1>(
@@ -163,7 +168,11 @@ function parse<T extends StandardSchemaV1, E extends Envelope>(
       | ParsedResult<unknown, DynamoDBStreamEnvelopeResponse<InferOutput<T>>[]>
   : E extends ArrayEnvelope
     ? InferOutput<T>[] | ParsedResult<unknown, InferOutput<T>[]>
-    : InferOutput<T> | ParsedResult<unknown, InferOutput<T>>;
+    : E extends KafkaArrayEnvelope
+      ?
+          | (InferOutput<T> | null)[]
+          | ParsedResult<unknown, (InferOutput<T> | null)[]>
+      : InferOutput<T> | ParsedResult<unknown, InferOutput<T>>;
 
 // Implementation
 function parse<T extends StandardSchemaV1, E extends Envelope>(

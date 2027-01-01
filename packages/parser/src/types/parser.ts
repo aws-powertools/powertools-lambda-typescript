@@ -5,6 +5,7 @@ import type {
   DynamoDBArrayEnvelope,
   DynamoDBStreamEnvelopeResponse,
   Envelope,
+  KafkaArrayEnvelope,
 } from './envelope.js';
 
 /**
@@ -79,7 +80,9 @@ type ZodInferredResult<
     ? DynamoDBStreamEnvelopeResponse<InferOutput<TSchema>>[]
     : TEnvelope extends ArrayEnvelope
       ? InferOutput<TSchema>[]
-      : InferOutput<TSchema>;
+      : TEnvelope extends KafkaArrayEnvelope
+        ? (InferOutput<TSchema> | null)[]
+        : InferOutput<TSchema>;
 
 type ZodInferredSafeParseResult<
   TSchema extends StandardSchemaV1,
@@ -93,7 +96,9 @@ type ZodInferredSafeParseResult<
       >
     : TEnvelope extends ArrayEnvelope
       ? ParsedResult<unknown, InferOutput<TSchema>[]>
-      : ParsedResult<unknown, InferOutput<TSchema>>;
+      : TEnvelope extends KafkaArrayEnvelope
+        ? ParsedResult<unknown, (InferOutput<TSchema> | null)[]>
+        : ParsedResult<unknown, InferOutput<TSchema>>;
 
 /**
  * The output of the parser function, can be either schema inferred type or a ParsedResult
@@ -137,7 +142,9 @@ type ParseFunction = {
     ? DynamoDBStreamEnvelopeResponse<InferOutput<T>>[]
     : E extends ArrayEnvelope
       ? InferOutput<T>[]
-      : InferOutput<T>;
+      : E extends KafkaArrayEnvelope
+        ? (InferOutput<T> | null)[]
+        : InferOutput<T>;
 
   // With envelope, with safeParse
   <T extends StandardSchemaV1, E extends Envelope>(
@@ -149,7 +156,9 @@ type ParseFunction = {
     ? ParsedResult<unknown, DynamoDBStreamEnvelopeResponse<InferOutput<T>>[]>
     : E extends ArrayEnvelope
       ? ParsedResult<unknown, InferOutput<T>[]>
-      : ParsedResult<unknown, InferOutput<T>>;
+      : E extends KafkaArrayEnvelope
+        ? ParsedResult<unknown, (InferOutput<T> | null)[]>
+        : ParsedResult<unknown, InferOutput<T>>;
 };
 
 /**

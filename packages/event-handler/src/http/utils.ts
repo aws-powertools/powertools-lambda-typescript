@@ -609,19 +609,26 @@ export const applyHandlerResult = (
 };
 
 /**
+ * Determines whether a `Content-Encoding` header value has any coding other than `identity`.
+ *
+ * The header is a list of case-insensitive codings, such as `gzip` or `br`.
+ * Reference: https://www.rfc-editor.org/rfc/rfc9110#section-8.4
+ *
+ * @param contentEncoding - The header value.
+ */
+const isEncodedContent = (contentEncoding: string | null): boolean =>
+  (contentEncoding ?? '').split(',').some((entry) => {
+    const coding = entry.trim().toLowerCase();
+    return coding !== '' && coding !== COMPRESSION_ENCODING_TYPES.IDENTITY;
+  });
+
+/**
  * Determines whether response headers identify binary or compressed content.
  *
  * @param headers - The response headers.
  */
 export const getBase64EncodingFromHeaders = (headers: Headers): boolean => {
-  const contentEncoding = headers.get('content-encoding');
-
-  if (
-    contentEncoding === COMPRESSION_ENCODING_TYPES.GZIP ||
-    contentEncoding === COMPRESSION_ENCODING_TYPES.DEFLATE
-  ) {
-    return true;
-  }
+  if (isEncodedContent(headers.get('content-encoding'))) return true;
 
   const contentType = headers.get('content-type');
   /* v8 ignore else -- @preserve */

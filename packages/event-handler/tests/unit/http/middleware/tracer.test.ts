@@ -2,6 +2,11 @@ import context from '@aws-lambda-powertools/testing-utils/context';
 import { Tracer } from '@aws-lambda-powertools/tracer';
 import { Segment, Subsegment } from 'aws-xray-sdk-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BadRequestError,
+  NotFoundError,
+  ServiceUnavailableError,
+} from '../../../../src/http/errors.js';
 import { tracer as tracerMiddleware } from '../../../../src/http/middleware/tracer.js';
 import { Router } from '../../../../src/http/Router.js';
 import {
@@ -708,6 +713,73 @@ describe('Tracer Middleware', () => {
       expect(
         getHttpData(handlerSubsegment)?.response?.content_length
       ).toBeUndefined();
+    });
+
+    it.each([
+      { error: new BadRequestError('Invalid id'), status: 400 },
+      { error: new NotFoundError('No such user'), status: 404 },
+      { error: new ServiceUnavailableError('Try again'), status: 503 },
+      { error: new Error('Unexpected'), status: 500 },
+    ])(
+      'records status $status when the handler throws $error.name',
+      async ({ error, status }) => {
+        // Prepare
+        const tracer = new Tracer();
+        const mainSegment = new Segment('main');
+        const handlerSubsegment = new Subsegment('GET /test');
+        vi.spyOn(mainSegment, 'addNewSubsegment').mockReturnValue(
+          handlerSubsegment
+        );
+        vi.spyOn(tracer, 'setSegment').mockImplementation(() => null);
+        vi.spyOn(tracer, 'getSegment').mockReturnValue(mainSegment);
+
+        app.use(tracerMiddleware(tracer));
+        app.get('/test', () => {
+          throw error;
+        });
+
+        // Act
+        const result = await app.resolve(
+          createTestEvent('/test', 'GET'),
+          context
+        );
+
+        // Assess
+        expect(result.statusCode).toBe(status);
+        expect(getHttpData(handlerSubsegment)?.response).toEqual({ status });
+      }
+    );
+
+    it('records the status of the error when a middleware throws after the handler responded', async () => {
+      // Prepare
+      const tracer = new Tracer();
+      const mainSegment = new Segment('main');
+      const handlerSubsegment = new Subsegment('GET /test');
+      vi.spyOn(mainSegment, 'addNewSubsegment').mockReturnValue(
+        handlerSubsegment
+      );
+      vi.spyOn(tracer, 'setSegment').mockImplementation(() => null);
+      vi.spyOn(tracer, 'getSegment').mockReturnValue(mainSegment);
+
+      app.use(tracerMiddleware(tracer));
+      app.use(async ({ next }) => {
+        await next();
+        throw new ServiceUnavailableError('Try again');
+      });
+      app.get(
+        '/test',
+        () => new Response('ok', { headers: { 'Content-Length': '2' } })
+      );
+
+      // Act
+      const result = await app.resolve(
+        createTestEvent('/test', 'GET'),
+        context
+      );
+
+      // Assess
+      expect(result.statusCode).toBe(503);
+      expect(getHttpData(handlerSubsegment)?.response).toEqual({ status: 503 });
     });
   });
 

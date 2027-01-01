@@ -219,6 +219,53 @@ describe('DataMasking.erase()', () => {
     expect(result.name).toBe('*****');
   });
 
+  it('keeps circular references in the result', () => {
+    // Prepare
+    const data: Record<string, unknown> = { name: 'Jane' };
+    data.self = data;
+
+    // Act
+    const result = masker.erase(data, { fields: ['name'] });
+
+    // Assess
+    expect(result.self).toBe(result);
+    expect(result).not.toBe(data);
+  });
+
+  it('masks only the named path when two paths hold the same object', () => {
+    // Prepare
+    const address = { street: '123 Main St', city: 'Anytown' };
+    const data = { billing: address, shipping: address };
+
+    // Act
+    const result = masker.erase(data, { fields: ['billing.street'] });
+
+    // Assess
+    expect(result).toEqual({
+      billing: { street: '*****', city: 'Anytown' },
+      shipping: { street: '123 Main St', city: 'Anytown' },
+    });
+  });
+
+  it('applies the rule of each path when two paths hold the same object', () => {
+    // Prepare
+    const address = { street: '123 Main St' };
+    const data = { addresses: [address, address] };
+
+    // Act
+    const result = masker.erase(data, {
+      maskingRules: {
+        'addresses[0].street': { customMask: 'FIRST' },
+        'addresses[1].street': { customMask: 'SECOND' },
+      },
+    });
+
+    // Assess
+    expect(result).toEqual({
+      addresses: [{ street: 'FIRST' }, { street: 'SECOND' }],
+    });
+  });
+
   it('throws DataMaskingUnsupportedTypeError for non-cloneable data', () => {
     // Prepare
     const data = { fn: () => {} };

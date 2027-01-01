@@ -263,13 +263,17 @@ export class DataMasking {
   }
 
   /**
-   * Returns a structured clone of `data`, wrapping cloning failures in a package error.
+   * Returns a deep copy of `data`, wrapping cloning failures in a package error.
    *
-   * @param data - The data to clone
+   * An object that `data` holds in several places gets a copy for each of them, so
+   * changing the value at one path leaves the others as they are.
+   *
+   * @param data - The data to copy
    */
   #deepCopy<T>(data: T): T {
     try {
-      return structuredClone(data);
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the copy has the same structure as the data
+      return copyWithoutSharing(structuredClone(data)) as T;
     } catch {
       throw new DataMaskingUnsupportedTypeError(
         'Data contains unsupported types for cloning'
@@ -414,6 +418,31 @@ type MaskTarget = {
   rule?: MaskingRule;
   /** Whether a `maskingRules` entry named the path, rather than `fields` reaching it. */
   fromMaskingRules?: boolean;
+};
+
+/**
+ * Copies arrays and plain objects so that no two paths lead to the same one, except
+ * for circular references, which point to the copy of the ancestor they refer to.
+ *
+ * @param value - The value to copy
+ * @param ancestors - The copies of the arrays and objects that contain the value
+ */
+const copyWithoutSharing = (
+  value: unknown,
+  ancestors: Map<object, object> = new Map()
+): unknown => {
+  if (!Array.isArray(value) && !isRecord(value)) return value;
+  const ancestor = ancestors.get(value);
+  if (ancestor) return ancestor;
+
+  const copy = Array.isArray(value) ? [] : {};
+  ancestors.set(value, copy);
+  for (const [key, child] of childEntries(value, '*')) {
+    setAtPath(copy, [key], copyWithoutSharing(child, ancestors));
+  }
+  ancestors.delete(value);
+
+  return copy;
 };
 
 /**

@@ -1,3 +1,4 @@
+import { isNullOrUndefined } from '@aws-lambda-powertools/commons/typeutils';
 import { ZodError, type ZodType, z } from 'zod';
 import { ParseError } from '../errors.js';
 import {
@@ -33,6 +34,8 @@ const extractEventSource = (data: unknown): 'aws:kafka' | 'SelfManagedKafka' =>
  *
  * Note: Records will be parsed the same way so if model is str,
  * all items in the list will be parsed as str and not as JSON (and vice versa)
+ *
+ * A tombstone, a record without a value, has no payload to parse and is returned as `null`.
  */
 export const KafkaEnvelope = {
   /**
@@ -40,7 +43,7 @@ export const KafkaEnvelope = {
    * @hidden
    */
   [envelopeDiscriminator]: 'array' as const,
-  parse<T>(data: unknown, schema: ZodType<T>): z.infer<ZodType<T>>[] {
+  parse<T>(data: unknown, schema: ZodType<T>): (z.infer<ZodType<T>> | null)[] {
     const parsedEnvelope = parseOrThrow<KafkaMskEvent | KafkaSelfManagedEvent>(
       extractEventSource(data) === 'aws:kafka'
         ? KafkaMskEventSchema
@@ -49,11 +52,15 @@ export const KafkaEnvelope = {
       'Failed to parse Kafka envelope'
     );
 
-    const values: z.infer<ZodType<T>>[] = [];
+    const values: (z.infer<ZodType<T>> | null)[] = [];
     for (const [topicKey, topicRecord] of Object.entries(
       parsedEnvelope.records
     )) {
       for (const [index, record] of topicRecord.entries()) {
+        if (isNullOrUndefined(record.value)) {
+          values.push(null);
+          continue;
+        }
         values.push(
           parseOrThrow(
             schema,
@@ -71,7 +78,7 @@ export const KafkaEnvelope = {
   safeParse<T>(
     data: unknown,
     schema: ZodType<T>
-  ): ParsedResult<unknown, z.infer<ZodType<T>>[]> {
+  ): ParsedResult<unknown, (z.infer<ZodType<T>> | null)[]> {
     // manually fetch event source to deside between Msk or SelfManaged
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the assertion only selects a candidate schema and that schema validates the complete unknown input immediately afterward
     const eventSource = (data as KafkaMskEvent).eventSource;
@@ -91,12 +98,16 @@ export const KafkaEnvelope = {
       };
     }
 
-    const values: z.infer<z.ZodType<T>>[] = [];
+    const values: (z.infer<z.ZodType<T>> | null)[] = [];
     const issues: z.core.$ZodIssue[] = [];
     for (const [topicKey, topicRecord] of Object.entries(
       parsedEnvelope.data.records
     )) {
       for (const [index, record] of topicRecord.entries()) {
+        if (isNullOrUndefined(record.value)) {
+          values.push(null);
+          continue;
+        }
         const parsedRecord = schema.safeParse(record.value);
         if (!parsedRecord.success) {
           issues.push(

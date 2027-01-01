@@ -57,7 +57,7 @@ jobs:
         run: git add .
       - name: Create PR
         id: create-pr
-        uses: aws-powertools/actions/.github/actions/create-pr@7898dbd71be8083748aa52f07ce5201bb36078ac # v1.6.0
+        uses: aws-powertools/actions/.github/actions/create-pr@05fc78f4d76d42f1bad402a6d142e6291e3ae23a # v1.6.2
         with:
           temp_branch_prefix: "ci-bump"
           pull_request_title: "chore(ci): bump version to ${{ steps.version-n-changelog.outputs.new-version  }}"

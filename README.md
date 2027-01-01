@@ -100,6 +100,10 @@ This helps us understand who uses Powertools for AWS Lambda (Typescript) in a no
 - Structured logging initial implementation from [aws-lambda-logging](https://gitlab.com/hadrien/aws_lambda_logging)
 - Powertools for AWS Lambda idea [DAZN Powertools](https://github.com/getndazn/dazn-lambda-powertools/)
 
+## Merge queue pilot entry C
+
+Test entry for the merge queue pilot.
+
 ## Connect
 
 - **Powertools for AWS Lambda on GitHub Discussions**: [Join the conversation](https://github.com/aws-powertools/powertools-lambda-typescript/discussions)

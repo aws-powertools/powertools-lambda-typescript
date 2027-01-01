@@ -145,7 +145,7 @@ The `erase` method also supports additional options for more advanced and flexib
 
 You can also set a masking rule at the **top level** of the options object to apply the same strategy across many fields at once, instead of repeating it under `maskingRules` for each one:
 
-```typescript title="top_level_masking.ts" hl_lines="9 17"
+```typescript title="top_level_masking.ts" hl_lines="8 16"
 --8<-- "examples/snippets/data-masking/topLevelMasking.ts:3"
 ```
 

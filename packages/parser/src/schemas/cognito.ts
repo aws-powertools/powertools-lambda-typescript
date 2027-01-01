@@ -210,7 +210,8 @@ const PreTokenGenerationTriggerGroupConfigurationSchema = z.object({
  */
 const PreTokenGenerationTriggerRequestSchema = z.object({
   userAttributes: z.record(z.string(), z.string()),
-  groupConfiguration: PreTokenGenerationTriggerGroupConfigurationSchema,
+  groupConfiguration:
+    PreTokenGenerationTriggerGroupConfigurationSchema.nullable(),
   clientMetadata: z.record(z.string(), z.string()).nullish(),
 });
 

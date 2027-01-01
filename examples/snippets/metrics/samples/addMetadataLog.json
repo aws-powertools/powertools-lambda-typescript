@@ -1,5 +1,5 @@
 {
-  "successfulBooking": 1.0,
+  "successfulBooking": 1,
   "_aws": {
     "Timestamp": 1592234975665,
     "CloudWatchMetrics": [
@@ -8,14 +8,8 @@
         "Dimensions": [["service"]],
         "Metrics": [
           {
-            "Namespace": "exampleApplication",
-            "Dimensions": [["service"]],
-            "Metrics": [
-              {
-                "Name": "successfulBooking",
-                "Unit": "Count"
-              }
-            ]
+            "Name": "successfulBooking",
+            "Unit": "Count"
           }
         ]
       }

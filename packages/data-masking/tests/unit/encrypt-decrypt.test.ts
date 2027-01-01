@@ -42,6 +42,28 @@ describe('DataMasking.encrypt()', () => {
     });
   });
 
+  it('encrypts only the named path when two paths hold the same object', async () => {
+    // Prepare
+    const masker = new DataMasking({ provider: createMockProvider() });
+    const address = { street: '123 Main St', city: 'Anytown' };
+    const data = { billing: address, shipping: address };
+    const fields = ['billing.street'];
+
+    // Act
+    const encrypted = await masker.encrypt(data, { fields });
+    const decrypted = await masker.decrypt(
+      JSON.parse(JSON.stringify(encrypted)),
+      { fields }
+    );
+
+    // Assess
+    expect(encrypted).toEqual({
+      billing: { street: 'ENC:"123 Main St"', city: 'Anytown' },
+      shipping: { street: '123 Main St', city: 'Anytown' },
+    });
+    expect(decrypted).toEqual(data);
+  });
+
   it('passes encryption context to provider', async () => {
     // Prepare
     const provider = createMockProvider();

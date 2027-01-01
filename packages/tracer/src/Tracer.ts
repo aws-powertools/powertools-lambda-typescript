@@ -24,6 +24,7 @@ import type { Handler } from 'aws-lambda';
 import type { Segment, Subsegment } from 'aws-xray-sdk-core';
 import xraySdk from 'aws-xray-sdk-core';
 import { ProviderService } from './provider/ProviderService.js';
+import { closeSubsegment } from './provider/utilities.js';
 import type { ConfigServiceInterface } from './types/ConfigServiceInterface.js';
 import type { ProviderServiceInterface } from './types/ProviderService.js';
 import type {
@@ -447,7 +448,7 @@ class Tracer extends Utility implements TracerInterface {
               throw error;
             } finally {
               try {
-                subsegment?.close();
+                subsegment && closeSubsegment(subsegment);
               } catch (error) {
                 console.warn(
                   'Failed to close or serialize segment %s. We are catching the error but data might be lost.',
@@ -538,7 +539,7 @@ class Tracer extends Utility implements TracerInterface {
               throw error;
             } finally {
               try {
-                subsegment?.close();
+                subsegment && closeSubsegment(subsegment);
               } catch (error) {
                 console.warn(
                   'Failed to close or serialize segment %s. We are catching the error but data might be lost.',

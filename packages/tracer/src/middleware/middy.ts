@@ -4,6 +4,7 @@ import type {
   MiddyLikeRequest,
 } from '@aws-lambda-powertools/commons/types';
 import type { Segment, Subsegment } from 'aws-xray-sdk-core';
+import { closeSubsegment } from '../provider/utilities.js';
 import type { Tracer } from '../Tracer.js';
 import type { CaptureLambdaHandlerOptions } from '../types/Tracer.js';
 
@@ -86,7 +87,7 @@ const captureLambdaHandler = (
       return;
     }
     try {
-      handlerSegment.close();
+      closeSubsegment(handlerSegment);
     } catch (error) {
       console.warn(
         'Failed to close or serialize segment %s. We are catching the error but data might be lost.',

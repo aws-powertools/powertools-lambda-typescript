@@ -16,6 +16,10 @@ import type { BedrockAgentFunctionResolver } from './BedrockAgentFunctionResolve
  *
  * When working with the {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`} class, this is built automatically
  * when you return anything from your function handler other than an instance of this class.
+ *
+ * @deprecated Amazon Bedrock Agents is in {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode},
+ * so this class will be removed in the next major version. Use
+ * {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agents.
  */
 class BedrockFunctionResponse {
   /**

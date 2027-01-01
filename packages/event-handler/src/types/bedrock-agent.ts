@@ -23,6 +23,9 @@ type Configuration = {
 /**
  * Parameter for a tool function in the Bedrock Agent Function Resolver.
  * This is used to define the structure of parameters in tool functions.
+ *
+ * @deprecated Part of the Bedrock Agents resolver, which will be removed in the next major version.
+ * See {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
  */
 type Parameter = {
   name: string;
@@ -105,6 +108,9 @@ type FunctionInvocation = {
  *   "promptSessionAttributes": {},
  * }
  * ```
+ *
+ * @deprecated Part of the Bedrock Agents resolver, which will be removed in the next major version.
+ * See {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
  */
 type BedrockAgentFunctionEvent = {
   actionGroup: string;
@@ -170,11 +176,17 @@ type KnowledgeBaseConfiguration = {
  * Represents the state of the response from a Bedrock agent function:
  * - `FAILURE`: The agent throws a `DependencyFailedException` for the current session.
  * - `REPROMPT`: The agent passes a response string to the model to reprompt it.
+ *
+ * @deprecated Part of the Bedrock Agents resolver, which will be removed in the next major version.
+ * See {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
  */
 type ResponseState = 'FAILURE' | 'REPROMPT';
 
 /**
  * Response structure for a Bedrock agent function.
+ *
+ * @deprecated Part of the Bedrock Agents resolver, which will be removed in the next major version.
+ * See {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
  */
 type BedrockAgentFunctionResponse = {
   messageVersion: string;
@@ -197,6 +209,9 @@ type BedrockAgentFunctionResponse = {
 
 /**
  * Options for the {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`} class
+ *
+ * @deprecated Part of the Bedrock Agents resolver, which will be removed in the next major version.
+ * See {@link BedrockAgentFunctionResolver | `BedrockAgentFunctionResolver`}.
  */
 type ResolverOptions = {
   /**

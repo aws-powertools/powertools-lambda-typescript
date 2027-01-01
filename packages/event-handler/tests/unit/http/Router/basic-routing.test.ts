@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { brotliCompressSync, gzipSync, zstdCompressSync } from 'node:zlib';
 import type { JSONValue } from '@aws-lambda-powertools/commons/types';
 import context from '@aws-lambda-powertools/testing-utils/context';
 import { describe, expect, it, vi } from 'vitest';
@@ -925,6 +926,62 @@ describe.each([
       expect(result.isBase64Encoded).toBe(true);
     }
   );
+
+  it.each([
+    { encoding: 'br', compress: brotliCompressSync },
+    { encoding: 'zstd', compress: zstdCompressSync },
+    { encoding: 'GZIP', compress: gzipSync },
+    { encoding: 'identity, br', compress: brotliCompressSync },
+  ])(
+    'preserves the bytes of a Web Response with $encoding content-encoding',
+    async ({ encoding, compress }) => {
+      // Prepare
+      const app = new Router();
+      const compressed = compress(JSON.stringify({ message: 'hello' }));
+      app.get(
+        '/compressed',
+        () =>
+          new Response(new Uint8Array(compressed), {
+            headers: {
+              'content-type': 'application/json',
+              'content-encoding': encoding,
+            },
+          })
+      );
+
+      // Act
+      const result = await app.resolve(
+        createEvent('/compressed', 'GET'),
+        context
+      );
+
+      // Assess
+      expect(result.isBase64Encoded).toBe(true);
+      expect(result.body).toBe(compressed.toString('base64'));
+    }
+  );
+
+  it('returns text for a Web Response with identity content-encoding', async () => {
+    // Prepare
+    const app = new Router();
+    app.get(
+      '/text',
+      () =>
+        new Response('hello', {
+          headers: {
+            'content-type': 'text/plain',
+            'content-encoding': 'identity',
+          },
+        })
+    );
+
+    // Act
+    const result = await app.resolve(createEvent('/text', 'GET'), context);
+
+    // Assess
+    expect(result.isBase64Encoded).toBe(false);
+    expect(result.body).toBe('hello');
+  });
 
   it.each([
     'application/pdf',

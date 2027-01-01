@@ -170,7 +170,7 @@ If you want to extend a schema and transform a JSON stringified payload to an ob
 
 === "SQS example payload"
 
-    ```json hl_lines="6 28"
+    ```json hl_lines="6 27"
     --8<-- "examples/snippets/parser/samples/exampleSqsPayload.json"
     ```
 

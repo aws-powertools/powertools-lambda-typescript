@@ -4,6 +4,13 @@ import type { DiagnosticsChannel } from 'undici-types';
 import type { IncomingHttpHeaders } from 'undici-types/header.js';
 import type { HttpSubsegment } from '../types/ProviderService.js';
 
+/**
+ * A subsegment with the number of subsegments that are still open under it, at any level.
+ *
+ * The AWS X-Ray SDK keeps this number to decide when to send a subsegment, but doesn't include it in its types.
+ */
+type SubsegmentWithCounter = Subsegment & { counter?: number };
+
 const decoder = new TextDecoder();
 
 /**
@@ -82,4 +89,32 @@ const getRequestURL = (
   return typeof origin === 'string' ? new URL(`${origin}${path}`) : undefined;
 };
 
-export { findHeaderAndDecode, getRequestURL, isHttpSubsegment };
+/**
+ * Closes a subsegment, and makes sure that it's sent to AWS X-Ray.
+ *
+ * The AWS X-Ray SDK only sends a subsegment once all the ones opened under it are closed. When a handler
+ * returns or throws while a call is still in flight, e.g. because another promise passed to `Promise.all()`
+ * rejected, that doesn't happen before the invocation ends, and the subsegment of the handler is lost
+ * together with its error, annotations, and metadata.
+ *
+ * To avoid this, a subsegment that sits directly under the facade segment, which is the one that the SDK
+ * creates in Lambda, is sent right away with the calls that are still in flight marked as in progress.
+ * Any other subsegment is sent together with the one that it's nested under.
+ *
+ * @param subsegment The subsegment to close
+ */
+const closeSubsegment = (subsegment: SubsegmentWithCounter): void => {
+  subsegment.close();
+
+  const { counter = 0, parent } = subsegment;
+  if (counter > 0 && parent !== undefined && 'facade' in parent) {
+    subsegment.flush();
+  }
+};
+
+export {
+  closeSubsegment,
+  findHeaderAndDecode,
+  getRequestURL,
+  isHttpSubsegment,
+};

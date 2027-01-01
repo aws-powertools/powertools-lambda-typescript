@@ -6,8 +6,8 @@
         "Namespace": "serverlessAirline",
         "Dimensions": [
           ["service", "environment"],
-          ["dimension1", "dimension2"],
-          ["region", "category"]
+          ["service", "dimension1", "dimension2"],
+          ["service", "region", "category"]
         ],
         "Metrics": [
           {

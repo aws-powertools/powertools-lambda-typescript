@@ -34,6 +34,10 @@ Find the complete project's [documentation here](https://docs.aws.amazon.com/pow
 - **[Data Masking](https://docs.aws.amazon.com/powertools/typescript/latest/features/data-masking/)** - Utility to encrypt, decrypt, or irreversibly erase sensitive information to protect data confidentiality.
 - **[Signer](https://docs.aws.amazon.com/powertools/typescript/latest/features/signer/)** - Utility to sign HTTP requests to AWS services using AWS Signature Version 4 (SigV4), so you can call IAM-authenticated endpoints from your Lambda functions.
 
+## Merge queue pilot
+
+Test entry for the merge queue pilot.
+
 ## Install
 
 You can use Powertools for AWS Lambda (TypeScript) by installing it with your favorite dependency management, or [via Lambda Layers](https://docs.aws.amazon.com/powertools/typescript/latest/getting-started/lambda-layers/). All features are available as individual packages, so you can install only the ones you need, for example:

@@ -11,6 +11,7 @@ import {
   PreAuthenticationTriggerSchema,
   PreSignupTriggerSchema,
   PreTokenGenerationTriggerSchemaV1,
+  PreTokenGenerationTriggerSchemaV2AndV3,
   VerifyAuthChallengeTriggerSchema,
 } from '../../../src/schemas/cognito.js';
 import { getTestEvent, omit } from '../helpers/utils.js';
@@ -573,6 +574,45 @@ describe('Schemas: Cognito User Pool', () => {
     // Assess
     expect(result).toEqual(event);
   });
+
+  it.each([
+    {
+      name: 'v1',
+      schema: PreTokenGenerationTriggerSchemaV1,
+      version: '1',
+      request: {},
+    },
+    {
+      name: 'v2',
+      schema: PreTokenGenerationTriggerSchemaV2AndV3,
+      version: '2',
+      request: { scopes: ['openid'] },
+    },
+    {
+      name: 'v3',
+      schema: PreTokenGenerationTriggerSchemaV2AndV3,
+      version: '3',
+      request: { scopes: ['openid'] },
+    },
+  ])(
+    'parses a pre-token generation event $name with null groupConfiguration',
+    ({ schema, version, request }) => {
+      // Prepare
+      const event = {
+        ...structuredClone(baseEvent),
+        version,
+        triggerSource: 'TokenGeneration_Authentication',
+        request: { userAttributes, groupConfiguration: null, ...request },
+        response: {},
+      };
+
+      // Act
+      const result = schema.parse(event);
+
+      // Assess
+      expect(result).toEqual(event);
+    }
+  );
 
   it('throws if the pre-token generation event v1 is missing a required field', () => {
     // Prepare

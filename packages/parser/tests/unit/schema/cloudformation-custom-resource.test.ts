@@ -91,6 +91,24 @@ describe('Schema: CloudFormationCustomResource ', () => {
     ).toThrow();
   });
 
+  it.each([
+    ['Create', baseCreate, CloudFormationCustomResourceCreateSchema],
+    ['Delete', baseDelete, CloudFormationCustomResourceDeleteSchema],
+    ['Update', baseUpdate, CloudFormationCustomResourceUpdateSchema],
+  ])(
+    'parses a CloudFormation Custom Resource %s event without ResourceProperties',
+    (_requestType, baseEvent, schema) => {
+      // Prepare
+      const event = omit(['ResourceProperties'], structuredClone(baseEvent));
+
+      // Act
+      const result = schema.parse(event);
+
+      // Assess
+      expect(result).toStrictEqual(event);
+    }
+  );
+
   describe.each([
     ['Delete', baseDelete, CloudFormationCustomResourceDeleteSchema],
     ['Update', baseUpdate, CloudFormationCustomResourceUpdateSchema],

@@ -2,13 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { KafkaEnvelope } from '../../../src/envelopes/kafka.js';
 import { JSONStringified } from '../../../src/helpers/index.js';
-import { getTestEvent } from '../helpers/utils.js';
+import type { KafkaMskEventSchema } from '../../../src/schemas/kafka.js';
+import { getTestEvent, omit } from '../helpers/utils.js';
 
 describe('Envelope: Kafka', () => {
   const baseEvent = getTestEvent({
     eventsPath: 'kafka',
     filename: 'base',
   });
+  const tombstoneEvent = getTestEvent<z.input<typeof KafkaMskEventSchema>>({
+    eventsPath: 'kafka',
+    filename: 'base',
+  });
+  const [record] = tombstoneEvent.records['mytopic-0'];
+  tombstoneEvent.records['mytopic-0'] = [
+    { ...record, value: null },
+    omit(['value'], record),
+    record,
+  ];
 
   describe('Method: parse', () => {
     it('throws a ParseError if the payload of the value does not match the schema', () => {
@@ -113,6 +124,20 @@ describe('Envelope: Kafka', () => {
       expect(result).toEqual([{ key: 'value' }, { key: 'value' }]);
     });
 
+    it('returns null for tombstone records without running the schema', () => {
+      // Prepare
+      const event = structuredClone(tombstoneEvent);
+
+      // Act
+      const result = KafkaEnvelope.parse(
+        event,
+        JSONStringified(z.object({ key: z.string() }))
+      );
+
+      // Assess
+      expect(result).toEqual([null, null, { key: 'value' }]);
+    });
+
     it('parses a self managed Kafka event', () => {
       // Prepare
       const event = structuredClone(baseEvent);
@@ -127,6 +152,23 @@ describe('Envelope: Kafka', () => {
   });
 
   describe('Method: safeParse', () => {
+    it('returns null for tombstone records without running the schema', () => {
+      // Prepare
+      const event = structuredClone(tombstoneEvent);
+
+      // Act
+      const result = KafkaEnvelope.safeParse(
+        event,
+        JSONStringified(z.object({ key: z.string() }))
+      );
+
+      // Assess
+      expect(result).toEqual({
+        success: true,
+        data: [null, null, { key: 'value' }],
+      });
+    });
+
     it('parses a Kafka event', () => {
       // Prepare
       const event = structuredClone(baseEvent);

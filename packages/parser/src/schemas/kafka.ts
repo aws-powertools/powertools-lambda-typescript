@@ -13,6 +13,7 @@ const KafkaSchemaMetadataSchema = z.object({
  * Zod schema for a Kafka record from an Kafka event.
  *
  * A message published without a key carries `key` as `null` or leaves it out, so only a string key is decoded.
+ * The same goes for the `value` of a tombstone, the message that marks a key as deleted.
  */
 const KafkaRecordSchema = z.object({
   topic: z.string(),
@@ -26,9 +27,12 @@ const KafkaRecordSchema = z.object({
       return Buffer.from(key, 'base64').toString();
     })
     .nullish(),
-  value: z.string().transform((value) => {
-    return Buffer.from(value, 'base64').toString();
-  }),
+  value: z
+    .string()
+    .transform((value) => {
+      return Buffer.from(value, 'base64').toString();
+    })
+    .nullish(),
   headers: z.array(
     z.record(
       z.string(),

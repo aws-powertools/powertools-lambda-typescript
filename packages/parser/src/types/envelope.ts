@@ -37,6 +37,18 @@ interface DynamoDBArrayEnvelope {
 }
 
 /**
+ * Extracts and parses the value of each record in a Kafka event, with `null` for a tombstone.
+ */
+interface KafkaArrayEnvelope {
+  [envelopeDiscriminator]: 'array';
+  parse<T>(data: unknown, schema: ZodType<T>): (T | null)[];
+  safeParse<T>(
+    data: unknown,
+    schema: ZodType<T>
+  ): ParsedResult<unknown, (T | null)[]>;
+}
+
+/**
  * Extracts and parses a single item.
  */
 interface ObjectEnvelope {
@@ -49,12 +61,17 @@ interface ObjectEnvelope {
  * Represents any of the envelopes that can be passed to the parser, or `undefined` to parse the event itself.
  */
 type Envelope =
-  ArrayEnvelope | DynamoDBArrayEnvelope | ObjectEnvelope | undefined;
+  | ArrayEnvelope
+  | DynamoDBArrayEnvelope
+  | KafkaArrayEnvelope
+  | ObjectEnvelope
+  | undefined;
 
 export type {
   ArrayEnvelope,
   DynamoDBArrayEnvelope,
   DynamoDBStreamEnvelopeResponse,
   Envelope,
+  KafkaArrayEnvelope,
   ObjectEnvelope,
 };

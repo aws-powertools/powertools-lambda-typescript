@@ -227,6 +227,30 @@ describe('Schema: Kafka', () => {
     expect(result.records['mytopic-0'][0].key).toBeNull();
   });
 
+  it.each([
+    { eventSource: 'aws:kafka', schema: KafkaMskEventSchema },
+    { eventSource: 'SelfManagedKafka', schema: KafkaSelfManagedEventSchema },
+  ])('parses tombstone records ($eventSource)', ({ eventSource, schema }) => {
+    // Prepare
+    const event = { ...structuredClone(rawEvent), eventSource };
+    const [record] = event.records['mytopic-0'];
+    event.records['mytopic-0'] = [
+      { ...record, value: null },
+      omit(['value'], record),
+      record,
+    ];
+
+    // Act
+    const result = schema.parse(event);
+
+    // Assess
+    expect(result.records['mytopic-0'].map(({ value }) => value)).toEqual([
+      null,
+      undefined,
+      '{"key":"value"}',
+    ]);
+  });
+
   it('returns an issue when the schema metadata has no dataFormat', () => {
     // Prepare
     const event = structuredClone(rawEvent);

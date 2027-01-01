@@ -224,6 +224,38 @@ describe('Inject Lambda Context', () => {
     );
   });
 
+  it('propagates the cold start of the invocation to the child logger instances', () => {
+    // Prepare
+    const logger = new Logger();
+    const handler = () => {
+      logger.addContext(context);
+      const childLogger = logger.createChild();
+      childLogger.info('child');
+      childLogger.createChild().info('grandchild');
+    };
+
+    // Act
+    handler(); // cold start
+    handler(); // warm start
+
+    // Assess
+    expect(console.info).toHaveBeenCalledTimes(4);
+    for (const [index, [message, cold_start]] of [
+      ['child', true],
+      ['grandchild', true],
+      ['child', false],
+      ['grandchild', false],
+    ].entries()) {
+      expect(console.info).toHaveLoggedNth(
+        index + 1,
+        expect.objectContaining({
+          message,
+          ...getContextLogEntries({ cold_start }),
+        })
+      );
+    }
+  });
+
   it('propagates the context data to the child logger instances', () => {
     // Prepare
     const logger = new Logger();

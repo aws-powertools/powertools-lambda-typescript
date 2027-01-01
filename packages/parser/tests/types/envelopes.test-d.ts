@@ -14,8 +14,9 @@ import { SnsSqsEnvelope } from '../../src/envelopes/sns-sqs.js';
 import { SqsEnvelope } from '../../src/envelopes/sqs.js';
 import { VpcLatticeEnvelope } from '../../src/envelopes/vpc-lattice.js';
 import { VpcLatticeV2Envelope } from '../../src/envelopes/vpc-latticev2.js';
+import { parse } from '../../src/parser.js';
 import type { DynamoDBStreamEnvelopeResponse } from '../../src/types/envelope.js';
-import type { ParserOutput } from '../../src/types/parser.js';
+import type { ParsedResult, ParserOutput } from '../../src/types/parser.js';
 
 describe('Types ', () => {
   const userSchema = z.object({
@@ -43,7 +44,6 @@ describe('Types ', () => {
 
   it.each([
     { envelope: CloudWatchEnvelope, name: 'CloudWatch' },
-    { envelope: KafkaEnvelope, name: 'Kafka' },
     { envelope: KinesisFirehoseEnvelope, name: 'KinesisFirehose' },
     { envelope: KinesisEnvelope, name: 'Kinesis' },
     { envelope: SqsEnvelope, name: 'Sqs' },
@@ -58,6 +58,23 @@ describe('Types ', () => {
 
     // Assess
     expectTypeOf(result).toEqualTypeOf<z.infer<typeof userSchema>[]>();
+  });
+
+  it('infers nullable items with Kafka envelope', () => {
+    // Prepare
+    type Item = z.infer<typeof userSchema> | null;
+
+    // Act & Assess
+    expectTypeOf<
+      ParserOutput<typeof userSchema, typeof KafkaEnvelope>
+    >().toEqualTypeOf<Item[]>();
+    expectTypeOf<
+      ParserOutput<typeof userSchema, typeof KafkaEnvelope, true>
+    >().toEqualTypeOf<ParsedResult<unknown, Item[]>>();
+    expectTypeOf(parse({}, KafkaEnvelope, userSchema)).toEqualTypeOf<Item[]>();
+    expectTypeOf(parse({}, KafkaEnvelope, userSchema, true)).toEqualTypeOf<
+      ParsedResult<unknown, Item[]>
+    >();
   });
 
   it('infers DynamoDB stream envelope response type', () => {

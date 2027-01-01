@@ -14,6 +14,9 @@ import { appendVaryHeader } from './commons.js';
  * `Access-Control-Allow-Credentials`, which browsers reject together with a wildcard
  * origin. Set `origin` to the origins you trust to allow credentials.
  *
+ * A `*` in `allowMethods` or `allowHeaders` allows any method or header in a preflight
+ * request, and is sent back as is for the browser to apply.
+ *
  * When the response allows a specific origin, `Origin` is added to its `Vary` header,
  * so that shared caches don't serve one origin's response to another.
  *
@@ -66,6 +69,9 @@ export const cors = (options?: CorsOptions): Middleware => {
     header.toLowerCase()
   );
 
+  const allowsAnyMethod = allowedMethods.includes('*');
+  const allowsAnyHeader = allowedHeaders.includes('*');
+
   const isOriginAllowed = (
     requestOrigin: string | null
   ): requestOrigin is string => {
@@ -84,8 +90,10 @@ export const cors = (options?: CorsOptions): Middleware => {
       ?.toLowerCase();
     return (
       accessControlRequestMethod !== undefined &&
-      allowedMethods.includes(accessControlRequestMethod) &&
+      (allowsAnyMethod ||
+        allowedMethods.includes(accessControlRequestMethod)) &&
       (!accessControlRequestHeaders ||
+        allowsAnyHeader ||
         accessControlRequestHeaders
           .split(',')
           .every((header) => allowedHeaders.includes(header.trim())))

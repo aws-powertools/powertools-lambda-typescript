@@ -1,5 +1,5 @@
 import type { JSONValue } from '@aws-lambda-powertools/commons/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { actions } from '../../../src/ruleEngine/actions.js';
 import {
   isDatetimeRange,
@@ -43,6 +43,29 @@ describe('Schedule and modulo guards', () => {
     const result = guard(operand);
     // Assess
     expect(result).toBe(true);
+  });
+
+  it('checks each accepted timezone against Intl only once', async () => {
+    // Prepare
+    vi.resetModules();
+    const guards = await import('../../../src/ruleEngine/guards.js');
+    const dateTimeFormat = vi.spyOn(Intl, 'DateTimeFormat');
+    onTestFinished(() => dateTimeFormat.mockRestore());
+    const inZone = (timezone: string) => ({
+      START: '10:00',
+      END: '11:00',
+      TIMEZONE: timezone,
+    });
+    // Act
+    const results = ['Asia/Tokyo', 'Asia/Tokyo', 'Asia/Seoul'].map((timezone) =>
+      guards.isTimeRange(inZone(timezone))
+    );
+    const checkedZones = dateTimeFormat.mock.calls.map(
+      ([, options]) => options?.timeZone
+    );
+    // Assess
+    expect(results).toEqual([true, true, true]);
+    expect(checkedZones).toEqual(['Asia/Tokyo', 'Asia/Seoul']);
   });
 
   it.each<{ action: TimeAction; value: JSONValue }>([

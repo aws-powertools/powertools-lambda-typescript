@@ -133,6 +133,8 @@ All dynamic route parameters will be available as typed object properties in the
 
 You can also nest dynamic paths, for example `/todos/:todoId/comments/:commentId`, where both `:todoId` and `:commentId` will be resolved at runtime.
 
+Parameter values are percent-decoded before they reach your handler. When a value is blank or isn't valid percent-encoding, such as `/todos/50%off`, the router responds with `400 Bad Request` without calling your handler. To change that response, register an [error handler](#error-handling) for `ParameterValidationError`.
+
 #### Catch-all routes
 
 For scenarios where you need to handle arbitrary or deeply nested paths, you can use regex patterns directly in your route definitions. These are particularly useful for proxy routes or when dealing with file paths.

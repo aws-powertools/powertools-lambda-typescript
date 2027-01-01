@@ -37,6 +37,10 @@ import { assertBedrockAgentFunctionEvent } from './utils.js';
  * export const handler = async (event, context) =>
  *   app.resolve(event, context);
  * ```
+ *
+ * @deprecated Amazon Bedrock Agents is in {@link https://docs.aws.amazon.com/bedrock/latest/userguide/agents-classic-maintenance-mode.html | maintenance mode},
+ * so this resolver will be removed in the next major version. Use
+ * {@link https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html | Amazon Bedrock AgentCore} for new agents.
  */
 class BedrockAgentFunctionResolver {
   /**

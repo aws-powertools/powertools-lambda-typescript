@@ -615,6 +615,34 @@ describe('Class: RouteHandlerRegistry', () => {
       }
     );
 
+    it.each([
+      { path: '/reports/sales', params: { name: 'sales' } },
+      {
+        path: '/reports/sales.csv',
+        params: { name: 'sales', format: 'csv' },
+      },
+    ] as const)(
+      'includes an optional regex group only when it is part of the match for $path',
+      ({ path, params }) => {
+        // Prepare
+        const registry = new RouteHandlerRegistry({ logger: console });
+        const handler = async () => ({ message: 'test' });
+        registry.register(
+          new Route(
+            HttpVerbs.GET,
+            /^\/reports\/(?<name>\w+)(?:\.(?<format>\w+))?$/,
+            handler
+          )
+        );
+
+        // Act
+        const result = registry.resolve(HttpVerbs.GET, path);
+
+        // Assess
+        expect(result?.params).toStrictEqual(params);
+      }
+    );
+
     it('extracts parameters with complex route patterns', () => {
       // Prepare
       const registry = new RouteHandlerRegistry({ logger: console });

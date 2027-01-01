@@ -174,6 +174,48 @@ describe('Debug sampling concurrent invocation isolation', () => {
     );
   });
 
+  it('goes back to the log level set outside an invocation context when the sampling decision is refreshed', async () => {
+    // Prepare
+    await InvokeStore.getInstanceAsync();
+    const logger = new Logger({ logLevel: 'INFO' });
+    logger.setLogLevel('WARN');
+    let logLevel: string | undefined;
+
+    // Act
+    // An invocation raises its own verbosity before the first refresh, then a
+    // later invocation refreshes the sampling decision
+    await sequence(
+      {
+        sideEffects: [
+          () => {
+            logger.setLogLevel('DEBUG');
+            logger.refreshSampleRateCalculation();
+          },
+        ],
+        return: () => {},
+        context: {
+          [XRAY_TRACE_ID_KEY]: '1-aaaaaaaa-111111111111111111111111',
+        },
+      },
+      {
+        sideEffects: [
+          () => {
+            logger.refreshSampleRateCalculation();
+            logLevel = logger.getLevelName();
+          },
+        ],
+        return: () => {},
+        context: {
+          [XRAY_TRACE_ID_KEY]: '1-bbbbbbbb-222222222222222222222222',
+        },
+      },
+      { useInvokeStore: true }
+    );
+
+    // Assess
+    expect(logLevel).toBe('WARN');
+  });
+
   it('keeps each invocation log level isolated when two invocations overlap', async () => {
     // Prepare
     const logger = new Logger({ logLevel: 'INFO' });

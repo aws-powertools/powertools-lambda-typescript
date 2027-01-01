@@ -23,7 +23,7 @@ This pattern works well when you want to integrate Powertools for AWS into an ex
     This approach relies on TypeScript's experimental decorator feature, see [TypeScript Settings](./typescript-settings.md) for more information.
 
 ```ts
----8<-- "examples/snippets/getting-started/patterns-decorator.ts"
+--8<-- "examples/snippets/getting-started/patterns-decorator.ts"
 ```
 
 All our decorators assume that the method they are decorating is asynchronous. This means that even when decorating a synchronous method, they will return a promise. If this is not the desired behavior, you can use one of the other patterns.
@@ -37,7 +37,7 @@ If your existing codebase relies on the [Middy.js](https://middy.js.org/docs/) m
     Check Middy.js docs to learn more about [best practices](https://middy.js.org/docs/integrations/lambda-powertools#best-practices){target="_blank"} when working with Powertools for AWS middlewares.
 
 ```ts
----8<-- "examples/snippets/getting-started/patterns-middyjs.ts"
+--8<-- "examples/snippets/getting-started/patterns-middyjs.ts"
 ```
 
 ### Functional Approach
@@ -45,5 +45,5 @@ If your existing codebase relies on the [Middy.js](https://middy.js.org/docs/) m
 If you prefer a more functional programming style, you can use the Powertools for AWS Lambda (TypeScript) utilities directly in your code without decorators or middleware. This approach is more verbose but provides the most control over how the utilities are applied.
 
 ```ts
----8<-- "examples/snippets/getting-started/patterns-functional.ts"
+--8<-- "examples/snippets/getting-started/patterns-functional.ts"
 ```

@@ -388,6 +388,63 @@ describe('Class: BedrockAgentFunctionResolver', () => {
     );
   });
 
+  it.each([
+    { value: 'True', expected: 'true' },
+    { value: 'TRUE', expected: 'true' },
+    { value: 'False', expected: 'false' },
+  ])(
+    'parses the boolean parameter $value regardless of its case',
+    async ({ value, expected }) => {
+      // Prepare
+      const app = new BedrockAgentFunctionResolver();
+      app.tool<{ arg: boolean }>(async (params) => params.arg, {
+        name: 'boolean',
+        description: 'Handles boolean parameters',
+      });
+
+      // Act
+      const actual = await app.resolve(
+        createEvent('boolean', [{ name: 'arg', type: 'boolean', value }]),
+        context
+      );
+
+      // Assess
+      expect(actual.response.functionResponse.responseBody.TEXT.body).toEqual(
+        expected
+      );
+    }
+  );
+
+  it.each([
+    { type: 'number' as const, value: '' },
+    { type: 'integer' as const, value: '' },
+    { type: 'number' as const, value: ' ' },
+  ])(
+    'preserves the original string when a $type parameter is "$value"',
+    async ({ type, value }) => {
+      // Prepare
+      const app = new BedrockAgentFunctionResolver();
+      app.tool<{ arg: number | string }>(
+        async (params) => ({ arg: params.arg }),
+        {
+          name: 'echo',
+          description: 'Echoes the received parameter in an object',
+        }
+      );
+
+      // Act
+      const actual = await app.resolve(
+        createEvent('echo', [{ name: 'arg', type, value }]),
+        context
+      );
+
+      // Assess
+      expect(actual.response.functionResponse.responseBody.TEXT.body).toEqual(
+        JSON.stringify({ arg: value })
+      );
+    }
+  );
+
   it('correctly parses number parameters', async () => {
     // Prepare
     const toolFunction: ToolFunction<{ arg: number }> = async (

@@ -69,16 +69,42 @@ describe('Log levels', () => {
     expect(logger.getLevelName()).toBe(LogLevel.ERROR);
   });
 
-  it('throws when trying to set an invalid log level via setLogLevel()', () => {
-    // Prepare
-    const logger = new Logger();
+  it.each([
+    { logLevel: 'trace', expected: LogLevel.TRACE },
+    { logLevel: 'debug', expected: LogLevel.DEBUG },
+    { logLevel: 'info', expected: LogLevel.INFO },
+    { logLevel: 'warn', expected: LogLevel.WARN },
+    { logLevel: 'error', expected: LogLevel.ERROR },
+    { logLevel: 'critical', expected: LogLevel.CRITICAL },
+    { logLevel: 'silent', expected: LogLevel.SILENT },
+  ] as const)(
+    'sets the correct log level when calling setLogLevel() with $logLevel in lower case',
+    ({ logLevel, expected }) => {
+      // Prepare
+      const logger = new Logger();
 
-    // Act & Assess
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Deliberately pass an invalid level to test the setter's runtime validation.
-    expect(() => logger.setLogLevel('INVALID' as LogLevelType)).toThrow(
-      'Invalid log level: INVALID'
-    );
-  });
+      // Act
+      logger.setLogLevel(logLevel);
+
+      // Assess
+      expect(logger.level).toBe(LogLevelThreshold[expected]);
+      expect(logger.getLevelName()).toBe(expected);
+    }
+  );
+
+  it.each([{ logLevel: 'INVALID' }, { logLevel: undefined }])(
+    'throws when trying to set $logLevel as log level via setLogLevel()',
+    ({ logLevel }) => {
+      // Prepare
+      const logger = new Logger();
+
+      // Act & Assess
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: Deliberately pass an invalid level to test the setter's runtime validation.
+      expect(() => logger.setLogLevel(logLevel as LogLevelType)).toThrow(
+        `Invalid log level: ${logLevel}`
+      );
+    }
+  );
 
   it('sets the correct log level when setting the POWERTOOLS_LOG_LEVEL environment variable', () => {
     // Prepare
@@ -225,25 +251,28 @@ describe('Log levels', () => {
     }
   );
 
-  it('emits a warning and falls back to the ALC level when trying to set a more verbose log level than the one set in ALC', () => {
-    // Prepare
-    vi.stubEnv('AWS_LAMBDA_LOG_LEVEL', LogLevel.ERROR);
-    vi.stubEnv('LOG_LEVEL', undefined);
-    vi.stubEnv('POWERTOOLS_LOG_LEVEL', undefined);
-    const logger = new Logger();
-    const warningSpy = vi.spyOn(logger, 'warn');
+  it.each([{ logLevel: 'WARN' }, { logLevel: 'warn' }] as const)(
+    'emits a warning and falls back to the ALC level when trying to set a more verbose log level ($logLevel) than the one set in ALC',
+    ({ logLevel }) => {
+      // Prepare
+      vi.stubEnv('AWS_LAMBDA_LOG_LEVEL', LogLevel.ERROR);
+      vi.stubEnv('LOG_LEVEL', undefined);
+      vi.stubEnv('POWERTOOLS_LOG_LEVEL', undefined);
+      const logger = new Logger();
+      const warningSpy = vi.spyOn(logger, 'warn');
 
-    // Act
-    logger.setLogLevel(LogLevel.WARN);
+      // Act
+      logger.setLogLevel(logLevel);
 
-    // Assess
-    expect(logger.level).toBe(LogLevelThreshold.ERROR);
-    expect(logger.getLevelName()).toBe(LogLevel.ERROR);
-    expect(warningSpy).toHaveBeenCalledTimes(1);
-    expect(warningSpy).toHaveBeenCalledWith(
-      'Current log level (WARN) does not match AWS Lambda Advanced Logging Controls minimum log level (ERROR). This can lead to data loss, consider adjusting them.'
-    );
-  });
+      // Assess
+      expect(logger.level).toBe(LogLevelThreshold.ERROR);
+      expect(logger.getLevelName()).toBe(LogLevel.ERROR);
+      expect(warningSpy).toHaveBeenCalledTimes(1);
+      expect(warningSpy).toHaveBeenCalledWith(
+        'Current log level (WARN) does not match AWS Lambda Advanced Logging Controls minimum log level (ERROR). This can lead to data loss, consider adjusting them.'
+      );
+    }
+  );
 
   it('emits a warning and falls back to the ALC level when trying to init the logger with a more verbose log level than the one set in ALC', () => {
     // Prepare

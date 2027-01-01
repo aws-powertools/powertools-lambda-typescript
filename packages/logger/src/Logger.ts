@@ -676,9 +676,11 @@ class Logger extends Utility implements LoggerInterface {
    * @param logLevel The log level to set, i.e. `error`, `warn`, `info`, `debug`, etc.
    */
   public setLogLevel(logLevel: LogLevel): void {
-    if (this.awsLogLevelShortCircuit(logLevel)) return;
-    if (this.isValidLogLevel(logLevel)) {
-      this.#invocationStore.setLogLevel(LogLevelThreshold[logLevel]);
+    const selectedLogLevel = logLevel?.toUpperCase();
+
+    if (this.awsLogLevelShortCircuit(selectedLogLevel)) return;
+    if (this.isValidLogLevel(selectedLogLevel)) {
+      this.#invocationStore.setLogLevel(LogLevelThreshold[selectedLogLevel]);
       if (this.#isInitialized && this.#debugLogSampling.refreshedTimes === 0) {
         this.#initialLogLevel = this.#invocationStore.getBaseLogLevel();
       }

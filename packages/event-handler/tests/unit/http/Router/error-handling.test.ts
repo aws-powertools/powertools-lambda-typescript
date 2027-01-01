@@ -6,6 +6,7 @@ import {
   InternalServerError,
   MethodNotAllowedError,
   NotFoundError,
+  ParameterValidationError,
   Router,
 } from '../../../../src/http/index.js';
 import {
@@ -942,6 +943,56 @@ describe.each([
       'Unhandled error, returning 500 Internal Server Error',
       error
     );
+  });
+
+  it.each([
+    {
+      path: '/users/50%off',
+      issue: "Parameter 'id' is not correctly percent-encoded",
+    },
+    { path: '/users/%20', issue: "Parameter 'id' cannot be empty" },
+  ])(
+    'returns a 400 response when the path parameter in $path is not valid',
+    async ({ path, issue }) => {
+      // Prepare
+      const app = new Router();
+      app.get('/users/:id', ({ params }) => ({ id: params.id }));
+
+      // Act
+      const result = await app.resolve(createEvent(path, 'GET'), context);
+
+      // Assess
+      expect(result.statusCode).toBe(HttpStatusCodes.BAD_REQUEST);
+      expect(JSON.parse(result.body ?? '')).toEqual({
+        statusCode: HttpStatusCodes.BAD_REQUEST,
+        error: 'BadRequestError',
+        message: `Parameter validation failed: ${issue}`,
+      });
+      expect(console.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it('passes an invalid path parameter to a registered error handler', async () => {
+    // Prepare
+    const app = new Router();
+    app.errorHandler(ParameterValidationError, async (error) => ({
+      statusCode: HttpStatusCodes.UNPROCESSABLE_ENTITY,
+      issues: error.issues,
+    }));
+    app.get('/users/:id', ({ params }) => ({ id: params.id }));
+
+    // Act
+    const result = await app.resolve(
+      createEvent('/users/50%off', 'GET'),
+      context
+    );
+
+    // Assess
+    expect(result.statusCode).toBe(HttpStatusCodes.UNPROCESSABLE_ENTITY);
+    expect(JSON.parse(result.body ?? '')).toEqual({
+      statusCode: HttpStatusCodes.UNPROCESSABLE_ENTITY,
+      issues: ["Parameter 'id' is not correctly percent-encoded"],
+    });
   });
 
   it('logs the error when a middleware throws', async () => {

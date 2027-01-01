@@ -698,6 +698,9 @@ const webResponseToProxyResult = <T extends ResponseType>(
  * Reports the values of each header the result gave more than one value for, so that
  * they can be kept apart once the response is converted back to a proxy result.
  *
+ * A content type in `multiValueHeaders` replaces the one already set, such as the JSON
+ * default, because a response can only have one.
+ *
  * @param headers - The Headers object to mutate
  * @param response - The response containing headers to add
  * @remarks This function mutates the headers object by adding entries from
@@ -718,6 +721,9 @@ function addProxyEventHeaders(
   for (const [key, values] of Object.entries(
     response.multiValueHeaders ?? {}
   )) {
+    if (key.toLowerCase() === 'content-type' && values?.length) {
+      headers.delete(key);
+    }
     const addedValues: string[] = [];
     for (const value of values ?? []) {
       headers.append(key, String(value));

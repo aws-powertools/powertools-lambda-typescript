@@ -19,4 +19,5 @@ export const handler = async (
     1,
     MetricResolution.High
   );
+  metrics.publishStoredMetrics();
 };

@@ -58,16 +58,31 @@ class RouteHandlerRegistry {
   }
   /**
    * Processes route parameters by URL-decoding their values.
+   *
+   * A value that isn't valid percent-encoding, such as `50%off`, can't be decoded,
+   * so it's reported as a {@link ParameterValidationError | `ParameterValidationError`}.
+   *
    * @param params - Raw parameter values extracted from the route path
    * @returns Processed parameters with URL-decoded values
+   * @throws {ParameterValidationError} When a value isn't valid percent-encoding
    */
   #processParams(params: Record<string, string>): Record<string, string> {
-    return Object.fromEntries(
-      Object.entries(params).map(([key, value]) => [
-        key,
-        decodeURIComponent(value),
-      ])
-    );
+    const entries: [string, string][] = [];
+    const issues: string[] = [];
+
+    for (const [key, value] of Object.entries(params)) {
+      try {
+        entries.push([key, decodeURIComponent(value)]);
+      } catch {
+        issues.push(`Parameter '${key}' is not correctly percent-encoded`);
+      }
+    }
+
+    if (issues.length > 0) {
+      throw new ParameterValidationError(issues);
+    }
+
+    return Object.fromEntries(entries);
   }
   /**
    * Validates route parameters to ensure they are not empty or whitespace-only.

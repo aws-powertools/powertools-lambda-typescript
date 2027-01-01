@@ -171,7 +171,8 @@ class Logger extends Utility implements LoggerInterface {
    */
   readonly #isInitialized: boolean = false;
   /**
-   * This is the initial log leval as set during the initialization of the logger.
+   * This is the initial log level as set during the initialization of the logger,
+   * or with {@link Logger.setLogLevel | `setLogLevel()`} before the first invocation.
    *
    * We keep this value to be able to reset the log level to the initial value when the sample rate is refreshed.
    */
@@ -667,12 +668,20 @@ class Logger extends Utility implements LoggerInterface {
    * If the log level is set using AWS Lambda Advanced Logging Controls, it sets it
    * instead of the given log level to avoid data loss.
    *
+   * When it's called outside of the handler, the log level applies to all invocations.
+   * When it's called inside the handler, the log level is reset at the start of the next invocation
+   * if you use the `injectLambdaContext()` decorator or middleware, or call
+   * {@link Logger.refreshSampleRateCalculation | `refreshSampleRateCalculation()`}.
+   *
    * @param logLevel The log level to set, i.e. `error`, `warn`, `info`, `debug`, etc.
    */
   public setLogLevel(logLevel: LogLevel): void {
     if (this.awsLogLevelShortCircuit(logLevel)) return;
     if (this.isValidLogLevel(logLevel)) {
       this.#invocationStore.setLogLevel(LogLevelThreshold[logLevel]);
+      if (this.#isInitialized && this.#debugLogSampling.refreshedTimes === 0) {
+        this.#initialLogLevel = this.#invocationStore.getBaseLogLevel();
+      }
     } else {
       throw new Error(`Invalid log level: ${logLevel}`);
     }

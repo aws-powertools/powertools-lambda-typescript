@@ -69,7 +69,7 @@ These settings will be used across all metrics emitted:
 | Setting              | Description                                                      | Environment variable                | Default                                                  | Allowed Values | Example             | Constructor parameter |
 | -------------------- | ---------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------- | -------------- | ------------------- | --------------------- |
 | **Service**          | Optionally, sets **service** metric dimension across all metrics | `POWERTOOLS_SERVICE_NAME`           | `service_undefined`                                      | Any string     | `serverlessAirline` | `serviceName`         |
-| **Metric namespace** | Logical container where all metrics will be placed               | `POWERTOOLS_METRICS_NAMESPACE`      | `default_namespace`                                      | Any string     | `serverlessAirline` | `default_namespace`   |
+| **Metric namespace** | Logical container where all metrics will be placed               | `POWERTOOLS_METRICS_NAMESPACE`      | `default_namespace`                                      | Any string     | `serverlessAirline` | `namespace`           |
 | **Function Name**    | Function name used as dimension for the `ColdStart` metric       | `POWERTOOLS_METRICS_FUNCTION_NAME`  | [See docs](#capturing-a-cold-start-invocation-as-metric) | Any string     | `my-function-name`  | `functionName`        |
 | **Disabled**         | Whether to disable the log of metrics to standard output or not  | `POWERTOOLS_METRICS_DISABLED`       | `false`                                                  | Boolean        | `true`              |                       |
 
@@ -213,7 +213,7 @@ You can add default dimensions to your metrics by passing them as parameters in 
 
 === "Middy middleware"
 
-    ```typescript hl_lines="24-26"
+    ```typescript hl_lines="21-23"
     --8<-- "examples/snippets/metrics/defaultDimensionsMiddy.ts"
     ```
 
@@ -355,7 +355,7 @@ If you want to ensure that at least one metric is emitted before you flush them,
 
 === "handler.ts"
 
-    ```typescript hl_lines="21"
+    ```typescript hl_lines="18"
     --8<-- "examples/snippets/metrics/throwOnEmptyMetrics.ts"
     ```
 
@@ -423,7 +423,7 @@ You can add high-cardinality data as part of your Metrics log with the `addMetad
 
 === "Example CloudWatch Logs excerpt"
 
-    ```json hl_lines="31"
+    ```json hl_lines="19"
     --8<-- "examples/snippets/metrics/samples/addMetadataLog.json"
     ```
 

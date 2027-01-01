@@ -12,4 +12,5 @@ export const handler = async (
   const metricTimestamp = new Date(Date.now() - 24 * 60 * 60 * 1000); // 24 hours ago
   metrics.setTimestamp(metricTimestamp);
   metrics.addMetric('successfulBooking', MetricUnit.Count, 1);
+  metrics.publishStoredMetrics();
 };

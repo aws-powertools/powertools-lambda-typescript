@@ -12,4 +12,5 @@ export const handler = async (
   metrics.addMetric('performedActionA', MetricUnit.Count, 2);
   // do something else...
   metrics.addMetric('performedActionA', MetricUnit.Count, 1);
+  metrics.publishStoredMetrics();
 };

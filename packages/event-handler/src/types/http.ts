@@ -571,12 +571,14 @@ type CorsOptions = {
 
   /**
    * The Access-Control-Allow-Methods header value.
+   * Use `['*']` to allow any method.
    * @default ['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT']
    */
   allowMethods?: string[];
 
   /**
    * The Access-Control-Allow-Headers header value.
+   * Use `['*']` to allow any header.
    * @default ['Authorization', 'Content-Type', 'X-Amz-Date', 'X-Api-Key', 'X-Amz-Security-Token']
    */
   allowHeaders?: string[];

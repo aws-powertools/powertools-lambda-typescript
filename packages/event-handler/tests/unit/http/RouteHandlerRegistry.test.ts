@@ -594,6 +594,27 @@ describe('Class: RouteHandlerRegistry', () => {
       }).toThrow('Parameter validation failed');
     });
 
+    it.each(['50%off', '%', '%E0%A4%A'])(
+      'throws ParameterValidationError when the parameter %s is not correctly percent-encoded',
+      (value) => {
+        // Prepare
+        const registry = new RouteHandlerRegistry({ logger: console });
+        const handler = async () => ({ message: 'test' });
+
+        // Act
+        registry.register(new Route(HttpVerbs.GET, '/users/:id', handler));
+
+        // Assess
+        expect(() => {
+          registry.resolve(HttpVerbs.GET, `/users/${value}`);
+        }).toThrow(
+          new ParameterValidationError([
+            "Parameter 'id' is not correctly percent-encoded",
+          ])
+        );
+      }
+    );
+
     it('extracts parameters with complex route patterns', () => {
       // Prepare
       const registry = new RouteHandlerRegistry({ logger: console });

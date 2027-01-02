@@ -356,6 +356,39 @@ describe('Class: BedrockAgentFunctionResolver', () => {
     );
   });
 
+  it('returns the knowledge base configurations of a BedrockFunctionResponse', async () => {
+    // Prepare
+    const app = new BedrockAgentFunctionResolver();
+    const knowledgeBasesConfiguration = [
+      {
+        knowledgeBaseId: 'KB12345678',
+        retrievalConfiguration: {
+          vectorSearchConfiguration: {
+            numberOfResults: 3,
+            overrideSearchType: 'HYBRID' as const,
+            filter: { equals: { key: 'topic', value: 'billing' } },
+          },
+        },
+      },
+    ];
+    app.tool(
+      () =>
+        new BedrockFunctionResponse({
+          body: 'Searching billing documents',
+          knowledgeBasesConfiguration,
+        }),
+      { name: 'narrow-search' }
+    );
+
+    // Act
+    const result = await app.resolve(createEvent('narrow-search'), context);
+
+    // Assess
+    expect(result.knowledgeBasesConfiguration).toEqual(
+      knowledgeBasesConfiguration
+    );
+  });
+
   it('correctly parses boolean parameters', async () => {
     // Prepare
     const toolFunction: ToolFunction<{ arg: boolean }> = async (
@@ -387,6 +420,63 @@ describe('Class: BedrockAgentFunctionResolver', () => {
       'true'
     );
   });
+
+  it.each([
+    { value: 'True', expected: 'true' },
+    { value: 'TRUE', expected: 'true' },
+    { value: 'False', expected: 'false' },
+  ])(
+    'parses the boolean parameter $value regardless of its case',
+    async ({ value, expected }) => {
+      // Prepare
+      const app = new BedrockAgentFunctionResolver();
+      app.tool<{ arg: boolean }>(async (params) => params.arg, {
+        name: 'boolean',
+        description: 'Handles boolean parameters',
+      });
+
+      // Act
+      const actual = await app.resolve(
+        createEvent('boolean', [{ name: 'arg', type: 'boolean', value }]),
+        context
+      );
+
+      // Assess
+      expect(actual.response.functionResponse.responseBody.TEXT.body).toEqual(
+        expected
+      );
+    }
+  );
+
+  it.each([
+    { type: 'number' as const, value: '' },
+    { type: 'integer' as const, value: '' },
+    { type: 'number' as const, value: ' ' },
+  ])(
+    'preserves the original string when a $type parameter is "$value"',
+    async ({ type, value }) => {
+      // Prepare
+      const app = new BedrockAgentFunctionResolver();
+      app.tool<{ arg: number | string }>(
+        async (params) => ({ arg: params.arg }),
+        {
+          name: 'echo',
+          description: 'Echoes the received parameter in an object',
+        }
+      );
+
+      // Act
+      const actual = await app.resolve(
+        createEvent('echo', [{ name: 'arg', type, value }]),
+        context
+      );
+
+      // Assess
+      expect(actual.response.functionResponse.responseBody.TEXT.body).toEqual(
+        JSON.stringify({ arg: value })
+      );
+    }
+  );
 
   it('correctly parses number parameters', async () => {
     // Prepare
@@ -623,10 +713,14 @@ describe('Class: BedrockAgentFunctionResolver', () => {
       promptSessionAttributes: {
         promptAttr: 'promptAttr',
       },
-      knowledgeBasesConfiguration: {
-        knowledgeBase1: { enabled: true },
-        knowledgeBase2: { enabled: false },
-      },
+      knowledgeBasesConfiguration: [
+        {
+          knowledgeBaseId: 'knowledgeBase1',
+          retrievalConfiguration: {
+            vectorSearchConfiguration: { numberOfResults: 5 },
+          },
+        },
+      ],
     };
 
     // Act

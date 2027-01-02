@@ -14,6 +14,9 @@ import { appendVaryHeader } from './commons.js';
  * `Access-Control-Allow-Credentials`, which browsers reject together with a wildcard
  * origin. Set `origin` to the origins you trust to allow credentials.
  *
+ * A `*` in `allowMethods` or `allowHeaders` allows any method or header in a preflight
+ * request, and is sent back as is for the browser to apply.
+ *
  * When only specific origins are allowed, `Origin` is added to the `Vary` header of every
  * response, including those to requests without an allowed origin, so that caches don't
  * serve the response for one origin to another.
@@ -67,6 +70,9 @@ export const cors = (options?: CorsOptions): Middleware => {
     header.toLowerCase()
   );
 
+  const allowsAnyMethod = allowedMethods.includes('*');
+  const allowsAnyHeader = allowedHeaders.includes('*');
+
   const isOriginAllowed = (
     requestOrigin: string | null
   ): requestOrigin is string => {
@@ -85,8 +91,10 @@ export const cors = (options?: CorsOptions): Middleware => {
       ?.toLowerCase();
     return (
       accessControlRequestMethod !== undefined &&
-      allowedMethods.includes(accessControlRequestMethod) &&
+      (allowsAnyMethod ||
+        allowedMethods.includes(accessControlRequestMethod)) &&
       (!accessControlRequestHeaders ||
+        allowsAnyHeader ||
         accessControlRequestHeaders
           .split(',')
           .every((header) => allowedHeaders.includes(header.trim())))
@@ -111,11 +119,9 @@ export const cors = (options?: CorsOptions): Middleware => {
   return async ({ reqCtx, next }) => {
     const callNext = async () => {
       await next();
-      // A `Vary` header set by the handler replaces the one set below
       setVaryHeader(reqCtx.res.headers);
     };
 
-    // Set before calling the handler, so that error responses have it too
     setVaryHeader(reqCtx.res.headers);
 
     const requestOrigin = reqCtx.req.headers.get('Origin');

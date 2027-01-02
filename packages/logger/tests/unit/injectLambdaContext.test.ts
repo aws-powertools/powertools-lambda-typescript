@@ -337,6 +337,48 @@ describe('Inject Lambda Context', () => {
       case: 'middleware',
       getHandler: (logger: Logger) =>
         middy(async () => {
+          logger.debug('Hello, world!');
+        }).use(injectLambdaContext(logger)),
+    },
+    {
+      case: 'decorator',
+      getHandler: (logger: Logger) => {
+        class Lambda {
+          @logger.injectLambdaContext()
+          public async handler(
+            _event: unknown,
+            _context: Context
+          ): Promise<void> {
+            logger.debug('Hello, world!');
+          }
+        }
+        const lambda = new Lambda();
+        return lambda.handler.bind(lambda);
+      },
+    },
+  ])(
+    'keeps the log level set outside of the handler during warm starts ($case)',
+    async ({ getHandler }) => {
+      // Prepare
+      const logger = new Logger({ logLevel: 'INFO' });
+      logger.setLogLevel('DEBUG');
+      const handler = getHandler(logger);
+
+      // Act
+      await handler(event, context); // cold start
+      await handler(event, context); // warm start
+
+      // Assess
+      expect(console.debug).toHaveBeenCalledTimes(2);
+      expect(logger.getLevelName()).toBe('DEBUG');
+    }
+  );
+
+  it.each([
+    {
+      case: 'middleware',
+      getHandler: (logger: Logger) =>
+        middy(async () => {
           logger.info('Hello, world!');
         }).use(
           injectLambdaContext(logger, {

@@ -1,10 +1,10 @@
 {
-  "successfulBooking": 1.0,
+  "successfulBooking": 10,
   "_aws": {
     "Timestamp": 1592234975665,
     "CloudWatchMetrics": [
       {
-        "Namespace": "successfulBooking",
+        "Namespace": "serverlessAirline",
         "Dimensions": [["service"]],
         "Metrics": [
           {

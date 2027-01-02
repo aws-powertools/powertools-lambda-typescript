@@ -78,7 +78,6 @@ const SqsRecordSchema = z.object({
  *       "messageAttributes": {
  *         "testAttr": {
  *           "stringValue": "100",
- *           "binaryValue": "base64Str",
  *           "dataType": "Number"
  *         }
  *       },

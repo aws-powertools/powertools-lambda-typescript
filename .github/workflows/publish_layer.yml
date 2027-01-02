@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: 26
       - name: Setup dependencies
-        uses: aws-powertools/actions/.github/actions/cached-node-modules@7898dbd71be8083748aa52f07ce5201bb36078ac # v1.6.0
+        uses: aws-powertools/actions/.github/actions/cached-node-modules@05fc78f4d76d42f1bad402a6d142e6291e3ae23a # v1.6.2
       - name: Validate version
         env:
           LAYER_VERSION: ${{ inputs.latest_published_version }}
@@ -241,7 +241,7 @@ jobs:
         run: git add .
       - name: Create PR
         id: create-pr
-        uses: aws-powertools/actions/.github/actions/create-pr@7898dbd71be8083748aa52f07ce5201bb36078ac # v1.6.0
+        uses: aws-powertools/actions/.github/actions/create-pr@05fc78f4d76d42f1bad402a6d142e6291e3ae23a # v1.6.2
         with:
           temp_branch_prefix: "ci-layer-docs"
           pull_request_title: "chore(ci): update layer ARN on documentation"

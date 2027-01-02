@@ -562,6 +562,8 @@ You can access the current log level by using the `getLevelName()` method. This 
 --8<-- "examples/snippets/logger/logLevel.ts"
 ```
 
+When you call it outside of your handler, the log level applies to all invocations. When you call it inside your handler and use the `injectLambdaContext()` class method decorator or Middy.js middleware, the log level is reset at the start of the next invocation.
+
 If you want to access the numeric value of the current log level, you can use the `level` property. For example, if the current log level is `INFO`, `logger.level` property will return `12`.
 
 #### Silencing logs
@@ -877,7 +879,9 @@ You can use values ranging from `0` to `1` (100%) when setting the `sampleRateVa
 
 Sampling decision happens at the Logger initialization. When using the `injectLambdaContext` method either as a decorator or Middy.js middleware, the sampling decision is refreshed at the beginning of each Lambda invocation for you, except for cold starts.
 
-If you're not using either of these, you'll need to manually call the `refreshSamplingRate()` function at the start of your handler to refresh the sampling decision for each invocation.
+A [child logger](#creating-child-loggers) follows the sampling decision that its parent has when you create it, unless you set a `sampleRateValue` or `logLevel` for the child.
+
+If you're not using either of these, you'll need to manually call the `refreshSampleRateCalculation()` method at the start of your handler to refresh the sampling decision for each invocation.
 
 === "handler.ts"
 
@@ -886,7 +890,7 @@ If you're not using either of these, you'll need to manually call the `refreshSa
     ```
 
     1. The log level must be set to a more verbose level than `DEBUG` for log sampling to kick in.
-    2. You need to call `logger.refreshSamplingRate()` at the start of your handler **only** if you're not using the `injectLambdaContext()` class method decorator or Middy.js middleware.
+    2. You need to call `logger.refreshSampleRateCalculation()` at the start of your handler **only** if you're not using the `injectLambdaContext()` class method decorator or Middy.js middleware.
 
 === "Example Logs Request #1 (not sampled)"
 

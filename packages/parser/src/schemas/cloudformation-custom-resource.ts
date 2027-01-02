@@ -12,7 +12,7 @@ const CloudFormationCustomResourceBaseSchema = z.object({
   RequestId: z.string(),
   LogicalResourceId: z.string(),
   ResourceType: z.string(),
-  ResourceProperties: z.record(z.string(), z.any()),
+  ResourceProperties: z.record(z.string(), z.any()).optional(),
 });
 
 /**

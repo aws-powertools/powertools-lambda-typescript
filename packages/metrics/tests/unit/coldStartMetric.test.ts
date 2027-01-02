@@ -65,6 +65,23 @@ describe('ColdStart metric', () => {
     );
   });
 
+  it('does not include cleared default dimensions in the cold start metric', () => {
+    // Prepare
+    const metrics = new Metrics({ namespace: DEFAULT_NAMESPACE });
+    metrics.clearDefaultDimensions();
+
+    // Act
+    metrics.captureColdStartMetric('my-function');
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.not.objectContaining({ service: expect.any(String) })
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({ Dimensions: [['function_name']] })
+    );
+  });
+
   it('does not override the function name from constructor in the cold start metric', () => {
     // Prepare
     const functionName = 'my-function';

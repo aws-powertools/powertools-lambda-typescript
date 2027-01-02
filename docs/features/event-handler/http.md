@@ -653,7 +653,7 @@ When the allowed origin is the `*` wildcard, the response doesn't include `Acces
 
 To allow any method or request header, set `allowMethods` or `allowHeaders` to `['*']`. The middleware then answers pre-flight requests for any method or header and returns the `*` as is. Browsers don't treat it as a wildcard for requests with credentials, and it never covers the `Authorization` header, so list those explicitly.
 
-When the response allows one specific origin, the middleware adds `Origin` to the response's `Vary` header, including on pre-flight responses, so that shared caches don't serve one origin's response to another. Any `Vary` value already on the response is kept.
+When you allow only specific origins, the middleware adds `Origin` to the `Vary` header of every response, including pre-flight responses and responses to requests without an allowed origin. This way, caches don't serve the response for one origin to another. Any `Vary` value already on the response is kept.
 
 === "index.ts"
 

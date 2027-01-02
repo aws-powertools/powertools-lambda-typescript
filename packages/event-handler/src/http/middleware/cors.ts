@@ -17,8 +17,9 @@ import { appendVaryHeader } from './commons.js';
  * A `*` in `allowMethods` or `allowHeaders` allows any method or header in a preflight
  * request, and is sent back as is for the browser to apply.
  *
- * When the response allows a specific origin, `Origin` is added to its `Vary` header,
- * so that shared caches don't serve one origin's response to another.
+ * When only specific origins are allowed, `Origin` is added to the `Vary` header of every
+ * response, including those to requests without an allowed origin, so that caches don't
+ * serve the response for one origin to another.
  *
  * @example
  * ```typescript
@@ -106,25 +107,33 @@ export const cors = (options?: CorsOptions): Middleware => {
   ) => {
     const resolvedOrigin = allowsWildcard ? '*' : requestOrigin;
     responseHeaders.set('access-control-allow-origin', resolvedOrigin);
-    if (!allowsWildcard) {
-      appendVaryHeader(responseHeaders, 'Origin');
-      if (config.credentials) {
-        responseHeaders.set('access-control-allow-credentials', 'true');
-      }
+    if (!allowsWildcard && config.credentials) {
+      responseHeaders.set('access-control-allow-credentials', 'true');
     }
   };
 
+  const setVaryHeader = (responseHeaders: Headers) => {
+    if (!allowsWildcard) appendVaryHeader(responseHeaders, 'Origin');
+  };
+
   return async ({ reqCtx, next }) => {
+    const callNext = async () => {
+      await next();
+      setVaryHeader(reqCtx.res.headers);
+    };
+
+    setVaryHeader(reqCtx.res.headers);
+
     const requestOrigin = reqCtx.req.headers.get('Origin');
     if (!isOriginAllowed(requestOrigin)) {
-      await next();
+      await callNext();
       return;
     }
 
     // Handle preflight OPTIONS request
     if (reqCtx.req.method === HttpVerbs.OPTIONS) {
       if (!isValidPreflightRequest(reqCtx.req.headers)) {
-        await next();
+        await callNext();
         return;
       }
       setCORSBaseHeaders(requestOrigin, reqCtx.res.headers);
@@ -151,6 +160,6 @@ export const cors = (options?: CorsOptions): Middleware => {
     for (const header of config.exposeHeaders) {
       reqCtx.res.headers.append('access-control-expose-headers', header);
     }
-    await next();
+    await callNext();
   };
 };

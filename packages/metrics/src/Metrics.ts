@@ -1000,12 +1000,16 @@ class Metrics extends Utility implements MetricsInterface {
    * ```
    */
   public singleMetric(): Metrics {
-    return new Metrics({
+    const singleMetric = new Metrics({
       namespace: this.namespace,
-      defaultDimensions: this.#dimensionsStore.getDefaultDimensions(),
       singleMetric: true,
       logger: this.#logger,
     });
+    singleMetric.#dimensionsStore.setDefaultDimensions(
+      this.#dimensionsStore.getDefaultDimensions()
+    );
+
+    return singleMetric;
   }
 
   /**

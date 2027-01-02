@@ -272,6 +272,44 @@ describe('Working with dimensions', () => {
     );
   });
 
+  it('does not add cleared default dimensions to a single metric', () => {
+    // Prepare
+    const metrics = new Metrics({
+      namespace: DEFAULT_NAMESPACE,
+      defaultDimensions: { environment: 'test' },
+    });
+    metrics.clearDefaultDimensions();
+
+    // Act
+    metrics.singleMetric().addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.not.objectContaining({ service: expect.any(String) })
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({ Dimensions: [] })
+    );
+  });
+
+  it('adds only the default dimensions set after clearing them to a single metric', () => {
+    // Prepare
+    const metrics = new Metrics({ namespace: DEFAULT_NAMESPACE });
+    metrics.clearDefaultDimensions();
+    metrics.setDefaultDimensions({ environment: 'test' });
+
+    // Act
+    metrics.singleMetric().addMetric('test', MetricUnit.Count, 1);
+
+    // Assess
+    expect(console.log).toHaveEmittedEMFWith(
+      expect.objectContaining({ environment: 'test' })
+    );
+    expect(console.log).toHaveEmittedMetricWith(
+      expect.objectContaining({ Dimensions: [['environment']] })
+    );
+  });
+
   it('clears all non-default dimensions', () => {
     // Prepare
     const metrics = new Metrics({
